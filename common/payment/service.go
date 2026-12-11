@@ -418,6 +418,14 @@ func (s *Service) insertOrderTx(ctx context.Context, tx *sql.Tx, tenantID, userI
 // Pay 为待支付订单选择渠道并向渠道预下单，返回客户端拉起支付需要的参数。
 // 调用方负责确认订单属于当前用户。
 func (s *Service) Pay(ctx context.Context, orderNo, channel string) (Order, PrepayResult, error) {
+	return s.PayWith(ctx, orderNo, channel, PrepayOptions{})
+}
+
+// PayWith 和 Pay 一样，另外带上端相关的参数（场景、用户 IP、回跳路径）。
+func (s *Service) PayWith(ctx context.Context, orderNo, channel string, opt PrepayOptions) (Order, PrepayResult, error) {
+	if !ValidScene(opt.Scene) || !ValidReturnPath(opt.ReturnPath) {
+		return Order{}, PrepayResult{}, ErrSceneUnsupported
+	}
 	prov, ok := s.m.Provider(channel)
 	if !ok {
 		return Order{}, PrepayResult{}, ErrChannelUnavailable
@@ -451,7 +459,12 @@ func (s *Service) Pay(ctx context.Context, orderNo, channel string) (Order, Prep
 	if err != nil {
 		return Order{}, PrepayResult{}, err
 	}
-	res, err := prov.Prepay(ctx, o)
+	var res PrepayResult
+	if sp, ok := prov.(ScenePrepayer); ok {
+		res, err = sp.PrepayWith(ctx, o, opt)
+	} else {
+		res, err = prov.Prepay(ctx, o)
+	}
 	detail, _ := json.Marshal(res)
 	evType := "prepay"
 	if err != nil {
@@ -461,6 +474,9 @@ func (s *Service) Pay(ctx context.Context, orderNo, channel string) (Order, Prep
 		slog.Error("payment: add event", "order", orderNo, "err", e)
 	}
 	if err != nil {
+		if errors.Is(err, ErrSceneUnsupported) {
+			return Order{}, PrepayResult{}, err
+		}
 		return Order{}, PrepayResult{}, fmt.Errorf("payment: prepay: %w", err)
 	}
 	o, err = s.GetOrder(ctx, orderNo)
@@ -790,27 +806,9 @@ func (s *Service) RefundBusinessOrder(ctx context.Context, req RefundRequest) (R
 		now := s.m.now()
 		switch {
 		case perr != nil:
-			rf.Status, rf.FinishedAt = RefundFailed, &now
-			if _, err := tx.ExecContext(ctx, `UPDATE payment_refunds SET status = 'failed', finished_at = ? WHERE id = ?`, now, rf.ID); err != nil {
-				return err
-			}
-			return addEvent(ctx, tx, o.ID, "refund_failed", o.Channel, perr.Error(), now)
+			return s.failRefund(ctx, tx, o, &rf, perr.Error(), now)
 		case result.Done:
-			rf.Status, rf.ChannelRefundNo, rf.FinishedAt = RefundSuccess, result.ChannelRefundNo, &now
-			if _, err := tx.ExecContext(ctx, `UPDATE payment_refunds SET status = 'success', channel_refund_no = ?, finished_at = ? WHERE id = ?`,
-				nullStr(result.ChannelRefundNo), now, rf.ID); err != nil {
-				return err
-			}
-			// MySQL 按从左到右的顺序赋值，后面的表达式看到的是已经加上本次金额的 refunded_cents。
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE payment_orders SET refunded_cents = refunded_cents + ?,
-				 status = IF(refunded_cents >= amount_cents, 'refunded', 'partially_refunded'),
-				 refunded_at = IF(refunded_cents >= amount_cents, ?, refunded_at),
-				 updated_at = ? WHERE id = ?`, rf.AmountCents, now, now, o.ID); err != nil {
-				return err
-			}
-			return addEvent(ctx, tx, o.ID, "refunded", o.Channel,
-				fmt.Sprintf("退款成功 %d 分，渠道退款单号 %s %s", rf.AmountCents, result.ChannelRefundNo, result.Raw), now)
+			return s.succeedRefund(ctx, tx, o, &rf, result, now)
 		default:
 			rf.ChannelRefundNo = result.ChannelRefundNo
 			if _, err := tx.ExecContext(ctx, `UPDATE payment_refunds SET channel_refund_no = ? WHERE id = ?`, nullStr(result.ChannelRefundNo), rf.ID); err != nil {
@@ -826,6 +824,167 @@ func (s *Service) RefundBusinessOrder(ctx context.Context, req RefundRequest) (R
 		return rf, fmt.Errorf("payment: refund: %w", perr)
 	}
 	return rf, nil
+}
+
+func (s *Service) failRefund(ctx context.Context, tx *sql.Tx, o Order, rf *Refund, reason string, now time.Time) error {
+	rf.Status, rf.FinishedAt = RefundFailed, &now
+	if _, err := tx.ExecContext(ctx, `UPDATE payment_refunds SET status = 'failed', finished_at = ? WHERE id = ?`, now, rf.ID); err != nil {
+		return err
+	}
+	return addEvent(ctx, tx, o.ID, "refund_failed", o.Channel, reason, now)
+}
+
+func (s *Service) succeedRefund(ctx context.Context, tx *sql.Tx, o Order, rf *Refund, result RefundResult, now time.Time) error {
+	rf.Status, rf.FinishedAt = RefundSuccess, &now
+	if result.ChannelRefundNo != "" {
+		rf.ChannelRefundNo = result.ChannelRefundNo
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE payment_refunds SET status = 'success', channel_refund_no = ?, finished_at = ? WHERE id = ?`,
+		nullStr(rf.ChannelRefundNo), now, rf.ID); err != nil {
+		return err
+	}
+	// MySQL 按从左到右的顺序赋值，后面的表达式看到的是已经加上本次金额的 refunded_cents。
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE payment_orders SET refunded_cents = refunded_cents + ?,
+		 status = IF(refunded_cents >= amount_cents, 'refunded', 'partially_refunded'),
+		 refunded_at = IF(refunded_cents >= amount_cents, ?, refunded_at),
+		 updated_at = ? WHERE id = ?`, rf.AmountCents, now, now, o.ID); err != nil {
+		return err
+	}
+	return addEvent(ctx, tx, o.ID, "refunded", o.Channel,
+		fmt.Sprintf("退款成功 %d 分，渠道退款单号 %s %s", rf.AmountCents, rf.ChannelRefundNo, result.Raw), now)
+}
+
+// ---------- 补单和异步退款 ----------
+
+// SyncPending 向渠道查询发起支付超过 1 分钟、仍未支付的订单（包括刚过期还没关闭的），已支付的补记。
+// 用来兜底支付通知丢失。由后台每分钟调用，返回补记的数量。
+func (s *Service) SyncPending(ctx context.Context) (int, error) {
+	now := s.m.now()
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT order_no FROM payment_orders WHERE status = 'pending' AND channel NOT IN ('', ?) AND updated_at <= ? AND expires_at > ?
+		 ORDER BY id LIMIT 200`, MockChannel, now.Add(-time.Minute), now.Add(-time.Hour))
+	if err != nil {
+		return 0, err
+	}
+	var nos []string
+	for rows.Next() {
+		var no string
+		if err := rows.Scan(&no); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		nos = append(nos, no)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, no := range nos {
+		o, err := s.Sync(ctx, no)
+		if err != nil {
+			slog.Warn("payment: sync pending", "order", no, "err", err)
+			continue
+		}
+		if o.Status == StatusPaid {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// SyncRefunds 查询处理中超过 1 分钟的退款单，渠道有结果的写回，并在同一事务里调用 Config.OnRefundFinished。
+// 由后台每分钟调用，返回处理完（成功或失败）的数量。
+func (s *Service) SyncRefunds(ctx context.Context) (int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT r.id, o.order_no FROM payment_refunds r JOIN payment_orders o ON o.id = r.order_id
+		 WHERE r.status = 'processing' AND r.created_at <= ? ORDER BY r.id LIMIT 200`, s.m.now().Add(-time.Minute))
+	if err != nil {
+		return 0, err
+	}
+	type item struct {
+		id uint64
+		no string
+	}
+	var items []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.no); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		items = append(items, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, it := range items {
+		done, err := s.syncRefund(ctx, it.no, it.id)
+		if err != nil {
+			slog.Warn("payment: sync refund", "order", it.no, "refund", it.id, "err", err)
+		}
+		if done {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (s *Service) syncRefund(ctx context.Context, orderNo string, refundID uint64) (bool, error) {
+	o, err := s.GetOrder(ctx, orderNo)
+	if err != nil {
+		return false, err
+	}
+	prov, ok := s.m.Provider(o.Channel)
+	if !ok {
+		return false, ErrChannelUnavailable
+	}
+	q, ok := prov.(RefundQuerier)
+	if !ok {
+		return false, nil
+	}
+	rf, err := scanRefund(s.db.QueryRowContext(ctx, "SELECT "+refundCols+" FROM payment_refunds WHERE id = ?", refundID))
+	if err != nil || rf.Status != RefundProcessing {
+		return false, err
+	}
+	res, err := q.QueryRefund(ctx, o, rf)
+	if err != nil || (!res.Done && !res.Failed) {
+		return false, err
+	}
+	done := false
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		o, err := lockOrder(ctx, tx, orderNo)
+		if err != nil {
+			return err
+		}
+		cur, err := scanRefund(tx.QueryRowContext(ctx, "SELECT "+refundCols+" FROM payment_refunds WHERE id = ? FOR UPDATE", refundID))
+		if err != nil || cur.Status != RefundProcessing {
+			return err
+		}
+		now := s.m.now()
+		if res.Done {
+			err = s.succeedRefund(ctx, tx, o, &cur, res, now)
+		} else {
+			err = s.failRefund(ctx, tx, o, &cur, "渠道退款失败 "+res.Raw, now)
+		}
+		if err != nil {
+			return err
+		}
+		if hook := s.m.cfg.OnRefundFinished; hook != nil {
+			if o, err = lockOrder(ctx, tx, orderNo); err != nil {
+				return err
+			}
+			if err := hook(ctx, tx, o, cur); err != nil {
+				return fmt.Errorf("payment: OnRefundFinished: %w", err)
+			}
+		}
+		done = true
+		return nil
+	})
+	return done, err
 }
 
 // ---------- 内部工具 ----------

@@ -378,7 +378,7 @@ func (s *Service) refund(ctx context.Context, id uint64, a Actor, amount int64, 
 			return invalid("退款金额超过可退金额")
 		}
 		now := s.m.now()
-		if _, err := tx.ExecContext(ctx, `UPDATE boost_orders SET status = 'refunding', updated_at = ? WHERE id = ?`, now, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE boost_orders SET status = 'refunding', refund_prev_status = ?, updated_at = ? WHERE id = ?`, o.Status, now, id); err != nil {
 			return err
 		}
 		return s.m.addEvent(ctx, tx, id, a, "refund_requested", Evidence{Note: fmt.Sprintf("申请退款 %d 分。%s", amount, ev.Note), Images: ev.Images}, now)
@@ -392,39 +392,21 @@ func (s *Service) refund(ctx context.Context, id uint64, a Actor, amount int64, 
 	})
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.m.now()
+		cur, err := lockOrder(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if cur.Status != StatusRefunding {
+			return nil // 异步退款结果已经由 OnRefundFinished 处理过了
+		}
 		switch {
 		case perr != nil:
-			if _, err := tx.ExecContext(ctx, `UPDATE boost_orders SET status = ?, updated_at = ? WHERE id = ?`, o.Status, now, id); err != nil {
-				return err
-			}
-			return s.m.addEvent(ctx, tx, id, System, "refund_failed", Evidence{Note: perr.Error()}, now)
+			return s.restoreAfterRefundFailed(ctx, tx, cur, o.Status, perr.Error(), now)
 		case rf.Status != payment.RefundSuccess:
-			// 渠道异步处理：保持 refunding，等渠道通知（接入真实渠道时补充）。
+			// 渠道异步处理：保持 refunding，结果由 payment.SyncRefunds 查到后经 OnRefundFinished 写回。
 			return s.m.addEvent(ctx, tx, id, System, "refund_processing", Evidence{Note: "渠道已受理，等待结果"}, now)
 		}
-		status := StatusCompleted
-		if o.RefundedCents+amount >= o.AmountCents {
-			status = StatusRefunded
-		}
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE boost_orders SET status = ?, refunded_cents = refunded_cents + ?, finished_at = ?, updated_at = ? WHERE id = ?`,
-			status, amount, now, now, id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM boost_credentials WHERE boost_order_id = ?`, id); err != nil {
-			return err
-		}
-		if err := s.postRefund(ctx, tx, o, rf); err != nil {
-			return err
-		}
-		if status == StatusCompleted {
-			o.RefundedCents += amount
-			if err := s.settle(ctx, tx, o); err != nil {
-				return err
-			}
-		}
-		return s.m.addEvent(ctx, tx, id, a, "refunded", Evidence{Note: fmt.Sprintf("已退款 %d 分，订单%s", amount, map[string]string{
-			StatusRefunded: "全额退款结束", StatusCompleted: "部分退款后完成"}[status])}, now)
+		return s.applyRefund(ctx, tx, cur, rf, a, now)
 	})
 	if err != nil {
 		slog.Error("boost: record refund result", "order", o.OrderNo, "payment_err", perr, "err", err)
@@ -434,6 +416,71 @@ func (s *Service) refund(ctx context.Context, id uint64, a Actor, amount int64, 
 		return Order{}, fmt.Errorf("boost: refund: %w", perr)
 	}
 	return s.getOrder(ctx, `WHERE b.id = ?`, id)
+}
+
+// applyRefund 记一笔成功的退款：累计退款金额，全退完是 refunded，否则按完成分账；删除游戏账号。
+// o 是加锁读出的、状态为 refunding 的订单。
+func (s *Service) applyRefund(ctx context.Context, tx *sql.Tx, o locked, rf payment.Refund, a Actor, now time.Time) error {
+	amount := rf.AmountCents
+	status := StatusCompleted
+	if o.RefundedCents+amount >= o.AmountCents {
+		status = StatusRefunded
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE boost_orders SET status = ?, refund_prev_status = '', refunded_cents = refunded_cents + ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+		status, amount, now, now, o.ID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM boost_credentials WHERE boost_order_id = ?`, o.ID); err != nil {
+		return err
+	}
+	if err := s.postRefund(ctx, tx, o, rf); err != nil {
+		return err
+	}
+	if status == StatusCompleted {
+		o.RefundedCents += amount
+		if err := s.settle(ctx, tx, o); err != nil {
+			return err
+		}
+	}
+	return s.m.addEvent(ctx, tx, o.ID, a, "refunded", Evidence{Note: fmt.Sprintf("已退款 %d 分，订单%s", amount, map[string]string{
+		StatusRefunded: "全额退款结束", StatusCompleted: "部分退款后完成"}[status])}, now)
+}
+
+// restoreAfterRefundFailed 退款失败，订单回到退款前的状态。
+func (s *Service) restoreAfterRefundFailed(ctx context.Context, tx *sql.Tx, o locked, prev, reason string, now time.Time) error {
+	if prev == "" || prev == StatusRefunding {
+		prev = StatusDisputed // 不知道原状态时交给平台处理
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE boost_orders SET status = ?, refund_prev_status = '', updated_at = ? WHERE id = ?`, prev, now, o.ID); err != nil {
+		return err
+	}
+	return s.m.addEvent(ctx, tx, o.ID, System, "refund_failed", Evidence{Note: reason}, now)
+}
+
+// OnRefundFinished 用作 payment.Config.OnRefundFinished：渠道异步退款有结果后，写回代练订单和账本。
+func (m *Module) OnRefundFinished(ctx context.Context, tx *sql.Tx, po payment.Order, rf payment.Refund) error {
+	if !isBoost(po) {
+		return nil
+	}
+	var id uint64
+	var prev string
+	if err := tx.QueryRowContext(ctx, `SELECT id, refund_prev_status FROM boost_orders WHERE order_no = ?`, po.OrderNo).Scan(&id, &prev); err != nil {
+		return err
+	}
+	o, err := lockOrder(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if o.Status != StatusRefunding {
+		slog.Error("boost: refund finished but order is not refunding", "order", o.OrderNo, "status", o.Status, "refund", rf.RefundNo, "result", rf.Status)
+		return nil
+	}
+	s, now := m.Service(), m.now()
+	if rf.Status == payment.RefundSuccess {
+		return s.applyRefund(ctx, tx, o, rf, System, now)
+	}
+	return s.restoreAfterRefundFailed(ctx, tx, o, prev, "渠道退款失败，订单已恢复，可以重新发起退款", now)
 }
 
 // ---------- 超时自动处理 ----------

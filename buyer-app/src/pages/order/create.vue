@@ -232,7 +232,8 @@ async function submit() {
       note: note.value.trim() || undefined,
     })
     orderId = o.id
-    const r = await payOrder(o.order_no, o.amount_cents)
+    const r = await payOrder(o.order_no, o.amount_cents, o.id)
+    if (r === 'redirect') return // 已跳到支付页，付完回到订单详情
     if (r === 'paid') uni.showToast({ title: '付款成功', icon: 'success' })
   } catch (e) {
     toastError(e)

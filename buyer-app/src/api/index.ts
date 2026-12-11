@@ -211,7 +211,8 @@ export const api = {
 
   // 支付
   channels: () => request<{ channels: string[] }>('/pay/products'),
-  pay: (no: string, channel: string) => request<Prepay>(`/pay/orders/${encodeURIComponent(no)}/pay`, { method: 'POST', data: { channel } }),
+  pay: (no: string, channel: string, scene = '', returnPath = '') =>
+    request<Prepay>(`/pay/orders/${encodeURIComponent(no)}/pay`, { method: 'POST', data: { channel, scene, return_path: returnPath } }),
   payOrder: (no: string, sync = false) => request<PayOrder>(`/pay/orders/${encodeURIComponent(no)}` + (sync ? '?sync=1' : '')),
   mockConfirm: (no: string) => request<PayOrder>(`/pay/mock/${encodeURIComponent(no)}/confirm`, { method: 'POST', data: {} }),
 

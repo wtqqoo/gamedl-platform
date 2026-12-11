@@ -80,6 +80,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusBadRequest, "退款金额超过可退金额")
 	case errors.Is(err, ErrChannelUnavailable):
 		abort(c, http.StatusBadRequest, "该支付方式暂不可用")
+	case errors.Is(err, ErrSceneUnsupported):
+		abort(c, http.StatusBadRequest, "当前设备不支持这种支付方式，请换一种")
 	case errors.Is(err, ErrAmountMismatch):
 		abort(c, http.StatusBadRequest, "支付金额与订单不符")
 	case errors.Is(err, ErrInvalidProduct):
@@ -191,7 +193,9 @@ func (m *Module) handleMyOrder(c *gin.Context) {
 }
 
 type payReq struct {
-	Channel string `json:"channel" binding:"required,max=16"`
+	Channel    string `json:"channel" binding:"required,max=16"`
+	Scene      string `json:"scene" binding:"max=16"`
+	ReturnPath string `json:"return_path" binding:"max=256"`
 }
 
 func (m *Module) handlePay(c *gin.Context) {
@@ -210,7 +214,8 @@ func (m *Module) handlePay(c *gin.Context) {
 			return
 		}
 	}
-	o, res, err := m.Service().Pay(c.Request.Context(), c.Param("no"), req.Channel)
+	o, res, err := m.Service().PayWith(c.Request.Context(), c.Param("no"), req.Channel,
+		PrepayOptions{Scene: req.Scene, ClientIP: c.ClientIP(), ReturnPath: req.ReturnPath})
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -269,6 +274,10 @@ func (m *Module) handleNotify(c *gin.Context) {
 		return
 	}
 	n, err := prov.ParseNotify(c.Request)
+	if errors.Is(err, ErrNotifyIgnored) {
+		prov.AckNotify(c.Writer, nil)
+		return
+	}
 	if err != nil {
 		slog.Warn("payment: bad notify", "channel", channel, "ip", c.ClientIP(), "err", err)
 		prov.AckNotify(c.Writer, err)

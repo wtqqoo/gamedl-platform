@@ -43,6 +43,10 @@ type harness struct {
 	led *ledger.Module
 	// skew 是加到代练模块时钟上的偏移（纳秒），用来测超时。
 	skew atomic.Int64
+	// paySkew 是加到支付模块时钟上的偏移，用来测异步退款的定时查询。
+	paySkew atomic.Int64
+	pay     *payment.Module
+	slow    *slowChannel
 
 	tenantA, tenantB, shopA, game uint64
 }
@@ -85,9 +89,14 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, db: db, tok: map[string]string{}}
+	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}}
 	pay, err := payment.New(payment.Config{DB: db, Identity: accounts, EnableMock: true, OrderTTL: orderTTL,
-		OnPaid:           func(ctx context.Context, tx *sql.Tx, o payment.Order) error { return h.bst.OnPaid(ctx, tx, o) },
+		Providers: []payment.Provider{h.slow},
+		Now:       func() time.Time { return time.Now().Add(time.Duration(h.paySkew.Load())) },
+		OnPaid:    func(ctx context.Context, tx *sql.Tx, o payment.Order) error { return h.bst.OnPaid(ctx, tx, o) },
+		OnRefundFinished: func(ctx context.Context, tx *sql.Tx, o payment.Order, rf payment.Refund) error {
+			return h.bst.OnRefundFinished(ctx, tx, o, rf)
+		},
 		AdminRefundCheck: func(ctx context.Context, o payment.Order) error { return h.bst.GuardAdminRefund(ctx, o) },
 		AdminScope: func(p identity.Principal) payment.Scope {
 			if p.Role == market.PlatformAdmin {
@@ -98,6 +107,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.pay = pay
 	mk, err := market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
 	if err != nil {
 		t.Fatal(err)

@@ -99,6 +99,10 @@ type Config struct {
 	// nil 表示不限制。适用于管理接口和 Service.Refund / RefundOrder；已审批的业务退款使用 RefundBusinessOrder。
 	AdminRefundCheck func(ctx context.Context, o Order) error
 
+	// OnRefundFinished 在异步退款（发起时渠道只是受理）有了结果时调用，rf.Status 是 success 或 failed，
+	// 和改退款单在同一个事务里，返回错误会回滚、下次再查。同步得到结果的退款不会调用，由发起方自己处理。
+	OnRefundFinished func(ctx context.Context, tx *sql.Tx, o Order, rf Refund) error
+
 	// OnClosed releases business reservations inside the transaction that closes an order.
 	OnClosed func(context.Context, *sql.Tx, uint64) error
 	// SyncClosed permits late-payment reconciliation for eligible closed orders.

@@ -17,6 +17,13 @@
   `NewKey` 生成不可猜的 key，`OwnedURL` 校验前端提交的地址确实是本人上传的。
 - payment：`Config.AdminRefundCheck`，业务模块可以挡住管理接口对自己订单的直接退款。
 - CI：gofmt、go vet、带 MySQL 8 和 Redis 的全部测试。
+- payment/wechatpay：微信支付 APIv3 渠道（微信支付公钥验签），App、H5、Native 扫码、JSAPI，退款和退款查询。
+- payment/alipay：支付宝渠道（RSA2 公钥模式），App、手机网站、电脑网站支付，退款和退款查询。
+- payment：按端下单 `Service.PayWith` / `PrepayOptions`（场景、用户 IP、站内回跳路径），接口 `POST /pay/orders/:no/pay`
+  支持 `scene`、`return_path`；可选接口 `ScenePrepayer`、`RefundQuerier`；`ErrNotifyIgnored`。
+- payment：补单 `Service.SyncPending`、异步退款结果查询 `Service.SyncRefunds` 和 `Config.OnRefundFinished`，由业务定时调用。
+- payment：下单时告诉渠道支付截止时间（比订单过期早 1 分钟，`ChannelExpireAt`），避免关单后才付款。
+- identity：阿里云短信 `NewAliyunSMS`。
 
 ### 需要业务项目注意的改动
 
@@ -26,4 +33,5 @@
   - identity 000003：新增 `sms_codes` 表；`users.password_hash` 改为可空。
   - payment 000002：`payment_orders.product_id` 可空、`status` 加长到 20、新增 `refunded_cents`（已退款的历史订单会补上全额）。
 - payment：订单状态多了 `partially_refunded`，前端或业务里按状态分支的地方要处理它；`product_id` 为 0 表示自定价订单。
+- payment：`Provider.Refund` 的约定改为“结果不明时返回处理中、不要返回错误”，由 `SyncRefunds` 查清楚；自己实现渠道时注意。
 - 全部文件统一为 LF 换行（`.gitattributes` 已配置），Windows 上 git 会自动处理。

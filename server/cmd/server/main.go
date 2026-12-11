@@ -18,6 +18,8 @@
 //	OSS_PUBLIC_BASE_URL       可选；配了 CDN 时填 CDN 地址
 //	UPLOAD_DIR                本地存储目录，默认 ./data/uploads
 //	PUBLIC_BASE_URL           本服务对外地址，本地存储用来拼图片地址，默认 http://localhost:8080
+//
+// 支付渠道（微信支付、支付宝）和短信（阿里云）的环境变量见 channels.go。
 package main
 
 import (
@@ -78,11 +80,9 @@ func run() error {
 		AllowSignup: true,
 		SignupRole:  "user",
 	}
-	if dev {
-		idCfg.SMS = identity.NewMockSMS()
-	} else {
-		// TODO：接入真实短信渠道（实现 identity.SMSSender）和人机验证（CaptchaVerifier）。
-		return errors.New("production SMS provider is not configured yet; set DEV_MODE=1 for development")
+	// TODO：上线前接入人机验证（identity.Config.CaptchaVerifier），防止被刷短信。
+	if idCfg.SMS, err = newSMS(dev); err != nil {
+		return err
 	}
 	if addr := os.Getenv("REDIS_ADDR"); addr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: addr})
@@ -112,13 +112,24 @@ func run() error {
 		return err
 	}
 	// payment 和 boost 互相引用（支付成功要回调代练），所以 OnPaid 先引用一个稍后赋值的变量。
+	providers, err := newPaymentProviders()
+	if err != nil {
+		return err
+	}
+	if len(providers) == 0 && !dev {
+		return errors.New("no payment channel configured: set WECHATPAY_* or ALIPAY_* (or DEV_MODE=1 for development)")
+	}
 	var bst *boost.Module
 	pay, err := payment.New(payment.Config{
 		DB:         db,
 		Identity:   accounts,
+		Providers:  providers,
 		EnableMock: dev,
 		OnPaid: func(ctx context.Context, tx *sql.Tx, o payment.Order) error {
 			return bst.OnPaid(ctx, tx, o)
+		},
+		OnRefundFinished: func(ctx context.Context, tx *sql.Tx, o payment.Order, rf payment.Refund) error {
+			return bst.OnRefundFinished(ctx, tx, o, rf)
 		},
 		AdminRefundCheck: func(ctx context.Context, o payment.Order) error {
 			return bst.GuardAdminRefund(ctx, o)
@@ -179,6 +190,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go bst.Service().RunSweeper(ctx, time.Minute)
+	go runPaymentSync(ctx, pay, time.Minute)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -190,6 +202,30 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// runPaymentSync 每分钟向渠道补查支付结果（通知丢失时）和处理中的退款结果。
+func runPaymentSync(ctx context.Context, pay *payment.Module, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			svc := pay.Service()
+			if n, err := svc.SyncPending(ctx); err != nil {
+				slog.Error("payment: sync pending", "err", err)
+			} else if n > 0 {
+				slog.Info("payment: sync pending", "paid", n)
+			}
+			if n, err := svc.SyncRefunds(ctx); err != nil {
+				slog.Error("payment: sync refunds", "err", err)
+			} else if n > 0 {
+				slog.Info("payment: sync refunds", "finished", n)
+			}
+		}
+	}
 }
 
 // newUploader 配置图片直传：有 OSS 配置用 OSS，否则在开发模式下用本地目录（返回的 LocalUploader 需要挂路由）。
