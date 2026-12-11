@@ -1,0 +1,82 @@
+<template>
+  <AppShell title="我的" tab="me">
+    <view class="wrap me-wrap">
+      <view class="surface me-card">
+        <view class="avatar" style="width: 56px; height: 56px">{{ auth.user ? name.slice(0, 1) : '' }}</view>
+        <view v-if="auth.user" class="col grow" style="gap: 4px">
+          <text class="tl b">{{ name }}</text>
+          <text class="t12 muted">{{ auth.user.phone ? maskPhone(auth.user.phone) : '' }}</text>
+        </view>
+        <view v-else class="col grow" style="gap: 4px">
+          <text class="tl b">还没登录</text>
+          <text class="t12 muted">登录后下单和查看订单</text>
+        </view>
+        <view v-if="!auth.user" class="btn dark-btn press" @tap="goLogin()">登录</view>
+      </view>
+
+      <view class="surface col">
+        <view v-for="(m, i) in MENU" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="switchTab(m.url)">
+          <Icon :name="m.icon" />
+          <text class="t14 grow">{{ m.text }}</text>
+          <Icon name="chevron" :size="18" color="#8B8D98" />
+        </view>
+      </view>
+
+      <view v-if="auth.user" class="btn press" style="height: 48px" @tap="logout">退出登录</view>
+      <text class="t12 faint" style="text-align: center">{{ APP_NAME }} 0.1.0</text>
+    </view>
+  </AppShell>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import AppShell from '@/components/AppShell.vue'
+import Icon from '@/components/Icon.vue'
+import { APP_NAME } from '@/config'
+import { api } from '@/api'
+import { auth, clearAuth, displayName, maskPhone } from '@/utils/auth'
+import { goLogin, switchTab } from '@/utils/nav'
+
+const MENU = [
+  { icon: 'orders', text: '我的订单', url: '/pages/orders/list' },
+  { icon: 'message', text: '消息通知', url: '/pages/messages/list' },
+]
+
+const name = computed(() => displayName(auth.user))
+
+function logout() {
+  uni.showModal({
+    title: '退出登录',
+    content: '确定退出当前账号？',
+    confirmColor: '#CC4E00',
+    success: (r) => {
+      if (!r.confirm) return
+      const rt = auth.refresh
+      clearAuth()
+      if (rt) api.logout(rt).catch(() => {})
+      switchTab('/pages/index/index')
+    },
+  })
+}
+</script>
+
+<style lang="scss" scoped>
+.me-card {
+  padding: 20px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.menu {
+  height: 56px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+@media (min-width: 1024px) {
+  .me-wrap {
+    max-width: 560px;
+  }
+}
+</style>

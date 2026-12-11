@@ -44,3 +44,23 @@ jobs:
           TEST_DATABASE_DSN: root:root@tcp(127.0.0.1:3306)/
           TEST_REDIS_ADDR: 127.0.0.1:6379
         run: go test -race -count=1 -timeout 20m ./...
+
+  buyer-app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: buyer-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: buyer-app/package-lock.json
+      - run: npm ci
+      - name: type-check
+        run: npm run type-check
+      - name: build h5
+        run: npm run build:h5
+      - name: build app
+        run: npm run build:app

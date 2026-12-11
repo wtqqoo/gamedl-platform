@@ -1,0 +1,175 @@
+<template>
+  <view class="login">
+    <view class="login-back press" @tap="leave"><Icon name="back" /></view>
+    <view class="login-brand">
+      <view class="brand-mark"><Icon name="logo" :size="20" color="#FFFFFF" :width="2" /></view>
+      <text class="tx b" style="color: #ffffff">{{ APP_NAME }}</text>
+      <text class="t14" style="color: #b0b4ba">代练下单，平台托管资金，验收后才结算</text>
+    </view>
+
+    <view class="login-panel">
+      <view class="login-box col">
+        <text class="tx b">{{ mode === 'sms' ? '手机号登录' : '密码登录' }}</text>
+        <text class="t14 muted">{{ mode === 'sms' ? '没注册过的手机号会自动注册' : '用手机号和密码登录' }}</text>
+
+        <view class="col" style="gap: 12px; margin-top: 8px">
+          <view class="field" style="height: 52px">
+            <text class="t14 muted" style="flex: none">+86</text>
+            <input v-model="phone" class="input" type="number" maxlength="11" placeholder="手机号" placeholder-class="placeholder" />
+          </view>
+          <view v-if="mode === 'sms'" class="field" style="height: 52px">
+            <input v-model="code" class="input" type="number" maxlength="6" placeholder="验证码" placeholder-class="placeholder" />
+            <text class="t14 press" :class="countdown || !phoneOk ? 'faint' : 'accent b'" @tap="send">{{ countdown ? countdown + ' 秒后重发' : '获取验证码' }}</text>
+          </view>
+          <view v-else class="field" style="height: 52px">
+            <input v-model="password" class="input" password placeholder="密码" placeholder-class="placeholder" @confirm="submit" />
+          </view>
+        </view>
+
+        <view class="cta press" style="margin-top: 8px" :class="{ disabled: !canSubmit || busy }" @tap="submit">{{ busy ? '登录中' : '登录' }}</view>
+        <text class="t14 muted press" style="text-align: center" @tap="mode = mode === 'sms' ? 'password' : 'sms'">
+          {{ mode === 'sms' ? '用密码登录' : '用验证码登录' }}
+        </text>
+        <text class="t12 faint" style="text-align: center; margin-top: 8px">登录即表示同意用户协议和隐私政策</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, onUnmounted, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import Icon from '@/components/Icon.vue'
+import { APP_NAME } from '@/config'
+import { api } from '@/api'
+import { setTokens, setUser } from '@/utils/auth'
+import { toastError } from '@/utils/request'
+
+const mode = ref<'sms' | 'password'>('sms')
+const phone = ref('')
+const code = ref('')
+const password = ref('')
+const countdown = ref(0)
+const busy = ref(false)
+let redirect = ''
+let timer: ReturnType<typeof setInterval> | undefined
+
+const phoneOk = computed(() => /^1\d{10}$/.test(phone.value))
+const canSubmit = computed(() => phoneOk.value && (mode.value === 'sms' ? code.value.length >= 4 : password.value.length > 0))
+
+onLoad((q) => {
+  redirect = q?.redirect ? decodeURIComponent(String(q.redirect)) : ''
+})
+onUnmounted(() => timer && clearInterval(timer))
+
+async function send() {
+  if (countdown.value || !phoneOk.value) return
+  try {
+    await api.sendCode(phone.value)
+    uni.showToast({ title: '验证码已发送', icon: 'none' })
+    countdown.value = 60
+    timer = setInterval(() => {
+      countdown.value--
+      if (countdown.value <= 0 && timer) clearInterval(timer)
+    }, 1000)
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+async function submit() {
+  if (!canSubmit.value || busy.value) return
+  busy.value = true
+  try {
+    const t = mode.value === 'sms' ? await api.smsLogin(phone.value, code.value) : await api.passwordLogin(phone.value, password.value)
+    setTokens(t)
+    setUser(await api.me())
+    done()
+  } catch (e) {
+    toastError(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+// 登录后回到原来的页面：从站内跳来的直接返回（保留填好的表单），直接打开登录页的跳到目标页
+function done() {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: redirect || '/pages/index/index' })
+}
+
+function leave() {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: '/pages/index/index' })
+}
+</script>
+
+<style lang="scss" scoped>
+.login {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  position: relative;
+}
+.login-back {
+  position: absolute;
+  top: calc(var(--status-bar-height) + 6px);
+  left: 8px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.login-brand {
+  display: none;
+}
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--a11);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.login-panel {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+.login-box {
+  width: 100%;
+  max-width: 400px;
+  box-sizing: border-box;
+  padding: calc(var(--status-bar-height) + 88px) 24px 32px;
+  gap: 8px;
+}
+@media (min-width: 1024px) {
+  .login {
+    flex-direction: row;
+  }
+  .login-back {
+    display: none;
+  }
+  .login-brand {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+    padding: 0 clamp(48px, 8vw, 160px);
+    background: var(--s12);
+  }
+  .login-panel {
+    flex: none;
+    width: clamp(440px, 36vw, 600px);
+    align-items: center;
+  }
+  .login-box {
+    padding: 32px;
+  }
+}
+</style>

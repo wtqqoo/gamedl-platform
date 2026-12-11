@@ -1,0 +1,66 @@
+<template>
+  <view class="surface ocard press" @tap="emit('open', order.id)">
+    <view class="row between" style="gap: 12px">
+      <text class="t12 muted ellipsis">{{ order.shop_name }}</text>
+      <text class="badge" :class="statusTone(order.status)">{{ STATUS_TEXT[order.status] }}</text>
+    </view>
+    <view class="row" style="gap: 12px">
+      <view class="col grow" style="gap: 4px">
+        <text class="t14 b ellipsis">{{ order.game_name }}代练</text>
+        <view class="row t12 muted" style="gap: 6px">
+          <text v-if="order.server">{{ order.server }}</text>
+          <text>{{ order.from_rank }}</text>
+          <Icon name="arrow" :size="14" color="#8B8D98" />
+          <text>{{ order.to_rank }}</text>
+          <text>{{ order.steps }} 段</text>
+        </view>
+      </view>
+      <text class="tl b num">¥{{ yuan(order.amount_cents) }}</text>
+    </view>
+    <view v-if="hint || $slots.default" class="row between hairline-top" style="padding-top: 12px; gap: 12px">
+      <text class="t12" :class="order.overdue ? 'accent' : 'muted'">{{ hint }}</text>
+      <view class="row" style="gap: 8px"><slot /></view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import Icon from './Icon.vue'
+import type { BoostOrder } from '@/api'
+import { STATUS_TEXT, remain, statusTone, yuan } from '@/utils/format'
+
+const props = defineProps<{ order: BoostOrder }>()
+const emit = defineEmits<{ open: [id: number] }>()
+
+const hint = computed(() => {
+  const o = props.order
+  switch (o.status) {
+    case 'pending_payment':
+      return '还没付款'
+    case 'waiting':
+      return '等打手接单'
+    case 'in_progress':
+      return o.overdue ? '已超过承诺时间' : o.deadline_at ? `约 ${remain(o.deadline_at)} 内完成` : ''
+    case 'delivered':
+      return o.auto_accept_at ? `${remain(o.auto_accept_at)}后自动确认` : '请验收'
+    case 'disputed':
+      return '等平台处理'
+    case 'refunded':
+      return `已退 ¥${yuan(o.refunded_cents)}`
+    case 'completed':
+      return o.refunded_cents > 0 ? `部分退款 ¥${yuan(o.refunded_cents)}` : ''
+    default:
+      return ''
+  }
+})
+</script>
+
+<style>
+.ocard {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+</style>
