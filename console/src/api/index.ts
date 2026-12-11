@@ -225,3 +225,34 @@ export function tenantApi(tid: number) {
 }
 
 export type TenantApi = ReturnType<typeof tenantApi>
+
+export interface LedgerSummary {
+  tenant_pending_cents: number
+  tenant_available_cents: number
+  tenant_withdrawing_cents: number
+  commission_cents: number
+  held_cents: number
+  balanced: boolean
+}
+
+// 平台后台：/admin，需要平台管理员
+export const adminApi = {
+  tenants: () => request<{ items: Tenant[] | null; default_commission_bps: number }>('/admin/tenants').then((r) => ({ items: r.items || [], defaultBps: r.default_commission_bps })),
+  createTenant: (body: { code: string; name: string; owner_phone: string }) => request<Tenant>('/admin/tenants', { method: 'POST', body }),
+  patchTenant: (tid: number, body: { status?: Tenant['status']; commission_bps?: number }) => request<Tenant>(`/admin/tenants/${tid}`, { method: 'PATCH', body }),
+
+  games: () => items(request<{ items: (Game & { icon_url: string; active: boolean; sort: number })[] }>('/admin/games')),
+  createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
+  updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
+
+  orders: (status?: BoostStatus) => items(request<{ items: BoostOrder[] }>('/admin/boost-orders' + (status ? `?status=${status}` : ''))),
+  order: (id: number) => request<BoostOrderDetail>(`/admin/boost-orders/${id}`),
+  resolve: (id: number, refund_cents: number, note: string) => request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note } }),
+
+  withdrawals: (status?: Withdrawal['status']) => items(request<{ items: Withdrawal[] }>('/admin/withdrawals' + (status ? `?status=${status}` : ''))),
+  approve: (id: number, external_ref: string, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/approve`, { method: 'POST', body: { external_ref, note } }),
+  reject: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/reject`, { method: 'POST', body: { note } }),
+
+  summary: () => request<LedgerSummary>('/admin/ledger/summary'),
+  entries: () => items(request<{ items: LedgerEntry[] }>('/admin/ledger/entries?limit=100')),
+}

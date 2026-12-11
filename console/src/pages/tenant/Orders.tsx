@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Descriptions, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
+import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
-import { STATUS, errMsg, fullTime, time, yuan } from '../../format'
-import OrderTimeline from '../../components/OrderTimeline'
+import { STATUS, errMsg, time, yuan } from '../../format'
+import OrderInfo from '../../components/OrderInfo'
 
 const TABS: { key: string; label: string; status?: BoostStatus[] }[] = [
   { key: 'all', label: '全部' },
@@ -188,34 +188,7 @@ export default function Orders() {
           )
         }
       >
-        {detail && (
-          <Flex vertical gap={24}>
-            <Descriptions
-              column={2}
-              size="small"
-              items={[
-                { label: '状态', children: <Tag color={STATUS[detail.status].color}>{STATUS[detail.status].text}</Tag> },
-                { label: '金额', children: yuan(detail.amount_cents) + (detail.refunded_cents ? `（已退 ${yuan(detail.refunded_cents)}）` : '') },
-                { label: '游戏', children: detail.game_name },
-                { label: '区服', children: detail.server || '无' },
-                { label: '段位', children: `${detail.from_rank} 到 ${detail.to_rank}，${detail.steps} 段` },
-                { label: '承诺时长', children: `${detail.promised_hours} 小时` },
-                { label: '打手', children: detail.booster_id ? boosterName[detail.booster_id] || `#${detail.booster_id}` : '未分配' },
-                { label: '抽佣', children: `${detail.commission_bps / 100}%` },
-                { label: '付款时间', children: fullTime(detail.paid_at) },
-                { label: '截止时间', children: fullTime(detail.deadline_at) || '接单后计算' },
-                { label: '游戏账号', children: detail.has_account ? '已提供（只有接单打手能看）' : '未提供' },
-                { label: '店铺', children: detail.shop_name },
-                ...(detail.buyer_note ? [{ label: '买家备注', children: detail.buyer_note, span: 2 }] : []),
-                ...(detail.dispute_reason ? [{ label: '申诉理由', children: detail.dispute_reason, span: 2 }] : []),
-              ]}
-            />
-            <div>
-              <Typography.Title level={5}>操作记录</Typography.Title>
-              <OrderTimeline events={detail.events || []} />
-            </div>
-          </Flex>
-        )}
+        {detail && <OrderInfo order={detail} boosterName={boosterName[detail.booster_id]} />}
       </Drawer>
 
       <AssignModal order={assigning} boosters={boosters} onClose={() => setAssigning(null)} onDone={(id) => after(id)} />

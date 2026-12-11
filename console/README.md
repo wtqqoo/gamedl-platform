@@ -1,6 +1,7 @@
 # console：后台
 
-React 19 + Ant Design v6 写的电脑端后台。现在有租户后台（商家用），平台后台以后放在同一个工程里（`/admin` 路由，深色侧栏）。
+React 19 + Ant Design v6 写的电脑端后台，一个工程里有两套：租户后台（商家用，`/t/{租户 ID}/`，浅色侧栏）和平台后台（平台管理员用，`/admin/`，深色侧栏）。
+登录后平台管理员进平台后台，商家成员进第一个租户的后台。平台管理员也可以从“商家”页进入任意商家的后台代管。
 
 ## 租户后台页面
 
@@ -17,6 +18,17 @@ React 19 + Ant Design v6 写的电脑端后台。现在有租户后台（商家�
 
 角色由后端校验，前端只是把没权限的按钮藏起来。
 
+## 平台后台页面
+
+| 页面 | 路径 | 内容 |
+|---|---|---|
+| 申诉处理 | `/admin/disputes` | 申诉中的订单，看操作记录和截图后裁定：判给商家、部分退款或全额退款 |
+| 代练订单 | `/admin/orders` | 全平台订单，按状态筛选，搜订单号或店铺 |
+| 提现审核 | `/admin/withdrawals` | 人工转账后填流水号确认，或驳回（钱退回商家可提现） |
+| 商家 | `/admin/tenants` | 开通商家（店主需已注册）、暂停或恢复、单独设置抽佣、进入商家后台 |
+| 游戏目录 | `/admin/games` | 游戏、区服和段位（从低到高），上下架 |
+| 总账 | `/admin/ledger` | 总账是否平衡，平台持有资金和各部分构成，平台账户流水 |
+
 ## 开发
 
 需要 Node.js 22 以上，后端先按 [server/README.md](../server/README.md) 跑起来。
@@ -27,7 +39,7 @@ npm run dev        # http://localhost:5174 ，/api 转发到本机 8080
 npm run build      # 类型检查并打包到 dist
 ```
 
-开发模式的演示店主账号 13800000001，密码 password123。
+开发模式的演示账号：店主 13800000001（密码 password123），平台管理员 13900000000（密码 adminpass1）。
 
 ## 部署
 
@@ -42,4 +54,6 @@ nginx 配置可以参考 `../buyer-app/deploy/nginx.conf`，把 `root` 换成这
 | `src/api/index.ts` | 接口和数据类型，字段说明见 `server/docs/openapi.yaml` |
 | `src/session.tsx` | 当前用户和所属租户 |
 | `src/layouts/TenantLayout.tsx` | 租户后台布局（浅色侧栏），提供 `useTenant()`：租户、我的角色、接口、`can(角色)` |
-| `src/pages/tenant/` | 各页面 |
+| `src/layouts/AdminLayout.tsx` | 平台后台布局（深色侧栏），只有平台管理员能进 |
+| `src/components/OrderInfo.tsx` | 订单信息和操作记录，两套后台共用 |
+| `src/pages/tenant/`、`src/pages/admin/` | 各页面 |
