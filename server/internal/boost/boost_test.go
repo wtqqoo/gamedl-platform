@@ -21,6 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-sql-driver/mysql"
 
+	"common/captcha"
 	"common/identity"
 	"common/payment"
 	"common/storage"
@@ -146,6 +147,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	med.RegisterRoutes(api)
 	ntf.RegisterRoutes(api)
 	accounts.RegisterRoutes(api)
+	captcha.New(captcha.Config{}).RegisterRoutes(api) // 和 main.go 一致，openapi 测试要求路由齐全
 	pay.RegisterRoutes(api)
 	mk.RegisterRoutes(api)
 	led.RegisterRoutes(api)
