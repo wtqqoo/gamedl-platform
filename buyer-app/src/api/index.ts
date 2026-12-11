@@ -159,7 +159,9 @@ export interface Prepay {
 
 export const api = {
   // 账号
-  sendCode: (phone: string) => request<void>('/auth/sms/send', { method: 'POST', data: { phone, purpose: 'login' }, auth: false }),
+  captcha: () => request<{ id: string; image: string }>('/auth/captcha', { auth: false }),
+  sendCode: (phone: string, captchaToken: string) =>
+    request<void>('/auth/sms/send', { method: 'POST', data: { phone, purpose: 'login', captcha_token: captchaToken }, auth: false }),
   smsLogin: (phone: string, code: string) =>
     request<Tokens & { created?: boolean }>('/auth/sms/login', { method: 'POST', data: { phone, code }, auth: false }),
   passwordLogin: (username: string, password: string) =>

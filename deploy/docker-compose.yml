@@ -1,0 +1,69 @@
+# 生产部署（单台服务器）：MySQL、Redis、后端、网页（Caddy，自动 HTTPS）。
+# 用法见 docs/deploy.md：
+#   cd deploy && cp .env.example .env && 编辑 .env && docker compose up -d --build
+name: gamedl
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: gameplatform
+      MYSQL_USER: gameplatform
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+00:00"]
+    volumes: [mysql:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  server:
+    build:
+      context: ..
+      dockerfile: server/deploy/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    restart: unless-stopped
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    env_file: .env
+    environment:
+      DATABASE_DSN: gameplatform:${MYSQL_PASSWORD}@tcp(mysql:3306)/gameplatform
+      REDIS_ADDR: redis:6379
+    # 支付证书、密钥文件放在 deploy/keys，容器里是 /keys，.env 里的 *_FILE 写 /keys/... 路径。
+    # 后端以 uid 65532 运行：chown -R 65532:65532 keys && chmod -R u=rwX,go= keys
+    volumes: [./keys:/keys:ro]
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    restart: unless-stopped
+    depends_on: [server]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      BUYER_SITE: ${BUYER_SITE:?set BUYER_SITE in .env}
+      ADMIN_SITE: ${ADMIN_SITE:?set ADMIN_SITE in .env}
+    volumes: [caddy_data:/data, caddy_config:/config]
+
+volumes:
+  mysql:
+  redis:
+  caddy_data:
+  caddy_config:

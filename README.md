@@ -11,6 +11,7 @@
 | `buyer-app/` | 买家端（uni-app，Vue 3 + TypeScript），网页和 App 一套代码，按宽度适配手机、平板和电脑。说明见 [buyer-app/README.md](buyer-app/README.md) |
 | `console/` | 电脑端后台（React + Ant Design v6）：租户后台和平台后台。说明见 [console/README.md](console/README.md) |
 | `common/` | 共用后端基础：登录（identity）、支付（payment）、限流、对象存储、队列。取自 pth-platform 的 `common`，说明见 [common/README.md](common/README.md) |
+| `deploy/` | 生产部署：Docker Compose（MySQL、Redis、后端、Caddy 网页和自动 HTTPS）、`.env` 模板、数据库备份脚本。步骤见 [docs/deploy.md](docs/deploy.md) |
 | `docs/payment-sms-setup.md` | 接入微信支付、支付宝和阿里云短信要准备什么、怎么配置 |
 | `.github/workflows/ci.yml` | CI：`common` 和 `server` 分别跑 gofmt、go vet 和带 MySQL、Redis 的全部测试；`buyer-app` 跑类型检查和网页、App 两种打包；`console` 跑类型检查和打包 |
 

@@ -38,6 +38,22 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Tokens'}
         '401': {$ref: '#/components/responses/Error'}
+  /auth/captcha:
+    get:
+      tags: [账号]
+      summary: 获取图形验证码（发短信前必须先过），2 分钟有效，只能用一次
+      security: []
+      responses:
+        '200':
+          description: 验证码
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string}
+                  image: {type: string, description: 'data:image/png;base64,...，120x44'}
+        '429': {$ref: '#/components/responses/Error'}
   /auth/sms/send:
     post:
       tags: [账号]
@@ -53,9 +69,10 @@ paths:
               properties:
                 phone: {type: string}
                 purpose: {type: string, enum: [login, signup, reset_password, bind_phone]}
-                captcha_token: {type: string, description: 人机验证结果（接入后必填）}
+                captcha_token: {type: string, description: '图形验证码，格式为 “id:用户输入的数字”。答错也会作废，要重新获取'}
       responses:
         '204': {description: 已发送}
+        '400': {$ref: '#/components/responses/Error'}
         '429': {$ref: '#/components/responses/Error'}
   /auth/sms/login:
     post:

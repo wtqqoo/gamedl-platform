@@ -9,3 +9,5 @@ server/data/
 server/gpserver
 *.exe
 /vendor/
+deploy/keys/
+deploy/backups/

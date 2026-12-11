@@ -1,0 +1,38 @@
+# 两个域名：买家网页和后台。都把 /api 转给后端，所以前端不用跨域，App 也用买家域名的 /api。
+# 域名解析到这台服务器、80 和 443 端口放开后，Caddy 会自动申请和续期 HTTPS 证书。
+# 本地试运行时把两个域名设成 http://localhost:8000 这样的地址，就不会去申请证书。
+(common) {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy server:8080
+	}
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=2592000, immutable"
+	@html path / /index.html
+	header @html Cache-Control "no-cache"
+}
+
+{$BUYER_SITE} {
+	import common
+	handle {
+		root * /srv/buyer
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$ADMIN_SITE} {
+	import common
+	header X-Frame-Options DENY
+	handle {
+		root * /srv/console
+		try_files {path} /index.html
+		file_server
+	}
+}

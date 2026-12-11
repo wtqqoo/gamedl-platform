@@ -52,7 +52,7 @@ func (m *Module) handleSendCode(c *gin.Context) {
 	ctx := c.Request.Context()
 	if m.cfg.CaptchaVerifier != nil {
 		if err := m.cfg.CaptchaVerifier(ctx, req.CaptchaToken, c.ClientIP()); err != nil {
-			abort(c, http.StatusBadRequest, "请先完成人机验证")
+			abort(c, http.StatusBadRequest, "图形验证码不对或已过期，请重新输入")
 			return
 		}
 	}

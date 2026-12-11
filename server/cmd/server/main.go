@@ -42,6 +42,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/redis/go-redis/v9"
 
+	"common/captcha"
 	"common/identity"
 	"common/payment"
 	"common/ratelimit"
@@ -80,17 +81,25 @@ func run() error {
 		AllowSignup: true,
 		SignupRole:  "user",
 	}
-	// TODO：上线前接入人机验证（identity.Config.CaptchaVerifier），防止被刷短信。
 	if idCfg.SMS, err = newSMS(dev); err != nil {
 		return err
 	}
+	// 发短信前要先过图形验证码，防止被脚本刷短信。开发模式下也开着，和线上行为一致。
+	capCfg := captcha.Config{Limit: ratelimit.New(3*time.Second, 20).Allow}
 	if addr := os.Getenv("REDIS_ADDR"); addr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: addr})
 		defer rdb.Close()
 		idCfg.LoginLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:login", Every: 6 * time.Second, Burst: 5, FailOpen: true})
 		idCfg.SMSPhoneLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:sms:phone", Every: time.Minute, Burst: 1})
 		idCfg.SMSIPLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:sms:ip", Every: time.Minute, Burst: 10})
+		capCfg.Store = captcha.NewRedisStore(rdb, "captcha:")
+		capLimit := ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:captcha", Every: 3 * time.Second, Burst: 20, FailOpen: true})
+		capCfg.Limit = func(ip string) bool { return ratelimit.Allow(capLimit, ip) }
+	} else if !dev {
+		slog.Warn("REDIS_ADDR not set: captcha answers and rate limits live in process memory, only run one instance")
 	}
+	imgCaptcha := captcha.New(capCfg)
+	idCfg.CaptchaVerifier = imgCaptcha.Verify
 	accounts, err := identity.New(idCfg)
 	if err != nil {
 		return err
@@ -172,6 +181,7 @@ func run() error {
 	r.Use(gin.Recovery())
 	api := r.Group("/api/v1")
 	accounts.RegisterRoutes(api)
+	imgCaptcha.RegisterRoutes(api)
 	if localUploads != nil {
 		localUploads.RegisterRoutes(api)
 	}
