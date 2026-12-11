@@ -60,6 +60,9 @@ type fakeGateway struct {
 	alipay *rsa.PrivateKey
 	routes map[string]func(biz map[string]any) string // 返回 xxx_response 节点的 JSON
 	badSig bool
+	// 证书模式
+	certParams url.Values // 请求里必须带的参数
+	certSN     string     // 应答里的 alipay_cert_sn
 }
 
 func (f *fakeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +73,11 @@ func (f *fakeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Get("app_id") != "2021000000000001" || v.Get("sign_type") != "RSA2" || v.Get("charset") != "utf-8" {
 		f.t.Errorf("bad common params %v", v)
+	}
+	for k := range f.certParams {
+		if v.Get(k) != f.certParams.Get(k) {
+			f.t.Errorf("%s = %q, want %q", k, v.Get(k), f.certParams.Get(k))
+		}
 	}
 	method := v.Get("method")
 	var biz map[string]any
@@ -83,7 +91,11 @@ func (f *fakeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.badSig {
 		sig = rsaSign(f.alipay, node+" ")
 	}
-	fmt.Fprintf(w, `{"%s_response":%s,"sign":"%s"}`, strings.ReplaceAll(method, ".", "_"), node, sig)
+	extra := ""
+	if f.certSN != "" {
+		extra = `,"alipay_cert_sn":"` + f.certSN + `"`
+	}
+	fmt.Fprintf(w, `{"%s_response":%s,"sign":"%s"%s}`, strings.ReplaceAll(method, ".", "_"), node, sig, extra)
 }
 
 func setup(t *testing.T) (*Provider, *fakeGateway, *rsa.PublicKey, *rsa.PrivateKey) {

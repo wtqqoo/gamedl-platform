@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Flex, Form, Input, Modal, Space, Table, Tabs, Typography } from 'antd'
+import { Alert, App, Button, Card, Flex, Form, Input, Modal, Space, Table, Tabs, Typography } from 'antd'
 import { adminApi, type Tenant, type Withdrawal } from '../../api'
 import { errMsg, fullTime, yuan } from '../../format'
 
@@ -8,8 +8,9 @@ export default function Withdrawals() {
   const [status, setStatus] = useState<Withdrawal['status']>('pending')
   const [list, setList] = useState<Withdrawal[]>([])
   const [tenants, setTenants] = useState<Tenant[]>([])
+  const [payoutChannels, setPayoutChannels] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
-  const [acting, setActing] = useState<{ w: Withdrawal; kind: 'approve' | 'reject' } | null>(null)
+  const [acting, setActing] = useState<{ w: Withdrawal; kind: 'approve' | 'reject' | 'payout' } | null>(null)
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
 
@@ -17,7 +18,8 @@ export default function Withdrawals() {
     setLoading(true)
     try {
       const [w, t] = await Promise.all([adminApi.withdrawals(status), adminApi.tenants()])
-      setList(w)
+      setList(w.items)
+      setPayoutChannels(w.payoutChannels)
       setTenants(t.items)
     } catch (e) {
       message.error(errMsg(e))
@@ -40,9 +42,18 @@ export default function Withdrawals() {
     const v = await form.validateFields()
     setBusy(true)
     try {
-      if (acting.kind === 'approve') await adminApi.approve(acting.w.id, v.external_ref, v.note || '')
-      else await adminApi.reject(acting.w.id, v.note)
-      message.success(acting.kind === 'approve' ? '已确认打款' : '已驳回，钱退回商家可提现余额')
+      if (acting.kind === 'payout') {
+        const w = await adminApi.payout(acting.w.id, v.note || '')
+        if (w.status === 'paid') message.success('已到账')
+        else if (w.status === 'paying') message.info('支付宝处理中，结果出来后自动更新，可以在打款中查看')
+        else message.error(`支付宝没有打款：${w.payout_error}`, 6)
+      } else if (acting.kind === 'approve') {
+        await adminApi.approve(acting.w.id, v.external_ref, v.note || '')
+        message.success('已确认打款')
+      } else {
+        await adminApi.reject(acting.w.id, v.note)
+        message.success('已驳回，钱退回商家可提现余额')
+      }
       setActing(null)
       load()
     } catch (e) {
@@ -54,12 +65,16 @@ export default function Withdrawals() {
 
   return (
     <Card title="提现审核">
-      <Typography.Paragraph type="secondary">一期由平台财务人工转账：先按收款信息转账，再在这里填转账流水号确认；信息有误就驳回，钱退回商家的可提现余额。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">
+        {payoutChannels.includes('alipay') ? '收款方式是支付宝的可以自动打款，从平台的支付宝余额直接转到对方账户。' : ''}
+        也可以人工转账：先按收款信息转账，再填转账流水号确认。信息有误就驳回，钱退回商家的可提现余额。
+      </Typography.Paragraph>
       <Tabs
         activeKey={status}
         onChange={(k) => setStatus(k as Withdrawal['status'])}
         items={[
           { key: 'pending', label: '待处理' },
+          { key: 'paying', label: '打款中' },
           { key: 'paid', label: '已打款' },
           { key: 'rejected', label: '已驳回' },
         ]}
@@ -70,13 +85,21 @@ export default function Withdrawals() {
         dataSource={list}
         pagination={false}
         columns={[
-          { title: '申请时间', render: (_, w) => fullTime(w.created_at) },
+          { title: '申请时间', render: (_, w) => <span style={{ whiteSpace: 'nowrap' }}>{fullTime(w.created_at)}</span> },
           { title: '商家', render: (_, w) => tenantName[w.tenant_id] || `#${w.tenant_id}` },
-          { title: '金额', align: 'right', render: (_, w) => <Typography.Text strong className="num">{yuan(w.amount_cents)}</Typography.Text> },
+          {
+            title: '金额',
+            align: 'right',
+            render: (_, w) => (
+              <Typography.Text strong className="num" style={{ whiteSpace: 'nowrap' }}>
+                {yuan(w.amount_cents)}
+              </Typography.Text>
+            ),
+          },
           {
             title: '收款',
             render: (_, w) => (
-              <Flex vertical>
+              <Flex vertical style={{ maxWidth: 360 }}>
                 <span>
                   {w.payee_channel === 'alipay' ? '支付宝' : '银行卡'} {w.payee_name}
                 </span>
@@ -84,6 +107,7 @@ export default function Withdrawals() {
                   {w.payee_account}
                 </Typography.Text>
                 {w.note && <Typography.Text type="secondary">{w.note}</Typography.Text>}
+                {w.status === 'pending' && w.payout_error && <Typography.Text type="danger">上次自动打款失败：{w.payout_error}</Typography.Text>}
               </Flex>
             ),
           },
@@ -92,9 +116,14 @@ export default function Withdrawals() {
                 {
                   title: '操作',
                   render: (_: unknown, w: Withdrawal) => (
-                    <Space>
-                      <Button type="primary" size="small" onClick={() => setActing({ w, kind: 'approve' })}>
-                        确认已打款
+                    <Space wrap>
+                      {payoutChannels.includes(w.payee_channel) && (
+                        <Button type="primary" size="small" onClick={() => setActing({ w, kind: 'payout' })}>
+                          支付宝自动打款
+                        </Button>
+                      )}
+                      <Button type={payoutChannels.includes(w.payee_channel) ? 'default' : 'primary'} size="small" onClick={() => setActing({ w, kind: 'approve' })}>
+                        人工已打款
                       </Button>
                       <Button size="small" danger onClick={() => setActing({ w, kind: 'reject' })}>
                         驳回
@@ -103,6 +132,11 @@ export default function Withdrawals() {
                   ),
                 },
               ]
+            : status === 'paying'
+            ? [
+                { title: '打款单号', render: (_: unknown, w: Withdrawal) => <Typography.Text copyable className="num">{w.payout_no}</Typography.Text> },
+                { title: '说明', render: () => <Typography.Text type="secondary">等支付宝结果，每分钟自动查询一次</Typography.Text> },
+              ]
             : [
                 { title: '处理时间', render: (_: unknown, w: Withdrawal) => fullTime(w.reviewed_at) },
                 { title: '流水号或说明', render: (_: unknown, w: Withdrawal) => [w.external_ref, w.review_note].filter(Boolean).join('，') },
@@ -110,23 +144,32 @@ export default function Withdrawals() {
         ]}
       />
       <Modal
-        title={acting?.kind === 'approve' ? '确认已打款' : '驳回提现'}
+        title={{ approve: '确认人工已打款', reject: '驳回提现', payout: '支付宝自动打款' }[acting?.kind || 'approve']}
         open={!!acting}
         onCancel={() => setActing(null)}
         onOk={ok}
         okButtonProps={{ loading: busy, danger: acting?.kind === 'reject' }}
+        okText={acting?.kind === 'payout' ? '确认打款' : '确定'}
       >
         {acting && (
           <Form form={form} layout="vertical" requiredMark={false}>
             <Typography.Paragraph>
               {tenantName[acting.w.tenant_id]} 提现 {yuan(acting.w.amount_cents)}，收款 {acting.w.payee_channel === 'alipay' ? '支付宝' : '银行卡'} {acting.w.payee_name} {acting.w.payee_account}
             </Typography.Paragraph>
+            {acting.kind === 'payout' && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 16 }}
+                title="确认后立即从平台支付宝余额转出，到账后不能撤回。支付宝会核对收款人姓名，对不上会退回待处理。"
+              />
+            )}
             {acting.kind === 'approve' && (
               <Form.Item name="external_ref" label="转账流水号" rules={[{ required: true, message: '请填写转账流水号' }]}>
                 <Input maxLength={64} />
               </Form.Item>
             )}
-            <Form.Item name="note" label={acting.kind === 'approve' ? '备注' : '驳回理由（商家能看到）'} rules={acting.kind === 'reject' ? [{ required: true, message: '请填写驳回理由' }] : []}>
+            <Form.Item name="note" label={acting.kind === 'reject' ? '驳回理由（商家能看到）' : '备注'} rules={acting.kind === 'reject' ? [{ required: true, message: '请填写驳回理由' }] : []}>
               <Input.TextArea rows={2} maxLength={200} />
             </Form.Item>
           </Form>

@@ -161,13 +161,16 @@ export interface Withdrawal {
   id: number
   tenant_id: number
   amount_cents: number
-  status: 'pending' | 'paid' | 'rejected'
+  status: 'pending' | 'paying' | 'paid' | 'rejected'
   payee_channel: 'alipay' | 'bank'
   payee_name: string
   payee_account: string
   note: string
   review_note: string
   external_ref: string
+  payout_no: string
+  payout_attempts: number
+  payout_error: string
   created_at: string
   reviewed_at: string | null
 }
@@ -251,7 +254,12 @@ export const adminApi = {
   order: (id: number) => request<BoostOrderDetail>(`/admin/boost-orders/${id}`),
   resolve: (id: number, refund_cents: number, note: string) => request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note } }),
 
-  withdrawals: (status?: Withdrawal['status']) => items(request<{ items: Withdrawal[] }>('/admin/withdrawals' + (status ? `?status=${status}` : ''))),
+  withdrawals: (status?: Withdrawal['status']) =>
+    request<{ items: Withdrawal[] | null; payout_channels: string[] | null }>('/admin/withdrawals' + (status ? `?status=${status}` : '')).then((r) => ({
+      items: r.items || [],
+      payoutChannels: r.payout_channels || [],
+    })),
+  payout: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/payout`, { method: 'POST', body: { note } }),
   approve: (id: number, external_ref: string, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/approve`, { method: 'POST', body: { external_ref, note } }),
   reject: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/reject`, { method: 'POST', body: { note } }),
 

@@ -24,8 +24,9 @@ import (
 //
 // 平台后台（platform_admin）：
 //
-//	GET  /admin/withdrawals?status=pending           提现申请
-//	POST /admin/withdrawals/:id/approve {external_ref, note}  已打款
+//	GET  /admin/withdrawals?status=pending           提现申请，payout_channels 是能自动打款的收款方式
+//	POST /admin/withdrawals/:id/approve {external_ref, note}  人工转账后确认已打款
+//	POST /admin/withdrawals/:id/payout {note}        渠道自动打款
 //	POST /admin/withdrawals/:id/reject {note}        驳回
 //	GET  /admin/ledger/summary                       总账核对
 //	GET  /admin/ledger/entries?before_id=            平台账户流水
@@ -41,6 +42,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm := r.Group("/admin", m.cfg.Identity.Authenticate(), identity.RequireRole(market.PlatformAdmin))
 	adm.GET("/withdrawals", m.handleAdminWithdrawals)
 	adm.POST("/withdrawals/:id/approve", m.handleApprove)
+	adm.POST("/withdrawals/:id/payout", m.handlePayout)
 	adm.POST("/withdrawals/:id/reject", m.handleReject)
 	adm.GET("/ledger/summary", m.handleSummary)
 	adm.GET("/ledger/entries", m.handlePlatformEntries)
@@ -58,6 +60,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusBadRequest, "可提现余额不足")
 	case errors.Is(err, ErrWrongState):
 		abort(c, http.StatusConflict, "这笔提现已经处理过了")
+	case errors.Is(err, ErrPayoutInProgress):
+		abort(c, http.StatusConflict, "正在自动打款，等结果出来再处理")
 	case errors.Is(err, ErrInvalid):
 		msg, _ := strings.CutPrefix(err.Error(), ErrInvalid.Error()+": ")
 		abort(c, http.StatusBadRequest, msg)
@@ -123,7 +127,22 @@ func (m *Module) handleRequestWithdrawal(c *gin.Context) {
 
 func (m *Module) handleAdminWithdrawals(c *gin.Context) {
 	items, err := m.Service().ListWithdrawals(c.Request.Context(), 0, c.Query("status"))
-	reply(c, http.StatusOK, gin.H{"items": items}, err)
+	reply(c, http.StatusOK, gin.H{"items": items, "payout_channels": m.PayoutChannels()}, err)
+}
+
+func (m *Module) handlePayout(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Note string `json:"note"`
+	}
+	if !bind(c, &req) {
+		return
+	}
+	w, err := m.Service().StartPayout(c.Request.Context(), id, identity.PrincipalFrom(c).UserID, req.Note)
+	reply(c, http.StatusOK, w, err)
 }
 
 func (m *Module) handleApprove(c *gin.Context) {

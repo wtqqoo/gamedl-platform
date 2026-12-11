@@ -24,6 +24,8 @@
 - payment：补单 `Service.SyncPending`、异步退款结果查询 `Service.SyncRefunds` 和 `Config.OnRefundFinished`，由业务定时调用。
 - payment：下单时告诉渠道支付截止时间（比订单过期早 1 分钟，`ChannelExpireAt`），避免关单后才付款。
 - identity：阿里云短信 `NewAliyunSMS`。
+- payment：代付接口 `Transferer`（`Transfer` / `QueryTransfer`），用于提现自动打款。
+- payment/alipay：公钥证书模式（`AppCertPEM`、`AlipayCertPEM`、`AlipayRootCertPEM`），转账到支付宝账户。
 
 ### 需要业务项目注意的改动
 
