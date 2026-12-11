@@ -48,6 +48,7 @@ type harness struct {
 	paySkew atomic.Int64
 	pay     *payment.Module
 	slow    *slowChannel
+	payout  *fakePayout
 	sms     *identity.MockSMS
 
 	tenantA, tenantB, shopA, game uint64
@@ -84,7 +85,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 			t.Fatal(err)
 		}
 	}
-	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}, sms: identity.NewMockSMS()}
+	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}, payout: &fakePayout{}, sms: identity.NewMockSMS()}
 	var mk *market.Module
 	accounts, err := identity.New(identity.Config{
 		DB: db, JWTSecret: "test-secret-test-secret-test-secret!!", Roles: []identity.Role{"user", market.PlatformAdmin}, DisableRateLimit: true,
@@ -131,7 +132,8 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	led, err := ledger.New(ledger.Config{DB: db, Identity: accounts, Market: mk, Notify: ntf, MinWithdrawCents: 1000})
+	led, err := ledger.New(ledger.Config{DB: db, Identity: accounts, Market: mk, Notify: ntf, MinWithdrawCents: 1000,
+		Payouts: map[string]payment.Transferer{ledger.PayeeAlipay: h.payout}})
 	if err != nil {
 		t.Fatal(err)
 	}

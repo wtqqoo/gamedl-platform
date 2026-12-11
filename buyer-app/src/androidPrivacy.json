@@ -1,0 +1,29 @@
+{
+  "version": "1",
+  "prompt": "template",
+  "title": "用户协议和隐私政策",
+  "message": "欢迎使用代练市场。为了提供下单、付款、代练和售后服务，我们会收集你的手机号、订单信息和设备信息，付款时会使用微信支付或支付宝的 SDK。<br/>请你在使用前仔细阅读<a href=\"static/legal/terms.html\">《用户协议》</a>和<a href=\"static/legal/privacy.html\">《隐私政策》</a>，点击“同意”即表示你已阅读并同意。",
+  "buttonAccept": "同意",
+  "buttonRefuse": "不同意",
+  "hrefLoader": "default",
+  "backToExit": "false",
+  "second": {
+    "title": "温馨提示",
+    "message": "我们需要你同意<a href=\"static/legal/terms.html\">《用户协议》</a>和<a href=\"static/legal/privacy.html\">《隐私政策》</a>后才能继续提供服务。如果仍不同意，将退出应用。",
+    "buttonAccept": "同意并继续",
+    "buttonRefuse": "退出应用"
+  },
+  "disagreeMode": {
+    "support": false,
+    "loadNativePlugins": false,
+    "visitorEntry": false,
+    "showAlways": true
+  },
+  "styles": {
+    "backgroundColor": "#ffffff",
+    "borderRadius": "12px",
+    "title": { "color": "#1f2329" },
+    "buttonAccept": { "color": "#cc4e00" },
+    "buttonRefuse": { "color": "#86909c" }
+  }
+}
