@@ -1,0 +1,227 @@
+// 后台用到的接口，字段说明见 server/docs/openapi.yaml。金额一律是分。
+import { request, type Tokens } from './client'
+
+export type Role = 'owner' | 'admin' | 'staff'
+
+export interface User {
+  id: number
+  role: 'user' | 'platform_admin'
+  phone?: string
+  username?: string
+  display_name?: string
+}
+
+export interface Tenant {
+  id: number
+  code: string
+  name: string
+  status: 'active' | 'suspended'
+  commission_bps: number | null
+  created_at: string
+}
+
+export interface Membership {
+  tenant: Tenant
+  role: Role
+}
+
+export interface Member {
+  user_id: number
+  role: Role
+  display_name: string
+  phone: string
+  created_at: string
+}
+
+export interface Booster {
+  id: number
+  user_id: number
+  tenant_id: number
+  nickname: string
+  status: 'active' | 'suspended'
+  credit_score: number
+  created_at: string
+}
+
+export interface Game {
+  id: number
+  code: string
+  name: string
+  attrs: { servers?: string[]; ranks?: string[] }
+}
+
+export interface Shop {
+  id: number
+  tenant_id: number
+  slug: string
+  name: string
+  intro: string
+  logo_url: string
+  status: 'open' | 'closed'
+  created_at: string
+}
+
+export interface ShopGame {
+  id: number
+  shop_id: number
+  game: Game
+  display_name: string
+  cover_url: string
+  sort: number
+  boost_enabled: boolean
+}
+
+export interface BoostItem {
+  id: number
+  shop_id: number
+  game_id: number
+  title: string
+  description: string
+  step_prices: Record<string, number>
+  hours_per_step: number
+  require_account: boolean
+  active: boolean
+  created_at: string
+}
+
+export type BoostStatus =
+  | 'pending_payment'
+  | 'waiting'
+  | 'in_progress'
+  | 'delivered'
+  | 'completed'
+  | 'disputed'
+  | 'refunding'
+  | 'refunded'
+  | 'closed'
+
+export interface BoostOrder {
+  id: number
+  order_no: string
+  shop_id: number
+  shop_name: string
+  game_name: string
+  buyer_id: number
+  booster_id: number
+  title: string
+  server: string
+  from_rank: string
+  to_rank: string
+  steps: number
+  amount_cents: number
+  refunded_cents: number
+  commission_bps: number
+  promised_hours: number
+  buyer_note: string
+  dispute_reason: string
+  status: BoostStatus
+  has_account: boolean
+  paid_at: string | null
+  accepted_at: string | null
+  deadline_at: string | null
+  delivered_at: string | null
+  auto_accept_at: string | null
+  finished_at: string | null
+  overdue: boolean
+  created_at: string
+}
+
+export interface BoostEvent {
+  id: number
+  actor_role: 'buyer' | 'booster' | 'tenant' | 'platform' | 'system'
+  type: string
+  note: string
+  images: string[] | null
+  created_at: string
+}
+
+export interface BoostOrderDetail extends BoostOrder {
+  events: BoostEvent[]
+}
+
+export interface Wallet {
+  pending_cents: number
+  available_cents: number
+  withdrawing_cents: number
+}
+
+export interface LedgerEntry {
+  id: number
+  bucket: string
+  delta_cents: number
+  balance_after: number
+  kind: string
+  ref_type: string
+  ref_id: number
+  memo: string
+  created_at: string
+}
+
+export interface Withdrawal {
+  id: number
+  tenant_id: number
+  amount_cents: number
+  status: 'pending' | 'paid' | 'rejected'
+  payee_channel: 'alipay' | 'bank'
+  payee_name: string
+  payee_account: string
+  note: string
+  review_note: string
+  external_ref: string
+  created_at: string
+  reviewed_at: string | null
+}
+
+const items = <T>(p: Promise<{ items: T[] | null }>) => p.then((r) => r.items || [])
+
+export const api = {
+  sendCode: (phone: string) => request<void>('/auth/sms/send', { method: 'POST', body: { phone, purpose: 'login' }, auth: false }),
+  smsLogin: (phone: string, code: string) => request<Tokens>('/auth/sms/login', { method: 'POST', body: { phone, code }, auth: false }),
+  login: (username: string, password: string) => request<Tokens>('/auth/login', { method: 'POST', body: { username, password }, auth: false }),
+  logout: (refresh_token: string) => request<void>('/auth/logout', { method: 'POST', body: { refresh_token }, auth: false }),
+  me: () => request<User>('/me'),
+  myTenants: () => request<{ memberships: Membership[] | null }>('/me/tenants').then((r) => r.memberships || []),
+  games: () => items(request<{ items: Game[] }>('/market/games', { auth: false })),
+}
+
+// 租户后台：/console/tenants/{tid}
+export function tenantApi(tid: number) {
+  const t = `/console/tenants/${tid}`
+  return {
+    info: () => request<{ tenant: Tenant; my_role: Role; effective_commission_bps: number }>(t),
+
+    orders: () => items(request<{ items: BoostOrder[] }>(`${t}/boost-orders`)),
+    order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
+    assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
+    refund: (id: number, amount_cents: number, note: string) =>
+      request<BoostOrder>(`${t}/boost-orders/${id}/refund`, { method: 'POST', body: { amount_cents, note } }),
+
+    items: () => items(request<{ items: BoostItem[] }>(`${t}/boost-items`)),
+    createItem: (body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items`, { method: 'POST', body }),
+    updateItem: (id: number, body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items/${id}`, { method: 'PUT', body }),
+
+    shops: () => items(request<{ items: Shop[] }>(`${t}/shops`)),
+    createShop: (body: Partial<Shop>) => request<Shop>(`${t}/shops`, { method: 'POST', body }),
+    updateShop: (sid: number, body: Partial<Shop>) => request<Shop>(`${t}/shops/${sid}`, { method: 'PUT', body }),
+    shopGames: (sid: number) => items(request<{ items: ShopGame[] }>(`${t}/shops/${sid}/games`)),
+    setShopGame: (sid: number, gid: number, body: Partial<ShopGame>) =>
+      request<ShopGame>(`${t}/shops/${sid}/games/${gid}`, { method: 'PUT', body }),
+    removeShopGame: (sid: number, gid: number) => request<void>(`${t}/shops/${sid}/games/${gid}`, { method: 'DELETE' }),
+
+    boosters: () => items(request<{ items: Booster[] }>(`${t}/boosters`)),
+    addBooster: (phone: string, nickname: string) => request<Booster>(`${t}/boosters`, { method: 'POST', body: { phone, nickname } }),
+    setBooster: (bid: number, status: Booster['status']) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { status } }),
+
+    members: () => items(request<{ items: Member[] }>(`${t}/members`)),
+    putMember: (phone: string, role: Role) => request<void>(`${t}/members`, { method: 'PUT', body: { phone, role } }),
+    removeMember: (uid: number) => request<void>(`${t}/members/${uid}`, { method: 'DELETE' }),
+
+    wallet: () => request<Wallet>(`${t}/wallet`),
+    entries: (before?: number) => items(request<{ items: LedgerEntry[] }>(`${t}/wallet/entries?limit=50${before ? '&before_id=' + before : ''}`)),
+    withdrawals: () => items(request<{ items: Withdrawal[] }>(`${t}/withdrawals`)),
+    withdraw: (body: { amount_cents: number; payee_channel: string; payee_name: string; payee_account: string; note?: string }) =>
+      request<Withdrawal>(`${t}/withdrawals`, { method: 'POST', body }),
+  }
+}
+
+export type TenantApi = ReturnType<typeof tenantApi>

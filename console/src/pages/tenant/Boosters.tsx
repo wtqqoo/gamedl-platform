@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState } from 'react'
+import { App, Button, Card, Form, Input, Modal, Popconfirm, Table, Tag } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import { useTenant } from '../../layouts/TenantLayout'
+import type { Booster } from '../../api'
+import { errMsg, fullTime } from '../../format'
+
+export default function Boosters() {
+  const { api, can } = useTenant()
+  const { message } = App.useApp()
+  const [list, setList] = useState<Booster[]>([])
+  const [loading, setLoading] = useState(true)
+  const [adding, setAdding] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [form] = Form.useForm()
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      setList(await api.boosters())
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [api, message])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const setStatus = async (b: Booster, status: Booster['status']) => {
+    try {
+      await api.setBooster(b.id, status)
+      load()
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
+  const add = async () => {
+    const v = await form.validateFields()
+    setBusy(true)
+    try {
+      await api.addBooster(v.phone, v.nickname || '')
+      message.success('已添加')
+      setAdding(false)
+      form.resetFields()
+      load()
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card
+      title="打手"
+      extra={
+        can('admin') && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>
+            添加打手
+          </Button>
+        )
+      }
+    >
+      <Table
+        rowKey="id"
+        loading={loading}
+        dataSource={list}
+        pagination={false}
+        columns={[
+          { title: '昵称', dataIndex: 'nickname' },
+          { title: '状态', render: (_, b) => (b.status === 'active' ? <Tag color="success">接单中</Tag> : <Tag>已暂停</Tag>) },
+          { title: '信用分', dataIndex: 'credit_score', align: 'right' },
+          { title: '加入时间', render: (_, b) => fullTime(b.created_at) },
+          {
+            title: '操作',
+            render: (_, b) =>
+              can('admin') &&
+              (b.status === 'active' ? (
+                <Popconfirm title="暂停后他不能再接新单，已接的单不受影响。" onConfirm={() => setStatus(b, 'suspended')}>
+                  <Button type="link" size="small" danger>
+                    暂停
+                  </Button>
+                </Popconfirm>
+              ) : (
+                <Button type="link" size="small" onClick={() => setStatus(b, 'active')}>
+                  恢复
+                </Button>
+              )),
+          },
+        ]}
+      />
+      <Modal title="添加打手" open={adding} onCancel={() => setAdding(false)} onOk={add} okButtonProps={{ loading: busy }}>
+        <Form form={form} layout="vertical" requiredMark={false}>
+          <Form.Item name="phone" label="手机号" extra="对方需要先用这个手机号登录过 App" rules={[{ required: true, pattern: /^1\d{10}$/, message: '请输入正确的手机号' }]}>
+            <Input maxLength={11} />
+          </Form.Item>
+          <Form.Item name="nickname" label="昵称">
+            <Input maxLength={20} placeholder="选填，买家和订单里显示" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </Card>
+  )
+}
