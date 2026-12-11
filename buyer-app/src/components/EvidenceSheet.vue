@@ -10,7 +10,7 @@
         </view>
         <view v-if="picked.length < 9" class="pic add press" @tap="add">
           <text class="tl faint">+</text>
-          <text class="t12 faint">添加截图</text>
+          <text class="t12 faint">{{ minImages ? '添加截图' : '截图（选填）' }}</text>
         </view>
       </view>
       <textarea v-model="note" class="note t14" maxlength="1000" :placeholder="placeholder" placeholder-class="placeholder" />
@@ -27,7 +27,11 @@ import { ref, watch } from 'vue'
 import { chooseImages, uploadImage, type PickedImage } from '@/utils/upload'
 import { toastError } from '@/utils/request'
 
-const props = defineProps<{ show: boolean; title: string; desc: string; placeholder: string; confirmText: string }>()
+// minImages：至少要几张截图（打手交付要 1 张，申诉可以不传）；requireNote：说明必填
+const props = withDefaults(
+  defineProps<{ show: boolean; title: string; desc: string; placeholder: string; confirmText: string; minImages?: number; requireNote?: boolean }>(),
+  { minImages: 1, requireNote: false },
+)
 const emit = defineEmits<{ close: []; submit: [note: string, images: string[]] }>()
 
 const picked = ref<PickedImage[]>([])
@@ -55,7 +59,11 @@ async function add() {
 
 async function submit() {
   if (busy.value) return
-  if (!picked.value.length) {
+  if (props.requireNote && !note.value.trim()) {
+    uni.showToast({ title: '请说明遇到的问题', icon: 'none' })
+    return
+  }
+  if (picked.value.length < props.minImages) {
     uni.showToast({ title: '至少上传一张游戏截图', icon: 'none' })
     return
   }

@@ -30,7 +30,13 @@
         <text class="t14 muted press" style="text-align: center" @tap="mode = mode === 'sms' ? 'password' : 'sms'">
           {{ mode === 'sms' ? '用密码登录' : '用验证码登录' }}
         </text>
-        <text class="t12 faint" style="text-align: center; margin-top: 8px">登录即表示同意用户协议和隐私政策</text>
+        <view class="agree t12" @tap="agreed = !agreed">
+          <view class="tick" :class="{ on: agreed }"><Icon v-if="agreed" name="check" :size="12" color="#FFFFFF" :width="2.5" /></view>
+          <text class="muted">我已阅读并同意</text>
+          <text class="accent press" @tap.stop="go('/pages/legal/legal?doc=terms')">《用户协议》</text>
+          <text class="muted">和</text>
+          <text class="accent press" @tap.stop="go('/pages/legal/legal?doc=privacy')">《隐私政策》</text>
+        </view>
       </view>
     </view>
   </view>
@@ -44,6 +50,7 @@ import { APP_NAME } from '@/config'
 import { api } from '@/api'
 import { setTokens, setUser } from '@/utils/auth'
 import { toastError } from '@/utils/request'
+import { go } from '@/utils/nav'
 
 const mode = ref<'sms' | 'password'>('sms')
 const phone = ref('')
@@ -51,6 +58,8 @@ const code = ref('')
 const password = ref('')
 const countdown = ref(0)
 const busy = ref(false)
+// 按个人信息保护的要求，同意勾选框默认不勾选
+const agreed = ref(false)
 let redirect = ''
 let timer: ReturnType<typeof setInterval> | undefined
 
@@ -62,8 +71,28 @@ onLoad((q) => {
 })
 onUnmounted(() => timer && clearInterval(timer))
 
+// 没勾选同意时先弹窗确认，用户点“同意”后再继续原来的操作
+function ensureAgreed(): Promise<boolean> {
+  if (agreed.value) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    uni.showModal({
+      title: '请阅读并同意',
+      content: '登录前请阅读并同意《用户协议》和《隐私政策》',
+      confirmText: '同意',
+      cancelText: '不同意',
+      confirmColor: '#CC4E00',
+      success: (r) => {
+        if (r.confirm) agreed.value = true
+        resolve(r.confirm)
+      },
+      fail: () => resolve(false),
+    })
+  })
+}
+
 async function send() {
   if (countdown.value || !phoneOk.value) return
+  if (!(await ensureAgreed())) return
   try {
     await api.sendCode(phone.value)
     uni.showToast({ title: '验证码已发送', icon: 'none' })
@@ -79,6 +108,7 @@ async function send() {
 
 async function submit() {
   if (!canSubmit.value || busy.value) return
+  if (!(await ensureAgreed())) return
   busy.value = true
   try {
     const t = mode.value === 'sms' ? await api.smsLogin(phone.value, code.value) : await api.passwordLogin(phone.value, password.value)
@@ -134,6 +164,29 @@ function leave() {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.agree {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  row-gap: 4px;
+}
+.tick {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  box-shadow: inset 0 0 0 1px var(--s8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tick.on {
+  background: var(--s12);
+  box-shadow: none;
 }
 .login-panel {
   flex: 1;

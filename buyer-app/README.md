@@ -16,12 +16,13 @@ uni-app（Vue 3 + TypeScript）写的买家端，网页和 App 用同一套代�
 | 店铺 | `pages/shop/shop` | 店铺介绍和代练商品，按游戏筛选 |
 | 下单 | `pages/order/create` | 选区服和段位，按段算价，填游戏账号，提交后直接付款 |
 | 我的订单 | `pages/orders/list` | 按状态筛选，待付款和待验收可以直接操作 |
-| 订单详情 | `pages/orders/detail` | 状态、进度时间线和截图，付款、取消、确认完成、申请平台介入 |
+| 订单详情 | `pages/orders/detail` | 状态、进度时间线和截图，付款、取消、确认完成、申请平台介入（填说明，可附截图） |
 | 消息 | `pages/messages/list` | 订单通知，点开跳到对应订单 |
-| 我的 | `pages/me/me` | 账号信息，退出登录；打手账号多一个“打手工作台”入口 |
+| 我的 | `pages/me/me` | 账号信息，用户协议和隐私政策，退出登录；打手账号多一个“打手工作台”入口 |
 | 打手工作台 | `pages/booster/index` | 接单池、进行中、待验收、已结束，接单 |
 | 代练任务 | `pages/booster/task` | 查看买家账号（每次查看都记录）、上报进度、提交验收，都要上传截图 |
-| 登录 | `pages/login/login` | 验证码登录（没注册自动注册）或密码登录，登录后回到原来的页面 |
+| 登录 | `pages/login/login` | 验证码登录（没注册自动注册）或密码登录，须勾选同意协议（默认不勾选，没勾时弹窗确认），登录后回到原来的页面 |
+| 协议 | `pages/legal/legal?doc=terms` 或 `doc=privacy` | 用户协议、隐私政策 |
 
 ## 开发
 
@@ -59,6 +60,7 @@ App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`�
 | `src/utils/upload.ts` | 选图和直传：先向后端要上传表单，再把文件直接传到对象存储 |
 | `src/components/AppShell.vue` | 页面外壳：电脑端顶部导航，手机和平板的标题栏、底部导航、底部操作栏 |
 | `src/App.vue` | 全局样式和颜色、字号变量 |
+| `src/legal.ts` | 用户协议和隐私政策正文（草稿，法务审定后把 `LEGAL_DRAFT` 改为 false） |
 
 ## 样式规范
 
@@ -69,5 +71,6 @@ App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`�
 ## 还没做
 
 - 真实支付：微信、支付宝的 App 支付，网页端的微信内支付、H5 支付和扫码，要等商户号和后端渠道接入。
-- 申诉时上传截图（后端已支持，前端目前只填文字说明）。
-- 平台名称、图标、用户协议和隐私政策页面。
+- 平台名称、图标、运营主体和客服联系方式。
+- 用户协议和隐私政策目前是草稿，需要法务审定。
+- App 首次启动的隐私弹窗（应用商店上架要求）：协议定稿并有正式网址后，在 `manifest.json` 的 `app-plus.privacy` 里配置。

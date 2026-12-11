@@ -31,6 +31,13 @@
         </view>
       </view>
 
+      <view class="surface col">
+        <view v-for="(m, i) in LEGAL" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="go(m.url)">
+          <text class="t14 grow">{{ m.text }}</text>
+          <Icon name="chevron" :size="18" color="#8B8D98" />
+        </view>
+      </view>
+
       <view v-if="auth.user" class="btn press" style="height: 48px" @tap="logout">退出登录</view>
       <text class="t12 faint" style="text-align: center">{{ APP_NAME }} 0.1.0</text>
     </view>
@@ -50,6 +57,10 @@ import { go, goLogin, switchTab } from '@/utils/nav'
 const MENU = [
   { icon: 'orders', text: '我的订单', url: '/pages/orders/list' },
   { icon: 'message', text: '消息通知', url: '/pages/messages/list' },
+]
+const LEGAL = [
+  { text: '用户协议', url: '/pages/legal/legal?doc=terms' },
+  { text: '隐私政策', url: '/pages/legal/legal?doc=privacy' },
 ]
 
 const name = computed(() => displayName(auth.user))

@@ -47,17 +47,18 @@
     </view>
 
     <!-- 申诉填写 -->
-    <view v-if="disputing" class="sheet-mask" @tap="disputing = false">
-      <view class="sheet" @tap.stop>
-        <text class="tl b">申请平台介入</text>
-        <text class="t12 muted">说明遇到的问题，平台会查看操作记录后裁定：判给商家、部分退款或全额退款。</text>
-        <textarea v-model="reason" class="reason t14" maxlength="1000" placeholder="例如：打手两天没有上线，段位没有变化" placeholder-class="placeholder" />
-        <view class="row" style="gap: 8px">
-          <view class="btn grow press" @tap="disputing = false">取消</view>
-          <view class="btn primary grow press" @tap="submitDispute">提交申诉</view>
-        </view>
-      </view>
-    </view>
+    <EvidenceSheet
+      ref="sheet"
+      :show="disputing"
+      title="申请平台介入"
+      desc="说明遇到的问题，可以附上游戏截图。平台会查看操作记录后裁定：判给商家、部分退款或全额退款。"
+      placeholder="例如：打手两天没有上线，段位没有变化"
+      confirm-text="提交申诉"
+      :min-images="0"
+      require-note
+      @close="disputing = false"
+      @submit="submitDispute"
+    />
 
     <template v-if="o && actions.length" #bar>
       <view v-for="a in actions" :key="a.key" class="btn press grow" :class="a.primary ? 'primary' : ''" style="height: 48px" @tap="run(a.key)">
@@ -72,6 +73,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Timeline from '@/components/Timeline.vue'
+import EvidenceSheet from '@/components/EvidenceSheet.vue'
 import { api, type BoostOrderDetail } from '@/api'
 import { STATUS_TEXT, dateTime, remain, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
@@ -83,7 +85,7 @@ const id = ref(0)
 const o = ref<BoostOrderDetail | null>(null)
 const loading = ref(true)
 const disputing = ref(false)
-const reason = ref('')
+const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
 
 const segDone = computed(() => ['delivered', 'completed'].includes(o.value?.status || ''))
 
@@ -183,26 +185,22 @@ async function run(key: string) {
   } else if (key === 'confirm') {
     await confirmOrder(v.id)
   } else if (key === 'dispute') {
-    reason.value = ''
     disputing.value = true
     return
   }
   load()
 }
 
-async function submitDispute() {
+async function submitDispute(note: string, images: string[]) {
   if (!o.value) return
-  if (!reason.value.trim()) {
-    uni.showToast({ title: '请说明遇到的问题', icon: 'none' })
-    return
-  }
   try {
-    await api.dispute(o.value.id, reason.value.trim())
+    await api.dispute(o.value.id, note, images)
     disputing.value = false
     uni.showToast({ title: '已提交，等平台处理', icon: 'none' })
     load()
   } catch (e) {
     toastError(e)
+    sheet.value?.done()
   }
 }
 </script>
@@ -235,15 +233,6 @@ async function submitDispute() {
 }
 .desk-actions {
   display: none;
-}
-.reason {
-  width: 100%;
-  height: 120px;
-  box-sizing: border-box;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--s2);
-  box-shadow: inset 0 0 0 var(--hair) var(--s6);
 }
 @media (min-width: 1024px) {
   .crumb {

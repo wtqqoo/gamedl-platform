@@ -61,6 +61,12 @@
       "style": {
         "navigationBarTitleText": "代练任务"
       }
+    },
+    {
+      "path": "pages/legal/legal",
+      "style": {
+        "navigationBarTitleText": "用户协议"
+      }
     }
   ],
   "globalStyle": {
