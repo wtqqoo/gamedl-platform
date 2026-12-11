@@ -72,7 +72,9 @@ export function eventText(type: string) {
   return EVENT[type] || type
 }
 
-export function actorText(role: string) {
+export function actorText(role: string, viewer: 'buyer' | 'booster' = 'buyer') {
+  if (role === viewer) return '你'
+  if (role === 'buyer') return '买家'
   return ACTOR[role] || ''
 }
 

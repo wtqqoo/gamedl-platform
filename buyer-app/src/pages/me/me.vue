@@ -14,6 +14,15 @@
         <view v-if="!auth.user" class="btn dark-btn press" @tap="goLogin()">登录</view>
       </view>
 
+      <view v-if="isBooster" class="surface menu press" @tap="go('/pages/booster/index')">
+        <Icon name="orders" />
+        <view class="col grow">
+          <text class="t14 b">打手工作台</text>
+          <text class="t12 muted">接单、上报进度、提交验收</text>
+        </view>
+        <Icon name="chevron" :size="18" color="#8B8D98" />
+      </view>
+
       <view class="surface col">
         <view v-for="(m, i) in MENU" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="switchTab(m.url)">
           <Icon :name="m.icon" />
@@ -29,13 +38,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Icon from '@/components/Icon.vue'
 import { APP_NAME } from '@/config'
 import { api } from '@/api'
 import { auth, clearAuth, displayName, maskPhone } from '@/utils/auth'
-import { goLogin, switchTab } from '@/utils/nav'
+import { go, goLogin, switchTab } from '@/utils/nav'
 
 const MENU = [
   { icon: 'orders', text: '我的订单', url: '/pages/orders/list' },
@@ -43,6 +53,18 @@ const MENU = [
 ]
 
 const name = computed(() => displayName(auth.user))
+const isBooster = ref(false)
+
+onShow(() => {
+  if (!auth.refresh) {
+    isBooster.value = false
+    return
+  }
+  api
+    .myTenants()
+    .then((r) => (isBooster.value = !!r.booster))
+    .catch(() => {})
+})
 
 function logout() {
   uni.showModal({
@@ -68,7 +90,7 @@ function logout() {
   gap: 16px;
 }
 .menu {
-  height: 56px;
+  min-height: 56px;
   padding: 0 16px;
   display: flex;
   align-items: center;

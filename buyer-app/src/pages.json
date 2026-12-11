@@ -48,6 +48,19 @@
       "style": {
         "navigationBarTitleText": "登录"
       }
+    },
+    {
+      "path": "pages/booster/index",
+      "style": {
+        "navigationBarTitleText": "打手工作台",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/booster/task",
+      "style": {
+        "navigationBarTitleText": "代练任务"
+      }
     }
   ],
   "globalStyle": {

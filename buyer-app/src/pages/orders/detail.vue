@@ -26,27 +26,7 @@
             </view>
           </view>
 
-          <view class="surface col" style="padding: 16px; gap: 16px">
-            <text class="t14 b">进度</text>
-            <view v-if="!events.length" class="t14 muted">暂无记录</view>
-            <view v-for="(e, i) in events" :key="e.id" class="ev">
-              <view class="ev-rail">
-                <view class="ev-dot" :class="{ first: i === 0 }" />
-                <view v-if="i < events.length - 1" class="ev-line" />
-              </view>
-              <view class="col grow" style="gap: 4px; padding-bottom: 16px">
-                <view class="row between" style="gap: 12px">
-                  <text class="t14" :class="{ b: i === 0 }">{{ eventText(e.type) }}</text>
-                  <text class="t12 faint num">{{ dateTime(e.created_at) }}</text>
-                </view>
-                <text v-if="actorText(e.actor_role)" class="t12 muted">{{ actorText(e.actor_role) }}</text>
-                <text v-if="e.note" class="t14 muted">{{ eventNote(e.note) }}</text>
-                <view v-if="e.images && e.images.length" class="shots">
-                  <image v-for="src in e.images" :key="src" :src="src" mode="aspectFill" class="shot" @tap="preview(e.images!, src)" />
-                </view>
-              </view>
-            </view>
-          </view>
+          <Timeline :events="o.events || []" />
         </view>
 
         <view class="col dside" style="gap: 16px">
@@ -91,8 +71,9 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
+import Timeline from '@/components/Timeline.vue'
 import { api, type BoostOrderDetail } from '@/api'
-import { STATUS_TEXT, actorText, dateTime, eventNote, eventText, remain, yuan } from '@/utils/format'
+import { STATUS_TEXT, dateTime, remain, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder } from '@/utils/pay'
 import { toastError } from '@/utils/request'
@@ -104,7 +85,6 @@ const loading = ref(true)
 const disputing = ref(false)
 const reason = ref('')
 
-const events = computed(() => [...(o.value?.events || [])].reverse())
 const segDone = computed(() => ['delivered', 'completed'].includes(o.value?.status || ''))
 
 const hint = computed(() => {
@@ -225,10 +205,6 @@ async function submitDispute() {
     toastError(e)
   }
 }
-
-function preview(urls: string[], current: string) {
-  uni.previewImage({ urls, current })
-}
 </script>
 
 <style lang="scss" scoped>
@@ -257,67 +233,8 @@ function preview(urls: string[], current: string) {
 .seg.done {
   background: var(--a9);
 }
-.ev {
-  display: flex;
-  gap: 12px;
-}
-.ev-rail {
-  width: 12px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.ev-dot {
-  margin-top: 6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--s6);
-}
-.ev-dot.first {
-  background: var(--a9);
-}
-.ev-line {
-  flex: 1;
-  width: 0;
-  margin-top: 4px;
-  border-left: var(--hair) solid var(--s6);
-}
-.shots {
-  display: grid;
-  grid-template-columns: repeat(3, 80px);
-  gap: 8px;
-  margin-top: 4px;
-}
-.shot {
-  width: 80px;
-  height: 80px;
-  border-radius: 8px;
-  background: var(--s3);
-}
 .desk-actions {
   display: none;
-}
-.sheet-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(0, 0, 0, 0.4);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.sheet {
-  width: 100%;
-  max-width: 560px;
-  box-sizing: border-box;
-  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 16px 16px 0 0;
-  background: #ffffff;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 .reason {
   width: 100%;
@@ -327,15 +244,6 @@ function preview(urls: string[], current: string) {
   border-radius: 10px;
   background: var(--s2);
   box-shadow: inset 0 0 0 var(--hair) var(--s6);
-}
-@media (min-width: 768px) {
-  .sheet-mask {
-    align-items: center;
-  }
-  .sheet {
-    border-radius: 16px;
-    padding: 24px;
-  }
 }
 @media (min-width: 1024px) {
   .crumb {

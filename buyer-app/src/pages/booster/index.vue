@@ -1,0 +1,200 @@
+<template>
+  <AppShell title="打手工作台" :sub="booster ? booster.nickname : ''" back nav="me">
+    <view class="wrap">
+      <view class="page-title row between">
+        <text class="tx b">打手工作台</text>
+        <text v-if="booster" class="t14 muted">{{ booster.nickname }}，信用分 {{ booster.credit_score }}</text>
+      </view>
+
+      <view v-if="checking" class="empty">加载中</view>
+      <view v-else-if="!booster" class="empty">你还不是打手。需要接单的话，请联系店铺把你加为打手。</view>
+      <template v-else>
+        <view v-if="booster.status !== 'active'" class="surface t14" style="padding: 12px 16px; color: var(--a11)">
+          你的打手身份已被店铺暂停，暂时不能接新单。
+        </view>
+        <view class="seg-tabs">
+          <view v-for="t in TABS" :key="t.key" class="seg-tab press" :class="{ on: tab === t.key }" @tap="tab = t.key">
+            <text>{{ t.text }}</text>
+            <text v-if="count(t.key)" class="num" style="margin-left: 4px">{{ count(t.key) }}</text>
+          </view>
+        </view>
+
+        <view v-if="loading" class="empty">加载中</view>
+        <view v-else-if="!shown.length" class="empty">{{ tab === 'pool' ? '暂时没有待接的单，稍后下拉刷新看看' : '没有订单' }}</view>
+        <view v-else class="tasks">
+          <view v-for="o in shown" :key="o.id" class="surface task press" @tap="open(o)">
+            <view class="row between" style="gap: 12px">
+              <text class="t12 muted">{{ o.game_name }}{{ o.server ? '，' + o.server : '' }}</text>
+              <text class="badge" :class="o.overdue ? 'accent' : 'normal'">{{ o.overdue ? '已超时' : STATUS_TEXT[o.status] }}</text>
+            </view>
+            <view class="row" style="gap: 12px">
+              <text class="tl b">{{ o.from_rank }}</text>
+              <Icon name="arrow" :size="18" color="#8B8D98" />
+              <text class="tl b">{{ o.to_rank }}</text>
+              <text class="t12 muted">{{ o.steps }} 段</text>
+            </view>
+            <text v-if="o.buyer_note" class="t12 muted">买家备注：{{ o.buyer_note }}</text>
+            <view class="row between hairline-top" style="padding-top: 12px; gap: 12px">
+              <text class="t12" :class="o.overdue ? 'accent' : 'muted'">{{ timeHint(o) }}</text>
+              <view v-if="tab === 'pool'" class="btn primary small press" @tap.stop="accept(o)">接单</view>
+              <Icon v-else name="chevron" :size="18" color="#8B8D98" />
+            </view>
+          </view>
+        </view>
+      </template>
+    </view>
+  </AppShell>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import AppShell from '@/components/AppShell.vue'
+import Icon from '@/components/Icon.vue'
+import { api, type BoostOrder, type Booster } from '@/api'
+import { STATUS_TEXT, remain } from '@/utils/format'
+import { go, requireLogin } from '@/utils/nav'
+import { toastError } from '@/utils/request'
+
+const TABS = [
+  { key: 'pool', text: '接单池' },
+  { key: 'doing', text: '进行中' },
+  { key: 'check', text: '待验收' },
+  { key: 'done', text: '已结束' },
+] as const
+type Tab = (typeof TABS)[number]['key']
+
+const booster = ref<Booster | null>(null)
+const checking = ref(true)
+const loading = ref(true)
+const tab = ref<Tab>('pool')
+const pool = ref<BoostOrder[]>([])
+const mine = ref<BoostOrder[]>([])
+
+function pick(key: Tab) {
+  if (key === 'pool') return pool.value
+  if (key === 'doing') return mine.value.filter((o) => o.status === 'in_progress')
+  if (key === 'check') return mine.value.filter((o) => o.status === 'delivered')
+  return mine.value.filter((o) => !['in_progress', 'delivered'].includes(o.status))
+}
+const shown = computed(() => pick(tab.value))
+const count = (key: Tab) => (key === 'done' ? 0 : pick(key).length)
+
+function timeHint(o: BoostOrder) {
+  if (o.status === 'waiting') return `承诺 ${o.promised_hours} 小时内完成`
+  if (o.status === 'in_progress') return o.overdue ? '已超过承诺时间，请尽快完成' : `剩 ${remain(o.deadline_at)}`
+  if (o.status === 'delivered') return o.auto_accept_at ? `${remain(o.auto_accept_at)}后自动确认` : '等买家验收'
+  return STATUS_TEXT[o.status]
+}
+
+async function load() {
+  if (!requireLogin()) return
+  try {
+    if (!booster.value) booster.value = (await api.myTenants()).booster
+  } catch (e) {
+    toastError(e)
+  } finally {
+    checking.value = false
+  }
+  if (!booster.value) return
+  try {
+    const [p, m] = await Promise.all([api.pool(), api.tasks()])
+    pool.value = p.items || []
+    mine.value = m.items || []
+  } catch (e) {
+    toastError(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+onShow(load)
+onPullDownRefresh(async () => {
+  await load()
+  uni.stopPullDownRefresh()
+})
+
+function open(o: BoostOrder) {
+  if (tab.value !== 'pool') go('/pages/booster/task?id=' + o.id)
+}
+
+function accept(o: BoostOrder) {
+  uni.showModal({
+    title: '接单',
+    content: `${o.game_name} ${o.from_rank}到${o.to_rank}，承诺 ${o.promised_hours} 小时内完成。接单后请尽快上号。`,
+    confirmText: '接单',
+    confirmColor: '#CC4E00',
+    success: async (r) => {
+      if (!r.confirm) return
+      try {
+        await api.accept(o.id)
+        uni.showToast({ title: '接单成功', icon: 'success' })
+        go('/pages/booster/task?id=' + o.id)
+      } catch (e) {
+        toastError(e)
+        load()
+      }
+    },
+  })
+}
+</script>
+
+<style lang="scss" scoped>
+.page-title {
+  display: none;
+  align-items: baseline;
+}
+.seg-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--s3);
+}
+.seg-tab {
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--s11);
+  font-size: var(--fs-m);
+}
+.seg-tab.on {
+  background: #ffffff;
+  color: var(--s12);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.tasks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.task {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (min-width: 768px) {
+  .tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+@media (min-width: 1024px) {
+  .page-title {
+    display: flex;
+  }
+  .seg-tabs {
+    max-width: 480px;
+  }
+}
+@media (min-width: 1440px) {
+  .tasks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+</style>

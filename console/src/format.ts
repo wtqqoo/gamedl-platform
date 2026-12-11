@@ -1,0 +1,56 @@
+import dayjs from 'dayjs'
+import type { BoostStatus } from './api'
+
+export const yuan = (cents: number) => {
+  const s = (cents / 100).toFixed(2)
+  return '¥' + (s.endsWith('.00') ? s.slice(0, -3) : s)
+}
+
+export const time = (iso?: string | null) => (iso ? dayjs(iso).format('MM-DD HH:mm') : '')
+export const fullTime = (iso?: string | null) => (iso ? dayjs(iso).format('YYYY-MM-DD HH:mm') : '')
+
+export const STATUS: Record<BoostStatus, { text: string; color: string }> = {
+  pending_payment: { text: '待支付', color: 'default' },
+  waiting: { text: '待接单', color: 'orange' },
+  in_progress: { text: '代练中', color: 'processing' },
+  delivered: { text: '待验收', color: 'cyan' },
+  completed: { text: '已完成', color: 'success' },
+  disputed: { text: '申诉中', color: 'red' },
+  refunding: { text: '退款中', color: 'gold' },
+  refunded: { text: '已退款', color: 'default' },
+  closed: { text: '已关闭', color: 'default' },
+}
+
+export const ROLE = { owner: '店主', admin: '管理员', staff: '客服' } as const
+
+const EVENT: Record<string, string> = {
+  paid: '买家付款',
+  assigned: '商家派单',
+  accepted: '打手接单',
+  credential_viewed: '打手查看账号',
+  progress: '上报进度',
+  delivered: '提交验收',
+  confirmed: '买家确认完成',
+  auto_confirmed: '超时自动确认',
+  disputed: '买家申诉',
+  refund_requested: '发起退款',
+  refund_processing: '退款处理中',
+  refunded: '退款成功',
+  refund_failed: '退款失败',
+  resolved_release: '平台裁定：结算给商家',
+}
+export const eventText = (t: string) => EVENT[t] || t
+export const ACTOR: Record<string, string> = { buyer: '买家', booster: '打手', tenant: '商家', platform: '平台', system: '系统' }
+// 后端操作记录里的金额写成“1500 分”，展示时换成元
+export const eventNote = (n: string) => (n || '').replace(/(\d+) 分/g, (_, c) => yuan(Number(c)))
+
+export const LEDGER_KIND: Record<string, string> = {
+  paid: '买家付款',
+  refund: '退款',
+  settle: '订单结算',
+  withdraw_request: '申请提现',
+  withdraw_paid: '提现到账',
+  withdraw_rejected: '提现驳回',
+}
+export const BUCKET: Record<string, string> = { pending: '冻结中', available: '可提现', withdrawing: '提现中' }
+export const errMsg = (e: unknown) => (e instanceof Error ? e.message : '出错了，请稍后再试')
