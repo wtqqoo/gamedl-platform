@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
-import { App, Button, Flex, Form, Input, Segmented, Typography } from 'antd'
+import { App, Button, Flex, Form, Input, Modal, Segmented, Typography } from 'antd'
 import { api } from '../api'
 import { setTokens } from '../api/client'
 import { useSession } from '../session'
@@ -14,6 +14,11 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const [count, setCount] = useState(0)
   const [form] = Form.useForm()
+  // 发短信前的图形验证码
+  const [cap, setCap] = useState<{ id: string; image: string } | null>(null)
+  const [capOpen, setCapOpen] = useState(false)
+  const [capAnswer, setCapAnswer] = useState('')
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
     if (!count) return
@@ -23,15 +28,36 @@ export default function Login() {
 
   if (loggedIn) return <Navigate to={params.get('redirect') || '/'} replace />
 
-  const send = async () => {
+  const loadCaptcha = async () => {
+    setCapAnswer('')
+    try {
+      setCap(await api.captcha())
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
+  const send = () => {
     const phone = form.getFieldValue('phone')
     if (!/^1\d{10}$/.test(phone || '')) return message.warning('请输入正确的手机号')
+    setCap(null)
+    setCapOpen(true)
+    loadCaptcha()
+  }
+
+  const confirmCaptcha = async () => {
+    if (!cap || capAnswer.length !== 4) return
+    setSending(true)
     try {
-      await api.sendCode(phone)
+      await api.sendCode(form.getFieldValue('phone'), `${cap.id}:${capAnswer}`)
+      setCapOpen(false)
       message.success('验证码已发送')
       setCount(60)
     } catch (e) {
       message.error(errMsg(e))
+      loadCaptcha() // 答错就作废了，换一张
+    } finally {
+      setSending(false)
     }
   }
 
@@ -47,7 +73,33 @@ export default function Login() {
   }
 
   return (
-    <Flex style={{ minHeight: '100%' }}>
+    <Flex style={{ minHeight: '100vh' }}>
+      <Modal
+        title="输入图中的数字"
+        open={capOpen}
+        width={400}
+        okText="发送验证码"
+        okButtonProps={{ disabled: capAnswer.length !== 4, loading: sending }}
+        onOk={confirmCaptcha}
+        onCancel={() => setCapOpen(false)}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary">防止有人冒用手机号刷短信。看不清可以点图片换一张。</Typography.Paragraph>
+        <Flex gap={12} align="center">
+          <div onClick={loadCaptcha} style={{ width: 120, height: 44, flex: 'none', cursor: 'pointer', borderRadius: 6, overflow: 'hidden', background: '#f5f5f5' }}>
+            {cap && <img src={cap.image} alt="图形验证码" width={120} height={44} />}
+          </div>
+          <Input
+            size="large"
+            autoFocus
+            placeholder="4 位数字"
+            maxLength={4}
+            value={capAnswer}
+            onChange={(e) => setCapAnswer(e.target.value.replace(/\D/g, ''))}
+            onPressEnter={confirmCaptcha}
+          />
+        </Flex>
+      </Modal>
       <Flex vertical justify="center" gap={16} style={{ flex: 1, padding: '0 8vw', background: '#001529', color: '#fff' }}>
         <Typography.Title level={2} style={{ color: '#fff', margin: 0 }}>
           商家后台

@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/unpackage
+**/.env
+**/.env.*
+!**/.env.example
+.git
+deploy/.env
+deploy/keys
+deploy/backups
