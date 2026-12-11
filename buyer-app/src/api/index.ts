@@ -1,0 +1,181 @@
+// 买家端用到的后端接口，字段说明见 server/docs/openapi.yaml。金额一律是分。
+import { request } from '@/utils/request'
+import type { Tokens, User } from '@/utils/auth'
+
+export interface GameAttrs {
+  servers?: string[]
+  ranks?: string[]
+}
+
+export interface Game {
+  id: number
+  code: string
+  name: string
+  icon_url: string
+  attrs: GameAttrs
+}
+
+export interface Shop {
+  id: number
+  tenant_id: number
+  slug: string
+  name: string
+  intro: string
+  logo_url: string
+  status: string
+}
+
+export interface ShopGame {
+  id: number
+  game: Game
+  display_name: string
+  cover_url: string
+  boost_enabled: boolean
+}
+
+export interface BoostItem {
+  id: number
+  shop_id: number
+  game_id: number
+  title: string
+  description: string
+  step_prices: Record<string, number>
+  hours_per_step: number
+  require_account: boolean
+  active: boolean
+}
+
+export interface Quote {
+  from_rank: string
+  to_rank: string
+  steps: number
+  amount_cents: number
+  promised_hours: number
+  breakdown: { from: string; to: string; cents: number }[]
+}
+
+export type BoostStatus =
+  | 'pending_payment'
+  | 'waiting'
+  | 'in_progress'
+  | 'delivered'
+  | 'completed'
+  | 'disputed'
+  | 'refunding'
+  | 'refunded'
+  | 'closed'
+
+export interface BoostOrder {
+  id: number
+  order_no: string
+  shop_id: number
+  shop_name: string
+  game_name: string
+  item_id: number
+  title: string
+  server: string
+  from_rank: string
+  to_rank: string
+  steps: number
+  amount_cents: number
+  refunded_cents: number
+  promised_hours: number
+  buyer_note: string
+  dispute_reason: string
+  status: BoostStatus
+  pay_status: string
+  has_account: boolean
+  paid_at: string | null
+  accepted_at: string | null
+  deadline_at: string | null
+  delivered_at: string | null
+  auto_accept_at: string | null
+  finished_at: string | null
+  overdue: boolean
+  created_at: string
+}
+
+export interface BoostEvent {
+  id: number
+  actor_role: 'buyer' | 'booster' | 'tenant' | 'platform' | 'system'
+  type: string
+  note: string
+  images: string[] | null
+  created_at: string
+}
+
+export interface BoostOrderDetail extends BoostOrder {
+  events: BoostEvent[]
+}
+
+export interface Notification {
+  id: number
+  kind: string
+  title: string
+  body: string
+  ref_type: string
+  ref_id: number
+  read_at: string | null
+  created_at: string
+}
+
+export interface PayOrder {
+  order_no: string
+  amount_cents: number
+  status: string
+  expires_at: string
+}
+
+export interface Prepay {
+  order: PayOrder
+  prepay: { channel: string; params: Record<string, any> }
+}
+
+export const api = {
+  // 账号
+  sendCode: (phone: string) => request<void>('/auth/sms/send', { method: 'POST', data: { phone, purpose: 'login' }, auth: false }),
+  smsLogin: (phone: string, code: string) =>
+    request<Tokens & { created?: boolean }>('/auth/sms/login', { method: 'POST', data: { phone, code }, auth: false }),
+  passwordLogin: (username: string, password: string) =>
+    request<Tokens>('/auth/login', { method: 'POST', data: { username, password }, auth: false }),
+  logout: (refresh_token: string) => request<void>('/auth/logout', { method: 'POST', data: { refresh_token }, auth: false }),
+  me: () => request<User>('/me'),
+
+  // 大市场
+  games: () => request<{ items: Game[] }>('/market/games', { auth: false }),
+  gameShops: (code: string) => request<{ game: Game; items: Shop[] }>(`/market/games/${encodeURIComponent(code)}/shops`, { auth: false }),
+  shop: (slug: string) => request<{ shop: Shop; games: ShopGame[] }>(`/market/shops/${encodeURIComponent(slug)}`, { auth: false }),
+  shopItems: (slug: string, game?: string) =>
+    request<{ items: BoostItem[] }>(
+      `/market/shops/${encodeURIComponent(slug)}/boost-items` + (game ? `?game=${encodeURIComponent(game)}` : ''),
+      { auth: false },
+    ),
+  quote: (item_id: number, from_rank: string, to_rank: string) =>
+    request<Quote>('/market/boost/quote', { method: 'POST', data: { item_id, from_rank, to_rank }, auth: false }),
+
+  // 代练订单
+  createOrder: (data: {
+    item_id: number
+    server?: string
+    from_rank: string
+    to_rank: string
+    account?: { account: string; password: string; note?: string }
+    note?: string
+  }) => request<BoostOrder>('/market/boost/orders', { method: 'POST', data }),
+  myOrders: () => request<{ items: BoostOrder[] }>('/me/boost-orders'),
+  myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
+  confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
+  cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
+  dispute: (id: number, note: string) => request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note } }),
+
+  // 支付
+  channels: () => request<{ channels: string[] }>('/pay/products'),
+  pay: (no: string, channel: string) => request<Prepay>(`/pay/orders/${encodeURIComponent(no)}/pay`, { method: 'POST', data: { channel } }),
+  payOrder: (no: string, sync = false) => request<PayOrder>(`/pay/orders/${encodeURIComponent(no)}` + (sync ? '?sync=1' : '')),
+  mockConfirm: (no: string) => request<PayOrder>(`/pay/mock/${encodeURIComponent(no)}/confirm`, { method: 'POST', data: {} }),
+
+  // 通知
+  notifications: () => request<{ items: Notification[] }>('/me/notifications?limit=50'),
+  unreadCount: () => request<{ count: number }>('/me/notifications/unread-count'),
+  markRead: (ids?: number[]) => request<void>('/me/notifications/read', { method: 'POST', data: ids ? { ids } : {} }),
+}

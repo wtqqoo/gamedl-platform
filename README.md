@@ -8,8 +8,9 @@
 | 路径 | 内容 |
 |---|---|
 | `server/` | 平台后端（Go + Gin + MySQL），代练、店铺、资金账本、提现、通知、图片直传。说明见 [server/README.md](server/README.md) |
+| `buyer-app/` | 买家端（uni-app，Vue 3 + TypeScript），网页和 App 一套代码，按宽度适配手机、平板和电脑。说明见 [buyer-app/README.md](buyer-app/README.md) |
 | `common/` | 共用后端基础：登录（identity）、支付（payment）、限流、对象存储、队列。取自 pth-platform 的 `common`，说明见 [common/README.md](common/README.md) |
-| `.github/workflows/ci.yml` | CI：`common` 和 `server` 分别跑 gofmt、go vet 和带 MySQL、Redis 的全部测试 |
+| `.github/workflows/ci.yml` | CI：`common` 和 `server` 分别跑 gofmt、go vet 和带 MySQL、Redis 的全部测试；`buyer-app` 跑类型检查和网页、App 两种打包 |
 
 `server/go.mod` 里 `replace common => ../common`，直接用仓库里的 `common`。
 
@@ -22,6 +23,16 @@ docker compose -f deploy/docker-compose.yml up --build
 
 服务在 http://localhost:8080/api/v1 ，接口文档在 http://localhost:8081 。开发模式下短信和支付都是模拟的，
 会自动建演示数据，账号见 [server/README.md](server/README.md)。
+
+买家端（需要 Node.js 20 以上）：
+
+```bash
+cd buyer-app
+npm ci
+npm run dev:h5
+```
+
+打开 http://localhost:5173 ，接口请求会转发到本机 8080 的后端。
 
 ## 关于 common
 

@@ -54,16 +54,16 @@
 - **通知**：订单和提现的关键节点给相关的人发站内通知（和业务状态在同一个事务里）。以后接短信、
   小程序订阅消息、App 推送时在 `notify.Config.Push` 里投递异步任务。
 
-接口文档见 `docs/openapi.yaml`（本地运行时 http://localhost:8081 可以直接浏览），也可以看各模块 `RegisterRoutes` 的注释。 里 `RegisterRoutes` 的注释。
+接口文档见 `docs/openapi.yaml`（本地运行时 http://localhost:8081 可以直接浏览），也可以看各模块 `RegisterRoutes` 的注释。
 
 ## 本地运行
 
 ### 一键运行（推荐，需要 Docker）
 
-和下面一样，common 和 gameplatform 要放在同一个上级目录里。
+在 `server` 目录下运行（构建时用仓库根目录作为上下文，会带上 `common`）：
 
 ```bash
-cd gameplatform
+cd server
 docker compose -f deploy/docker-compose.yml up --build
 ```
 
@@ -100,5 +100,5 @@ TEST_DATABASE_DSN='root:root@tcp(127.0.0.1:3306)/' go test ./...
 2. ~~代练订单流转：接单、交付、验收、申诉、退款、超时处理~~（已完成）
 3. ~~账本和分账：资金冻结、按抽佣快照分账、提现~~（已完成）
 4. ~~前端开工前的补齐：图片直传、站内通知、接口文档、一键运行~~（已完成）
-5. 前端（多端，风格到时再定）。
+5. 前端：买家端已开工（`../buyer-app`），打手端、租户后台、平台后台待做。
 6. 接入真实短信、支付和代付渠道（需要商户号）；退款异步通知。
