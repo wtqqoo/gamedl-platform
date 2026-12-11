@@ -4,19 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"unicode/utf8"
 
 	"common/payment"
 )
 
-// 转账到支付宝账户（单笔无密转账），用于提现自动打款。需要：
-//   - 开放平台签约“转账到支付宝账户”产品；
-//   - 应用用公钥证书模式加签（Config 里填三个证书）；
-//   - 支付宝账户里有足够余额（收款结算到的就是这个账户）。
+// 单笔无密转账，用于提现自动打款。两种收款方：
+//   - 支付宝账户（Provider 本身实现 payment.Transferer）：签约“转账到支付宝账户”；
+//   - 银行卡（BankCardTransferer）：签约“转账到银行卡”，要找支付宝商务开通，
+//     只支持对私卡（个人银行卡），收款人姓名要和开户名一致。
+//
+// 都需要应用用公钥证书模式加签（Config 里填三个证书），支付宝账户里有足够余额。
+//
+// 银行卡转账成功后银行还可能退票，支付宝查询结果变成 REFUND，钱退回支付宝账户。
+// 提现已经记为已打款的不会自动改回，运营在支付宝账单里看到退票要人工处理。
 
 const (
-	transferProduct = "TRANS_ACCOUNT_NO_PWD"
-	transferScene   = "DIRECT_TRANSFER"
+	transferProduct     = "TRANS_ACCOUNT_NO_PWD"
+	bankTransferProduct = "TRANS_BANKCARD_NO_PWD"
+	transferScene       = "DIRECT_TRANSFER"
 )
 
 var errNotCertMode = errors.New("alipay: transfer needs certificate mode (AppCertPEM, AlipayCertPEM, AlipayRootCertPEM)")
@@ -72,6 +79,36 @@ func apiFailure(err error) (payment.TransferResult, bool) {
 }
 
 func (p *Provider) Transfer(ctx context.Context, t payment.Transfer) (payment.TransferResult, error) {
+	return p.transfer(ctx, t, transferProduct, map[string]any{
+		"identity":      t.PayeeAccount,
+		"identity_type": "ALIPAY_LOGON_ID",
+		"name":          t.PayeeName,
+	})
+}
+
+func (p *Provider) QueryTransfer(ctx context.Context, t payment.Transfer) (payment.TransferResult, error) {
+	return p.queryTransfer(ctx, t, transferProduct)
+}
+
+// BankCardTransferer 返回转账到银行卡（对私卡）的打款渠道。Transfer.PayeeAccount 是卡号。
+func (p *Provider) BankCardTransferer() payment.Transferer { return bankCard{p} }
+
+type bankCard struct{ p *Provider }
+
+func (b bankCard) Transfer(ctx context.Context, t payment.Transfer) (payment.TransferResult, error) {
+	return b.p.transfer(ctx, t, bankTransferProduct, map[string]any{
+		"identity":          strings.ReplaceAll(t.PayeeAccount, " ", ""),
+		"identity_type":     "BANKCARD_ACCOUNT",
+		"name":              t.PayeeName,
+		"bankcard_ext_info": map[string]string{"account_type": "2"}, // 2：对私
+	})
+}
+
+func (b bankCard) QueryTransfer(ctx context.Context, t payment.Transfer) (payment.TransferResult, error) {
+	return b.p.queryTransfer(ctx, t, bankTransferProduct)
+}
+
+func (p *Provider) transfer(ctx context.Context, t payment.Transfer, product string, payee map[string]any) (payment.TransferResult, error) {
 	if !p.CertMode() {
 		return payment.TransferResult{}, errNotCertMode
 	}
@@ -82,14 +119,10 @@ func (p *Provider) Transfer(ctx context.Context, t payment.Transfer) (payment.Tr
 	biz := map[string]any{
 		"out_biz_no":   t.TransferNo,
 		"trans_amount": yuan(t.AmountCents),
-		"product_code": transferProduct,
+		"product_code": product,
 		"biz_scene":    transferScene,
 		"order_title":  clip(title, 64),
-		"payee_info": map[string]string{
-			"identity":      t.PayeeAccount,
-			"identity_type": "ALIPAY_LOGON_ID",
-			"name":          t.PayeeName,
-		},
+		"payee_info":   payee,
 	}
 	if t.Remark != "" {
 		biz["remark"] = clip(t.Remark, 100)
@@ -106,12 +139,12 @@ func (p *Provider) Transfer(ctx context.Context, t payment.Transfer) (payment.Tr
 	return r.result(node), nil
 }
 
-func (p *Provider) QueryTransfer(ctx context.Context, t payment.Transfer) (payment.TransferResult, error) {
+func (p *Provider) queryTransfer(ctx context.Context, t payment.Transfer, product string) (payment.TransferResult, error) {
 	if !p.CertMode() {
 		return payment.TransferResult{}, errNotCertMode
 	}
 	node, err := p.call(ctx, "alipay.fund.trans.common.query", map[string]any{
-		"out_biz_no": t.TransferNo, "product_code": transferProduct, "biz_scene": transferScene,
+		"out_biz_no": t.TransferNo, "product_code": product, "biz_scene": transferScene,
 	})
 	var apiErr *APIError
 	if errors.As(err, &apiErr) && apiErr.SubCode == "ORDER_NOT_EXIST" {

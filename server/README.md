@@ -104,4 +104,4 @@ TEST_DATABASE_DSN='root:root@tcp(127.0.0.1:3306)/' go test ./...
 5. ~~前端：买家端和打手端（`../buyer-app`），租户后台和平台后台（`../console`）~~（第一版已完成）
 6. ~~接入真实短信和支付渠道~~（代码已完成，配置方法见 `../docs/payment-sms-setup.md`，等商户号）
 7. ~~人机验证~~（图形验证码，`common/captcha`）、~~生产部署配置~~（`../deploy`，见 `../docs/deploy.md`）
-8. 微信内网页支付（JSAPI）、提现打款到银行卡或微信零钱。
+8. ~~微信内网页支付（JSAPI）、提现自动打款到银行卡~~（已完成，配置见 `../docs/payment-sms-setup.md`）

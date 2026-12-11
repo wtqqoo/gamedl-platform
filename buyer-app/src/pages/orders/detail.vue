@@ -87,6 +87,8 @@ const loading = ref(true)
 const disputing = ref(false)
 const confirming = ref(false) // 从支付页回来，正在确认是否到账
 let fromPay = false
+// 微信里付款先跳公众号授权，授权完回到这里：ok 就自动接着付款
+let wxAuth = ''
 const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
 
 const segDone = computed(() => ['delivered', 'completed'].includes(o.value?.status || ''))
@@ -171,9 +173,21 @@ async function load() {
 onLoad((q) => {
   id.value = Number(q?.id || 0)
   fromPay = q?.from === 'pay'
+  if (q?.from === 'wxauth') wxAuth = q?.wx_oauth === 'ok' ? 'ok' : 'fail'
+  // #ifdef H5
+  // 去掉地址上的授权结果，刷新页面时不会再自动拉起付款
+  if (q?.from) window.history.replaceState(window.history.state, '', `${location.pathname}?id=${id.value}`)
+  // #endif
 })
 onShow(async () => {
   await load()
+  if (wxAuth) {
+    const r = wxAuth
+    wxAuth = ''
+    if (r === 'fail') uni.showToast({ title: '微信授权没有成功，请再试一次', icon: 'none', duration: 2500 })
+    else if (o.value?.status === 'pending_payment') run('pay')
+    return
+  }
   // 网页支付完成后回到这里：支付通知可能还没到，主动向渠道查一次
   if (fromPay && o.value?.status === 'pending_payment') {
     fromPay = false

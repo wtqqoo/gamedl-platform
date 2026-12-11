@@ -220,6 +220,8 @@ export const api = {
   pay: (no: string, channel: string, scene = '', returnPath = '') =>
     request<Prepay>(`/pay/orders/${encodeURIComponent(no)}/pay`, { method: 'POST', data: { channel, scene, return_path: returnPath } }),
   payOrder: (no: string, sync = false) => request<PayOrder>(`/pay/orders/${encodeURIComponent(no)}` + (sync ? '?sync=1' : '')),
+  // 公众号网页授权地址（微信里付款前拿 OpenID），授权完回到 returnPath
+  wechatOAuthURL: (returnPath: string) => request<{ url: string }>('/wechat/oauth/url', { method: 'POST', data: { return_path: returnPath } }),
   mockConfirm: (no: string) => request<PayOrder>(`/pay/mock/${encodeURIComponent(no)}/confirm`, { method: 'POST', data: {} }),
 
   // 通知

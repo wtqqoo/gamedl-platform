@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"common/payment"
+
+	"gameplatform/internal/ledger"
 )
 
 // fakePayout 是可控的打款渠道：transfer 和 query 依次返回预设结果，记下每次调用的单号。
@@ -76,6 +78,7 @@ func TestWithdrawalPayout(t *testing.T) {
 	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"), req(3000, "alipay")))
 	w2 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"), req(1000, "bank")))
 	payout := func(id uint64) string { return fmt.Sprintf("/admin/withdrawals/%d/payout", id) }
+	delete(h.payouts, ledger.PayeeBank) // 这个测试里银行卡没开自动打款
 
 	if m := h.must(200, "admin", "GET", "/admin/withdrawals", nil); fmt.Sprint(m["payout_channels"]) != "[alipay]" {
 		t.Fatalf("payout_channels: %v", m["payout_channels"])
@@ -143,4 +146,30 @@ func TestWithdrawalPayoutImmediate(t *testing.T) {
 	}
 	h.wantWallet(0, 0, 0)
 	h.wantBooks(250, 250) // 平台手上：50 元收款 - 47.5 元打款
+}
+
+// 提现到银行卡走银行卡的打款渠道，收款账号是卡号
+func TestWithdrawalPayoutBankCard(t *testing.T) {
+	h := setup(t, 0)
+	h.boosters()
+	oid := h.paidOrder("buyer", h.item(), "白银", "铂金")
+	h.must(200, "boosterA", "POST", bo(oid, "/accept"), nil)
+	h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))
+	h.must(200, "buyer", "POST", me(oid, "/confirm"), nil)
+	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"),
+		map[string]any{"amount_cents": 4750, "payee_channel": "bank", "payee_name": "张三", "payee_account": "6222021234567890"}))
+
+	list := h.must(200, "admin", "GET", "/admin/withdrawals?status=pending", nil)
+	if fmt.Sprint(list["payout_channels"]) != "[alipay bank]" {
+		t.Fatalf("payout_channels = %v", list["payout_channels"])
+	}
+	h.bank.next = []payoutReply{{r: payment.TransferResult{Done: true, ChannelRef: "B1"}}}
+	w := h.must(200, "admin", "POST", fmt.Sprintf("/admin/withdrawals/%d/payout", w1), map[string]any{})
+	if w["status"] != "paid" || w["external_ref"] != "B1" {
+		t.Fatalf("payout: %v", w)
+	}
+	if len(h.bank.transfers) != 1 || h.bank.transfers[0].PayeeAccount != "6222021234567890" || len(h.payout.transfers) != 0 {
+		t.Fatalf("bank transfers %v, alipay transfers %v", h.bank.transfers, h.payout.transfers)
+	}
+	h.wantWallet(0, 0, 0)
 }

@@ -599,7 +599,8 @@ paths:
                     app：App 内拉起（params.order_info 直接传给 uni.requestPayment）；
                     h5：手机浏览器，跳转 params.pay_url；
                     pc：电脑浏览器，微信返回 params.code_url（生成二维码扫码），支付宝返回 params.pay_url；
-                    jsapi：微信内网页（暂未开放）。不填按 pc 处理
+                    jsapi：微信内置浏览器（公众号网页支付，params.order_info 传给 WeixinJSBridge 的 getBrandWCPayRequest）。
+                    用户还没授权过公众号时返回 409，code 为 wechat_oauth_required，前端先走 POST /wechat/oauth/url。不填按 pc 处理
                 return_path: {type: string, description: '网页支付完成后回到的站内路径，以 / 开头，例如 /pages/orders/detail?id=8&from=pay'}
       responses:
         '200':
@@ -615,6 +616,15 @@ paths:
                     properties:
                       channel: {type: string}
                       params: {type: object}
+        '409':
+          description: scene=jsapi 且用户还没授权公众号时 code 为 wechat_oauth_required
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {type: string}
+                  code: {type: string, enum: [wechat_oauth_required]}
   /pay/orders/{no}/cancel:
     post:
       tags: [支付]
@@ -640,6 +650,40 @@ paths:
         '200': {description: 已处理}
 
   # ---------- 租户后台 ----------
+  /wechat/oauth/url:
+    post:
+      tags: [支付]
+      summary: 取公众号网页授权地址（微信内支付前拿 openid 用，snsapi_base 静默授权）
+      description: 只在配置了 WECHAT_MP_APP_SECRET 时存在。前端把 location.href 设为返回的 url，授权后回到 return_path，并带上 wx_oauth=ok 或 wx_oauth=fail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [return_path]
+              properties:
+                return_path: {type: string, description: '授权完成后回到的站内路径，以 / 开头'}
+      responses:
+        '200':
+          description: 授权地址
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: {type: string}
+  /wechat/oauth/callback:
+    get:
+      tags: [支付]
+      summary: 公众号网页授权回调（微信跳转，前端不用）
+      security: []
+      parameters:
+        - {name: code, in: query, schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+        - {name: r, in: query, schema: {type: string}}
+      responses:
+        '302': {description: 跳回 return_path}
   /console/tenants/{tid}:
     get:
       tags: [租户后台]

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"common/payment"
 	"common/payment/alipay"
 	"common/payment/wechatpay"
+	"common/wechatmp"
 
 	"gameplatform/internal/ledger"
 )
@@ -39,7 +41,14 @@ import (
 //	ALIPAY_APP_CERT_FILE          公钥证书模式：appCertPublicKey_{AppID}.crt
 //	ALIPAY_CERT_FILE              公钥证书模式：alipayCertPublicKey_RSA2.crt
 //	ALIPAY_ROOT_CERT_FILE         公钥证书模式：alipayRootCert.crt
-//	ALIPAY_PAYOUT                 设为 1 时提现可以用支付宝自动转账（要证书模式，并签约“转账到支付宝账户”）
+//	ALIPAY_PAYOUT                 设为 1 时提现到支付宝账户可以自动转账（要证书模式，并签约“转账到支付宝账户”）
+//	ALIPAY_PAYOUT_BANK            设为 1 时提现到银行卡可以自动转账（要证书模式，并找支付宝商务开通“转账到银行卡”，只支持个人卡）
+//
+// 微信内网页支付（JSAPI，设置了 WECHAT_MP_APP_SECRET 就启用）：
+//
+//	WECHAT_MP_APP_SECRET          公众号（服务号）的 AppSecret，用于网页授权取 OpenID
+//	WECHAT_MP_APP_ID              公众号 AppID，默认等于 WECHATPAY_APP_ID（JSAPI 下单用的就是它）
+//	公众号后台要把 BUYER_WEB_URL 的域名设为“网页授权域名”
 //
 // 两个渠道共用：
 //
@@ -123,11 +132,15 @@ func newPaymentProviders() (out []payment.Provider, payouts map[string]payment.T
 			return nil, nil, err
 		}
 		out = append(out, p)
-		if os.Getenv("ALIPAY_PAYOUT") == "1" {
-			if !p.CertMode() {
-				return nil, nil, errors.New("ALIPAY_PAYOUT=1 needs certificate mode: set ALIPAY_APP_CERT_FILE, ALIPAY_CERT_FILE and ALIPAY_ROOT_CERT_FILE")
-			}
+		toAccount, toBank := os.Getenv("ALIPAY_PAYOUT") == "1", os.Getenv("ALIPAY_PAYOUT_BANK") == "1"
+		if (toAccount || toBank) && !p.CertMode() {
+			return nil, nil, errors.New("ALIPAY_PAYOUT / ALIPAY_PAYOUT_BANK need certificate mode: set ALIPAY_APP_CERT_FILE, ALIPAY_CERT_FILE and ALIPAY_ROOT_CERT_FILE")
+		}
+		if toAccount {
 			payouts[ledger.PayeeAlipay] = p
+		}
+		if toBank {
+			payouts[ledger.PayeeBank] = p.BankCardTransferer()
 		}
 	}
 	return out, payouts, nil
@@ -160,4 +173,17 @@ func (mockPayout) Transfer(_ context.Context, t payment.Transfer) (payment.Trans
 
 func (mockPayout) QueryTransfer(_ context.Context, t payment.Transfer) (payment.TransferResult, error) {
 	return payment.TransferResult{Done: true, ChannelRef: "MOCK-" + t.TransferNo}, nil
+}
+
+// newWechatMP 按环境变量创建公众号网页授权；没配置时返回 nil，微信里打开网页仍提示用浏览器付款。
+func newWechatMP(db *sql.DB, accounts *identity.Module) (*wechatmp.Module, error) {
+	secret := os.Getenv("WECHAT_MP_APP_SECRET")
+	if secret == "" {
+		return nil, nil
+	}
+	return wechatmp.New(wechatmp.Config{
+		DB: db, Identity: accounts,
+		AppID: cmp.Or(os.Getenv("WECHAT_MP_APP_ID"), os.Getenv("WECHATPAY_APP_ID")), AppSecret: secret,
+		PublicBase: os.Getenv("BUYER_WEB_URL"), StateSecret: os.Getenv("JWT_SECRET"),
+	})
 }

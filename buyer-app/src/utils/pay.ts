@@ -11,9 +11,12 @@ export type PayResult = 'paid' | 'cancelled' | 'pending' | 'redirect'
 
 const CHANNEL_NAMES: Record<string, string> = { wechat: '微信支付', alipay: '支付宝' }
 
-function modal(title: string, content: string, confirmText = '确认') {
+function modal(title: string, content: string, confirmText = '确认', showCancel = true) {
   return new Promise<boolean>((resolve) => {
-    uni.showModal({ title, content, confirmText, confirmColor: '#CC4E00', success: (r) => resolve(!!r.confirm), fail: () => resolve(false) })
+    uni.showModal({
+      title, content, confirmText, showCancel, cancelText: '取消', confirmColor: '#CC4E00',
+      success: (r) => resolve(!!r.confirm), fail: () => resolve(false),
+    })
   })
 }
 
@@ -50,7 +53,8 @@ export function payReturnPath(orderId: number) {
 // App：微信、支付宝 App 支付（uni.requestPayment）
 // 手机浏览器：微信 H5 支付、支付宝手机网站支付，跳到支付页，付完回到订单详情
 // 电脑浏览器：微信弹二维码扫码，支付宝跳到电脑网站支付
-// 微信里打开的网页：微信内支付（JSAPI）要公众号，暂未开放，提示用浏览器打开
+// 微信里打开的网页：公众号网页支付（JSAPI），第一次先跳公众号授权拿 OpenID，授权完回到订单详情自动接着付；
+// 没配公众号时提示用浏览器打开
 export async function payOrder(no: string, amountCents: number, orderId: number): Promise<PayResult> {
   const { channels } = await api.channels()
 
@@ -94,11 +98,53 @@ function isDesktop() {
   return window.innerWidth >= 1024 && !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
 }
 
-async function payInBrowser(no: string, amountCents: number, orderId: number, channels: string[]): Promise<PayResult> {
-  if (inWechat()) {
-    await modal('请在浏览器中付款', '微信里暂时不能付款。请点右上角的“...”，选择“在浏览器打开”后再付款。', '知道了')
-    return 'cancelled'
+// 微信授权完回到的页面：带 from=wxauth，详情页看到 wx_oauth=ok 就自动接着付款
+export function wechatAuthReturnPath(orderId: number) {
+  return `/pages/orders/detail?id=${orderId}&from=wxauth`
+}
+
+async function openInBrowserHint() {
+  await modal('请在浏览器中付款', '微信里暂时不能付款。请点右上角的“...”，选择“在浏览器打开”后再付款。', '知道了', false)
+  return 'cancelled' as PayResult
+}
+
+// payInWechat 微信内置浏览器里付款：只能用微信支付。
+async function payInWechat(no: string, orderId: number, channels: string[]): Promise<PayResult> {
+  if (!channels.includes('wechat')) return openInBrowserHint()
+  let params: any
+  try {
+    params = (await api.pay(no, 'wechat', 'jsapi')).prepay.params
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'wechat_oauth_required') {
+      const { url } = await api.wechatOAuthURL(wechatAuthReturnPath(orderId))
+      window.location.href = url
+      return 'redirect'
+    }
+    // 400：没配公众号或渠道不支持 JSAPI
+    if (e instanceof ApiError && e.status === 400) return openInBrowserHint()
+    throw e
   }
+  const ok = await invokeWechatPay(params.order_info)
+  if (!ok) return 'cancelled'
+  return (await waitPaid(no)) ? 'paid' : 'pending'
+}
+
+// invokeWechatPay 调起微信支付。WeixinJSBridge 在页面刚打开时可能还没准备好，要等 WeixinJSBridgeReady。
+function invokeWechatPay(orderInfo: Record<string, string>) {
+  return new Promise<boolean>((resolve) => {
+    const call = () => {
+      const bridge = (window as any).WeixinJSBridge
+      bridge.invoke('getBrandWCPayRequest', orderInfo, (res: { err_msg?: string }) => {
+        resolve(res?.err_msg === 'get_brand_wcpay_request:ok')
+      })
+    }
+    if ((window as any).WeixinJSBridge) call()
+    else document.addEventListener('WeixinJSBridgeReady', call, { once: true } as any)
+  })
+}
+
+async function payInBrowser(no: string, amountCents: number, orderId: number, channels: string[]): Promise<PayResult> {
+  if (inWechat()) return payInWechat(no, orderId, channels)
   const desktop = isDesktop()
   const ch = await pickChannel(channels)
   if (!ch) return 'cancelled'
