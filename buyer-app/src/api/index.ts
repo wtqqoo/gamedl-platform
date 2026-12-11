@@ -157,11 +157,15 @@ export interface Prepay {
   prepay: { channel: string; params: Record<string, any> }
 }
 
+export type CodePurpose = 'login' | 'delete_account'
+
 export const api = {
   // 账号
   captcha: () => request<{ id: string; image: string }>('/auth/captcha', { auth: false }),
-  sendCode: (phone: string, captchaToken: string) =>
-    request<void>('/auth/sms/send', { method: 'POST', data: { phone, purpose: 'login', captcha_token: captchaToken }, auth: false }),
+  sendCode: (phone: string, captchaToken: string, purpose: CodePurpose = 'login') =>
+    request<void>('/auth/sms/send', { method: 'POST', data: { phone, purpose, captcha_token: captchaToken }, auth: false }),
+  deletionCheck: () => request<{ ok: boolean; reason?: string }>('/auth/delete-account'),
+  deleteAccount: (code: string) => request<void>('/auth/delete-account', { method: 'POST', data: { code } }),
   smsLogin: (phone: string, code: string) =>
     request<Tokens & { created?: boolean }>('/auth/sms/login', { method: 'POST', data: { phone, code }, auth: false }),
   passwordLogin: (username: string, password: string) =>

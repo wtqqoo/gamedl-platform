@@ -44,6 +44,12 @@
       }
     },
     {
+      "path": "pages/account/delete",
+      "style": {
+        "navigationBarTitleText": "注销账号"
+      }
+    },
+    {
       "path": "pages/login/login",
       "style": {
         "navigationBarTitleText": "登录"

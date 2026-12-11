@@ -40,33 +40,15 @@
       </view>
     </view>
 
-    <!-- 发短信前的图形验证码 -->
-    <view v-if="cap.show" class="sheet-mask" @tap="cap.show = false">
-      <view class="sheet" @tap.stop>
-        <text class="tl b">输入图中的数字</text>
-        <text class="t12 muted">防止有人冒用你的手机号刷短信。看不清可以点图片换一张。</text>
-        <view class="row" style="gap: 12px">
-          <image v-if="cap.image" :src="cap.image" class="cap-img press" mode="aspectFit" @tap="loadCaptcha" />
-          <view v-else class="cap-img" />
-          <view class="field grow" style="height: 52px">
-            <input v-model="cap.answer" class="input" type="number" maxlength="4" placeholder="4 位数字" placeholder-class="placeholder" :focus="cap.show" @confirm="confirmCaptcha" />
-          </view>
-        </view>
-        <view class="row" style="gap: 8px">
-          <view class="btn grow press" @tap="cap.show = false">取消</view>
-          <view class="btn primary grow press" :class="{ disabled: cap.answer.length !== 4 || cap.busy }" @tap="confirmCaptcha">
-            {{ cap.busy ? '发送中' : '发送验证码' }}
-          </view>
-        </view>
-      </view>
-    </view>
+    <CaptchaSheet v-model:show="capShow" :phone="phone" purpose="login" @sent="startCountdown" />
   </view>
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, reactive, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import Icon from '@/components/Icon.vue'
+import CaptchaSheet from '@/components/CaptchaSheet.vue'
 import { APP_NAME } from '@/config'
 import { api } from '@/api'
 import { setTokens, setUser } from '@/utils/auth'
@@ -111,46 +93,20 @@ function ensureAgreed(): Promise<boolean> {
   })
 }
 
-const cap = reactive({ show: false, id: '', image: '', answer: '', busy: false })
-
-async function loadCaptcha() {
-  cap.answer = ''
-  try {
-    const c = await api.captcha()
-    cap.id = c.id
-    cap.image = c.image
-  } catch (e) {
-    toastError(e)
-  }
-}
+const capShow = ref(false)
 
 async function send() {
   if (countdown.value || !phoneOk.value) return
   if (!(await ensureAgreed())) return
-  cap.show = true
-  cap.image = ''
-  loadCaptcha()
+  capShow.value = true
 }
 
-async function confirmCaptcha() {
-  if (cap.answer.length !== 4 || cap.busy) return
-  cap.busy = true
-  try {
-    await api.sendCode(phone.value, `${cap.id}:${cap.answer}`)
-    cap.show = false
-    uni.showToast({ title: '验证码已发送', icon: 'none' })
-    countdown.value = 60
-    timer = setInterval(() => {
-      countdown.value--
-      if (countdown.value <= 0 && timer) clearInterval(timer)
-    }, 1000)
-  } catch (e) {
-    // 图形验证码答错就作废了，换一张
-    toastError(e)
-    loadCaptcha()
-  } finally {
-    cap.busy = false
-  }
+function startCountdown() {
+  countdown.value = 60
+  timer = setInterval(() => {
+    countdown.value--
+    if (countdown.value <= 0 && timer) clearInterval(timer)
+  }, 1000)
 }
 
 async function submit() {
@@ -234,14 +190,6 @@ function leave() {
 .tick.on {
   background: var(--s12);
   box-shadow: none;
-}
-.cap-img {
-  width: 120px;
-  height: 44px;
-  flex: none;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--s3);
 }
 .login-panel {
   flex: 1;

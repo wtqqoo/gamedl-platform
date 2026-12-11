@@ -25,6 +25,7 @@ const (
 	PurposeSignup        Purpose = "signup"         // 手机号 + 验证码 + 密码注册
 	PurposeResetPassword Purpose = "reset_password" // 忘记密码
 	PurposeBindPhone     Purpose = "bind_phone"     // 绑定或更换手机号
+	PurposeDeleteAccount Purpose = "delete_account" // 注销账号
 )
 
 // SMSSender 是短信渠道（阿里云、腾讯云……）。实现要点：
@@ -72,7 +73,7 @@ const maxCodeAttempts = 5
 
 func validPurpose(p Purpose) bool {
 	switch p {
-	case PurposeLogin, PurposeSignup, PurposeResetPassword, PurposeBindPhone:
+	case PurposeLogin, PurposeSignup, PurposeResetPassword, PurposeBindPhone, PurposeDeleteAccount:
 		return true
 	}
 	return false

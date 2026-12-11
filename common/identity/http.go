@@ -25,6 +25,8 @@ const principalKey = "identity.principal"
 //	POST /auth/password  {old_password, new_password}（需登录）
 //	POST /auth/contact   {kind: phone|email, value, password}（需登录，value 为空表示解绑）
 //	POST /auth/logout-all                             （需登录，所有设备退出）
+//	GET  /auth/delete-account                         （需登录，能否注销：{ok, reason}）
+//	POST /auth/delete-account {code | password}       （需登录，注销账号，见 delete.go）
 //	GET  /me                                          （需登录）
 //
 // 配置了 SMS 时另外挂载（见 sms_http.go）：
@@ -40,6 +42,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/auth/password", m.Authenticate(), m.handleChangePassword)
 	r.POST("/auth/contact", m.Authenticate(), m.handleBindContact)
 	r.POST("/auth/logout-all", m.Authenticate(), m.handleLogoutAll)
+	r.GET("/auth/delete-account", m.Authenticate(), m.handleDeletionCheck)
+	r.POST("/auth/delete-account", m.Authenticate(), m.handleDeleteAccount)
 	r.GET("/me", m.Authenticate(), m.handleMe)
 	if m.cfg.SMS != nil {
 		m.registerSMSRoutes(r)

@@ -49,6 +49,7 @@ type harness struct {
 	pay     *payment.Module
 	slow    *slowChannel
 	payout  *fakePayout
+	sms     *identity.MockSMS
 
 	tenantA, tenantB, shopA, game uint64
 }
@@ -84,14 +85,27 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 			t.Fatal(err)
 		}
 	}
+	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}, payout: &fakePayout{}, sms: identity.NewMockSMS()}
+	var mk *market.Module
 	accounts, err := identity.New(identity.Config{
 		DB: db, JWTSecret: "test-secret-test-secret-test-secret!!", Roles: []identity.Role{"user", market.PlatformAdmin}, DisableRateLimit: true,
-		SMS: identity.NewMockSMS(), AllowSignup: true, SignupRole: "user",
+		SMS: h.sms, AllowSignup: true, SignupRole: "user",
+		DeleteAccountCheck: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
+			if err := mk.AccountDeletionCheck(ctx, tx, u); err != nil {
+				return err
+			}
+			return h.bst.AccountDeletionCheck(ctx, tx, u)
+		},
+		OnAccountDeleted: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
+			if err := mk.OnAccountDeleted(ctx, tx, u); err != nil {
+				return err
+			}
+			return h.bst.OnAccountDeleted(ctx, tx, u)
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}, payout: &fakePayout{}}
 	pay, err := payment.New(payment.Config{DB: db, Identity: accounts, EnableMock: true, OrderTTL: orderTTL,
 		Providers: []payment.Provider{h.slow},
 		Now:       func() time.Time { return time.Now().Add(time.Duration(h.paySkew.Load())) },
@@ -110,7 +124,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		t.Fatal(err)
 	}
 	h.pay = pay
-	mk, err := market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
+	mk, err = market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
 	if err != nil {
 		t.Fatal(err)
 	}

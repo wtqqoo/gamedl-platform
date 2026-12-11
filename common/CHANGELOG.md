@@ -26,6 +26,7 @@
 - identity：阿里云短信 `NewAliyunSMS`。
 - payment：代付接口 `Transferer`（`Transfer` / `QueryTransfer`），用于提现自动打款。
 - payment/alipay：公钥证书模式（`AppCertPEM`、`AlipayCertPEM`、`AlipayRootCertPEM`），转账到支付宝账户。
+- identity：用户自助注销账号 `GET/POST /auth/delete-account`，业务钩子 `DeleteAccountCheck`、`OnAccountDeleted`；验证码用途 `delete_account`。
 
 ### 需要业务项目注意的改动
 

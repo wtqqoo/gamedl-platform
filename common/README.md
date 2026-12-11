@@ -106,12 +106,14 @@ accounts, err := identity.New(identity.Config{
 
 | 接口 | 说明 |
 |---|---|
-| `POST /auth/sms/send` | `{phone, purpose, captcha_token}`，`purpose` 为 `login` / `signup` / `reset_password` / `bind_phone`。不需要发送的情况（例如给未注册号码发找回密码验证码）同样返回 204，不暴露号码是否注册 |
+| `POST /auth/sms/send` | `{phone, purpose, captcha_token}`，`purpose` 为 `login` / `signup` / `reset_password` / `bind_phone` / `delete_account`。不需要发送的情况（例如给未注册号码发找回密码验证码）同样返回 204，不暴露号码是否注册 |
 | `POST /auth/sms/login` | `{phone, code}` → 与 `/auth/login` 相同的令牌，外加 `created`。开启 `AllowSignup` 时新手机号自动注册（没有密码） |
 | `POST /auth/register` | `{phone, code, password, display_name}`，需开启 `AllowSignup`，成功即登录 |
 | `POST /auth/password/reset` | `{phone, code, new_password}`，成功后所有设备需重新登录 |
 | `POST /auth/password` | 没有密码的账号（`has_password: false`）可以不填 `old_password`，直接设置 |
 | `POST /auth/contact` | 绑定或更换手机号时，可以用发到新号码的验证码（`code`）代替密码 |
+| `GET /auth/delete-account` | 能否注销：`{ok, reason}`，`reason` 来自业务的 `DeleteAccountCheck`（例如还有进行中的订单） |
+| `POST /auth/delete-account` | `{code}`（发到本人手机号、用途 `delete_account` 的验证码），没有手机号的账号用 `{password}`。账号匿名化保留（订单等记录还引用它）：清空手机号、邮箱、密码，停用并退出所有设备，手机号可以重新注册。业务在 `OnAccountDeleted` 里清理自己的个人信息 |
 
 安全设计：
 
