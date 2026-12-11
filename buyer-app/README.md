@@ -44,6 +44,10 @@ npm run type-check      # 类型检查
 App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`，用 HBuilderX 导入后真机运行或云打包。
 打包 App 前要在 `.env` 里填后端完整地址（见 `.env.example`），在 `src/manifest.json` 填 DCloud appid。
 
+Android 首次启动会弹出“用户协议和隐私政策”（`src/androidPrivacy.json`，应用商店上架要求），不同意就退出。
+弹窗里的两个链接打开安装包内的 `static/legal/*.html`，由 `legal-pages.ts` 在打包 App 时用 `src/legal.ts` 生成，
+不需要网络。隐私政策有重大变化时把 `androidPrivacy.json` 的 `version` 加 1，老用户会重新确认。
+
 ## 部署网页版
 
 `npm run build:h5` 生成 `dist/build/h5`，和后端放在同一个域名下（`/api` 转发给后端），
@@ -61,6 +65,7 @@ App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`�
 | `src/components/AppShell.vue` | 页面外壳：电脑端顶部导航，手机和平板的标题栏、底部导航、底部操作栏 |
 | `src/App.vue` | 全局样式和颜色、字号变量 |
 | `src/legal.ts` | 用户协议和隐私政策正文（草稿，法务审定后把 `LEGAL_DRAFT` 改为 false） |
+| `src/brand.ts` | 平台名称（改名时还要改 `manifest.json` 和 `androidPrivacy.json`） |
 
 ## 样式规范
 
@@ -74,4 +79,3 @@ App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`�
   微信里打开的网页暂时提示用浏览器打开。配置见 `../docs/payment-sms-setup.md`。
 - 平台名称、图标、运营主体和客服联系方式。
 - 用户协议和隐私政策目前是草稿，需要法务审定。
-- App 首次启动的隐私弹窗（应用商店上架要求）：协议定稿并有正式网址后，在 `manifest.json` 的 `app-plus.privacy` 里配置。
