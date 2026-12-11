@@ -184,6 +184,6 @@ func newWechatMP(db *sql.DB, accounts *identity.Module) (*wechatmp.Module, error
 	return wechatmp.New(wechatmp.Config{
 		DB: db, Identity: accounts,
 		AppID: cmp.Or(os.Getenv("WECHAT_MP_APP_ID"), os.Getenv("WECHATPAY_APP_ID")), AppSecret: secret,
-		PublicBase: os.Getenv("BUYER_WEB_URL"), StateSecret: os.Getenv("JWT_SECRET"),
+		PublicBase: os.Getenv("BUYER_WEB_URL"), StateSecret: subkey(os.Getenv("JWT_SECRET"), "wechatmp-state"),
 	})
 }

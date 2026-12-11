@@ -37,6 +37,9 @@ type Config struct {
 
 	// LoginLimiter 按客户端 IP 限制登录次数；nil 时默认每 6 秒恢复 1 次、最多连续 5 次。
 	LoginLimiter ratelimit.Limiter
+	// LoginAccountLimiter 按登录账号（用户名、手机号或邮箱）限制登录次数，防止换 IP 猜同一个账号的密码；
+	// nil 时默认每 30 秒恢复 1 次、最多连续 10 次。被限制的账号仍然可以用短信验证码登录。
+	LoginAccountLimiter ratelimit.Limiter
 	// DisableRateLimit 关闭登录、发送验证码的限流（仅测试用）。
 	DisableRateLimit bool
 
@@ -74,6 +77,7 @@ type Module struct {
 	cfg            Config
 	tok            *tokens
 	login          ratelimit.Limiter
+	loginAccount   ratelimit.Limiter
 	smsIP          ratelimit.Limiter
 	smsUser        ratelimit.Limiter
 	tenant         bool
@@ -124,14 +128,18 @@ func New(cfg Config) (*Module, error) {
 		cfg.Issuer = "identity"
 	}
 	m := &Module{
-		cfg:    cfg,
-		tok:    &tokens{secret: []byte(cfg.JWTSecret), issuer: cfg.Issuer, accessTTL: cfg.AccessTTL, now: time.Now},
-		login:  cfg.LoginLimiter,
-		tenant: cfg.MultiTenant,
+		cfg:          cfg,
+		tok:          &tokens{secret: []byte(cfg.JWTSecret), issuer: cfg.Issuer, accessTTL: cfg.AccessTTL, now: time.Now},
+		login:        cfg.LoginLimiter,
+		loginAccount: cfg.LoginAccountLimiter,
+		tenant:       cfg.MultiTenant,
 	}
 	if !cfg.DisableRateLimit {
 		if m.login == nil {
 			m.login = ratelimit.New(6*time.Second, 5)
+		}
+		if m.loginAccount == nil {
+			m.loginAccount = ratelimit.New(30*time.Second, 10)
 		}
 		m.smsUser, m.smsIP = cfg.SMSPhoneLimiter, cfg.SMSIPLimiter
 		if m.smsUser == nil {

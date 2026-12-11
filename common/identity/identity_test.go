@@ -310,6 +310,20 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 }
 
+// 换 IP 也不能一直猜同一个账号的密码；别的账号不受影响
+func TestLoginAccountRateLimit(t *testing.T) {
+	h := newHarness(t, identity.Config{Roles: []identity.Role{"teacher"},
+		LoginLimiter: ratelimit.New(time.Hour, 100), LoginAccountLimiter: ratelimit.New(time.Hour, 2)})
+	codes := []int{}
+	for _, name := range []string{"victim", "Victim ", "VICTIM", "other"} {
+		c, _, _ := h.login("", name, "whatever1")
+		codes = append(codes, c)
+	}
+	if fmt.Sprint(codes) != "[401 401 429 401]" {
+		t.Fatalf("codes = %v", codes)
+	}
+}
+
 func TestConfigValidation(t *testing.T) {
 	db := &sql.DB{}
 	bad := []identity.Config{

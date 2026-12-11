@@ -7,6 +7,8 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+		# 不允许别的网站把页面嵌进 iframe（防点击劫持）
+		Content-Security-Policy "frame-ancestors 'self'"
 		-Server
 	}
 	handle /api/* {

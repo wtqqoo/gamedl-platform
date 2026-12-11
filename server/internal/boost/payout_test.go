@@ -135,6 +135,9 @@ func TestWithdrawalPayoutImmediate(t *testing.T) {
 	h.must(200, "boosterA", "POST", bo(oid, "/accept"), nil)
 	h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))
 	h.must(200, "buyer", "POST", me(oid, "/confirm"), nil)
+	// 平台管理员能进商家后台，但不能替店主申请提现
+	h.must(403, "admin", "POST", h.conA("/withdrawals"),
+		map[string]any{"amount_cents": 4750, "payee_channel": "alipay", "payee_name": "李四", "payee_account": "ls@example.com"})
 	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"),
 		map[string]any{"amount_cents": 4750, "payee_channel": "alipay", "payee_name": "张三", "payee_account": "zs@example.com"}))
 

@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"common/identity"
+	"common/ratelimit"
 	"common/storage"
 )
 
@@ -30,7 +32,9 @@ type Config struct {
 	Identity *identity.Module
 	Uploader storage.Uploader
 	MaxBytes int64 // 单张图片上限，默认 5 MB
-	Now      func() time.Time
+	// Limiter 按用户限制签发上传凭证的频率，防止被刷爆存储；nil 时默认每 2 秒 1 次、最多连续 30 次。
+	Limiter ratelimit.Limiter
+	Now     func() time.Time
 }
 
 type Module struct{ cfg Config }
@@ -44,6 +48,9 @@ func New(cfg Config) (*Module, error) {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.Limiter == nil {
+		cfg.Limiter = ratelimit.New(2*time.Second, 30)
 	}
 	return &Module{cfg: cfg}, nil
 }
@@ -84,6 +91,10 @@ func (m *Module) handlePresign(c *gin.Context) {
 		return
 	}
 	uid := identity.PrincipalFrom(c).UserID
+	if !ratelimit.Allow(m.cfg.Limiter, strconv.FormatUint(uid, 10)) {
+		c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "上传太频繁，请稍后再试"})
+		return
+	}
 	form, err := m.cfg.Uploader.PresignUpload(c.Request.Context(), storage.UploadPolicy{
 		Key: storage.NewKey(prefix(uid, req.Purpose), req.ContentType, m.cfg.Now()), ContentType: req.ContentType, MaxBytes: m.cfg.MaxBytes,
 	})
