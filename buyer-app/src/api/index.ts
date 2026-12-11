@@ -195,7 +195,8 @@ export const api = {
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
-  dispute: (id: number, note: string) => request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note } }),
+  dispute: (id: number, note: string, images: string[] = []) =>
+    request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),
 
   // 打手
   pool: () => request<{ items: BoostOrder[] }>('/booster/pool'),
