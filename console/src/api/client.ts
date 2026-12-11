@@ -1,0 +1,113 @@
+// 统一请求：带登录令牌，过期时自动刷新一次（刷新令牌只能用一次，所以并发请求共用同一次刷新）
+const BASE = '/api/v1'
+const KEY = 'console.auth'
+
+export interface Tokens {
+  access_token: string
+  refresh_token: string
+  expires_in: number
+}
+
+interface Saved {
+  access: string
+  refresh: string
+}
+
+function load(): Saved {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || 'null')
+    if (v && v.refresh) return v
+  } catch {
+    // 读不到就当没登录
+  }
+  return { access: '', refresh: '' }
+}
+
+let saved = load()
+const listeners = new Set<() => void>()
+
+export function onAuthChange(fn: () => void) {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+
+function persist(next: Saved) {
+  saved = next
+  try {
+    if (next.refresh) localStorage.setItem(KEY, JSON.stringify(next))
+    else localStorage.removeItem(KEY)
+  } catch {
+    // 忽略
+  }
+  listeners.forEach((fn) => fn())
+}
+
+export const isLoggedIn = () => !!saved.refresh
+export const setTokens = (t: Tokens) => persist({ access: t.access_token, refresh: t.refresh_token })
+export const clearTokens = () => persist({ access: '', refresh: '' })
+export const refreshToken = () => saved.refresh
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function raw(path: string, method: string, body: unknown, token: string) {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = 'Bearer ' + token
+  let res: Response
+  try {
+    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  } catch {
+    throw new ApiError(0, '网络连接失败，请稍后再试')
+  }
+  const text = await res.text()
+  let data: any = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = null
+  }
+  return { status: res.status, data }
+}
+
+let refreshing: Promise<boolean> | null = null
+
+function refresh() {
+  if (!saved.refresh) return Promise.resolve(false)
+  if (!refreshing) {
+    const used = saved.refresh
+    refreshing = raw('/auth/refresh', 'POST', { refresh_token: used }, '')
+      .then((r) => {
+        if (r.status === 200 && r.data?.access_token) {
+          setTokens(r.data)
+          return true
+        }
+        if (saved.refresh === used) clearTokens()
+        return false
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null
+      })
+  }
+  return refreshing
+}
+
+export async function request<T = any>(path: string, opts: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+  const method = opts.method || 'GET'
+  const useAuth = opts.auth !== false
+  let r = await raw(path, method, opts.body, useAuth ? saved.access : '')
+  if (r.status === 401 && useAuth && saved.refresh && (await refresh())) {
+    r = await raw(path, method, opts.body, saved.access)
+  }
+  if (r.status >= 200 && r.status < 300) return r.data as T
+  if (r.status === 401 && useAuth) clearTokens()
+  throw new ApiError(r.status, r.data?.error ? String(r.data.error) : '出错了，请稍后再试')
+}

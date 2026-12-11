@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useState } from 'react'
+import { App, Avatar, Button, Card, Empty, Flex, Form, Input, Modal, Popconfirm, Radio, Switch, Table, Tag, Typography } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import { useTenant } from '../../layouts/TenantLayout'
+import { api as publicApi, type Game, type Shop, type ShopGame } from '../../api'
+import { errMsg, fullTime } from '../../format'
+
+export default function Shops() {
+  const { api, can } = useTenant()
+  const { message } = App.useApp()
+  const [shops, setShops] = useState<Shop[]>([])
+  const [games, setGames] = useState<Game[]>([])
+  const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState<Shop | 'new' | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [s, g] = await Promise.all([api.shops(), publicApi.games()])
+      setShops(s)
+      setGames(g)
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [api, message])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  return (
+    <Flex vertical gap={16}>
+      <Card
+        title="店铺和游戏"
+        loading={loading}
+        extra={
+          can('admin') && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>
+              开新店
+            </Button>
+          )
+        }
+      >
+        {!shops.length && <Empty description="还没有店铺" />}
+        <Flex vertical gap={24}>
+          {shops.map((s) => (
+            <ShopBlock key={s.id} shop={s} games={games} onEdit={() => setEditing(s)} />
+          ))}
+        </Flex>
+      </Card>
+      <ShopModal shop={editing} onClose={() => setEditing(null)} onSaved={load} />
+    </Flex>
+  )
+}
+
+function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit: () => void }) {
+  const { api, can } = useTenant()
+  const { message } = App.useApp()
+  const [list, setList] = useState<ShopGame[]>([])
+
+  const load = useCallback(() => {
+    api.shopGames(shop.id).then(setList).catch((e) => message.error(errMsg(e)))
+  }, [api, shop.id, message])
+  useEffect(load, [load])
+
+  const byGame = Object.fromEntries(list.map((g) => [g.game.id, g]))
+
+  const setBoost = async (g: Game, on: boolean) => {
+    try {
+      await api.setShopGame(shop.id, g.id, { boost_enabled: on, display_name: byGame[g.id]?.display_name || '' })
+      load()
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
+  const remove = async (g: Game) => {
+    try {
+      await api.removeShopGame(shop.id, g.id)
+      load()
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
+  return (
+    <Card type="inner">
+      <Flex align="center" gap={16} style={{ marginBottom: 16 }}>
+        <Avatar shape="square" size={48} src={shop.logo_url || undefined}>
+          {shop.name.slice(0, 1)}
+        </Avatar>
+        <Flex vertical style={{ flex: 1 }}>
+          <Flex align="center" gap={8}>
+            <Typography.Text strong style={{ fontSize: 16 }}>
+              {shop.name}
+            </Typography.Text>
+            <Tag color={shop.status === 'open' ? 'success' : 'default'}>{shop.status === 'open' ? '营业中' : '已打烊'}</Tag>
+          </Flex>
+          <Typography.Text type="secondary">
+            店铺地址名 {shop.slug}，{fullTime(shop.created_at)} 开店。{shop.intro}
+          </Typography.Text>
+        </Flex>
+        {can('admin') && <Button onClick={onEdit}>编辑店铺</Button>}
+      </Flex>
+      <Table
+        size="small"
+        rowKey="id"
+        pagination={false}
+        dataSource={games}
+        columns={[
+          { title: '游戏', dataIndex: 'name' },
+          { title: '段位数', render: (_, g) => g.attrs?.ranks?.length || 0 },
+          {
+            title: '状态',
+            render: (_, g) => (byGame[g.id] ? <Tag color="blue">已上架</Tag> : <Typography.Text type="secondary">未上架</Typography.Text>),
+          },
+          {
+            title: '代练',
+            render: (_, g) => <Switch checked={!!byGame[g.id]?.boost_enabled} disabled={!can('admin')} onChange={(v) => setBoost(g, v)} />,
+          },
+          {
+            title: '操作',
+            render: (_, g) =>
+              can('admin') &&
+              byGame[g.id] && (
+                <Popconfirm title="下架这个游戏？买家将看不到它的代练商品。" onConfirm={() => remove(g)}>
+                  <Button type="link" size="small" danger>
+                    下架
+                  </Button>
+                </Popconfirm>
+              ),
+          },
+        ]}
+      />
+    </Card>
+  )
+}
+
+function ShopModal({ shop, onClose, onSaved }: { shop: Shop | 'new' | null; onClose: () => void; onSaved: () => void }) {
+  const { api } = useTenant()
+  const { message } = App.useApp()
+  const [form] = Form.useForm()
+  const [busy, setBusy] = useState(false)
+  const isNew = shop === 'new'
+
+  useEffect(() => {
+    if (!shop) return
+    form.resetFields()
+    if (shop !== 'new') form.setFieldsValue(shop)
+    else form.setFieldsValue({ status: 'open' })
+  }, [shop, form])
+
+  const ok = async () => {
+    const v = await form.validateFields()
+    setBusy(true)
+    try {
+      if (isNew) await api.createShop(v)
+      else await api.updateShop((shop as Shop).id, { name: v.name, intro: v.intro, logo_url: v.logo_url, status: v.status })
+      message.success('已保存')
+      onClose()
+      onSaved()
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title={isNew ? '开新店' : '编辑店铺'} open={!!shop} onCancel={onClose} onOk={ok} okButtonProps={{ loading: busy }}>
+      <Form form={form} layout="vertical" requiredMark={false}>
+        {isNew && (
+          <Form.Item
+            name="slug"
+            label="店铺地址名"
+            extra="买家访问店铺的地址，只能用小写字母、数字和短横线，开店后不能改"
+            rules={[{ required: true, pattern: /^[a-z0-9-]{3,32}$/, message: '3 到 32 位小写字母、数字或短横线' }]}
+          >
+            <Input placeholder="例如 xingyao" />
+          </Form.Item>
+        )}
+        <Form.Item name="name" label="店铺名称" rules={[{ required: true, message: '请填写店铺名称' }]}>
+          <Input maxLength={30} />
+        </Form.Item>
+        <Form.Item name="intro" label="介绍">
+          <Input.TextArea rows={2} maxLength={200} />
+        </Form.Item>
+        <Form.Item name="logo_url" label="店铺图标地址">
+          <Input placeholder="选填" />
+        </Form.Item>
+        <Form.Item name="status" label="营业状态">
+          <Radio.Group
+            options={[
+              { value: 'open', label: '营业' },
+              { value: 'closed', label: '打烊' },
+            ]}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}
