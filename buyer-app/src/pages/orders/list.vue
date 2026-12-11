@@ -82,7 +82,9 @@ function open(id: number) {
 
 async function pay(o: BoostOrder) {
   try {
-    if ((await payOrder(o.order_no, o.amount_cents)) === 'paid') uni.showToast({ title: '付款成功', icon: 'success' })
+    const r = await payOrder(o.order_no, o.amount_cents, o.id)
+    if (r === 'redirect') return
+    if (r === 'paid') uni.showToast({ title: '付款成功', icon: 'success' })
   } catch (e) {
     toastError(e)
   }

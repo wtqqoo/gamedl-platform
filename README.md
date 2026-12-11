@@ -11,6 +11,7 @@
 | `buyer-app/` | 买家端（uni-app，Vue 3 + TypeScript），网页和 App 一套代码，按宽度适配手机、平板和电脑。说明见 [buyer-app/README.md](buyer-app/README.md) |
 | `console/` | 电脑端后台（React + Ant Design v6）：租户后台和平台后台。说明见 [console/README.md](console/README.md) |
 | `common/` | 共用后端基础：登录（identity）、支付（payment）、限流、对象存储、队列。取自 pth-platform 的 `common`，说明见 [common/README.md](common/README.md) |
+| `docs/payment-sms-setup.md` | 接入微信支付、支付宝和阿里云短信要准备什么、怎么配置 |
 | `.github/workflows/ci.yml` | CI：`common` 和 `server` 分别跑 gofmt、go vet 和带 MySQL、Redis 的全部测试；`buyer-app` 跑类型检查和网页、App 两种打包；`console` 跑类型检查和打包 |
 
 `server/go.mod` 里 `replace common => ../common`，直接用仓库里的 `common`。
@@ -41,6 +42,8 @@ npm run dev:h5
 
 `common` 目前是从 pth-platform 复制过来的一份，两边各自修改会慢慢不一致。
 计划把它拆成独立仓库，两个项目按版本号引用。拆之前，改 `common` 时请同步到另一边。
+本仓库在 `common` 里新增了微信支付（`payment/wechatpay`）、支付宝（`payment/alipay`）和阿里云短信（`identity/sms_aliyun.go`），
+pth-platform 需要时可以直接拿过去。
 `common/speecheval`（普通话评测）只有 pth-platform 用，拆仓库时移回 pth-platform。
 
 ## 原型

@@ -77,7 +77,7 @@ import EvidenceSheet from '@/components/EvidenceSheet.vue'
 import { api, type BoostOrderDetail } from '@/api'
 import { STATUS_TEXT, dateTime, remain, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
-import { payOrder } from '@/utils/pay'
+import { payOrder, waitPaid } from '@/utils/pay'
 import { toastError } from '@/utils/request'
 import { cancelOrder, confirmOrder } from '@/utils/actions'
 
@@ -85,6 +85,8 @@ const id = ref(0)
 const o = ref<BoostOrderDetail | null>(null)
 const loading = ref(true)
 const disputing = ref(false)
+const confirming = ref(false) // 从支付页回来，正在确认是否到账
+let fromPay = false
 const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
 
 const segDone = computed(() => ['delivered', 'completed'].includes(o.value?.status || ''))
@@ -94,7 +96,7 @@ const hint = computed(() => {
   if (!v) return ''
   switch (v.status) {
     case 'pending_payment':
-      return '订单还没付款，超时未付会自动关闭'
+      return confirming.value ? '正在确认付款结果' : '订单还没付款，超时未付会自动关闭'
     case 'waiting':
       return '已付款，等待打手接单。24 小时没人接单会自动全额退款'
     case 'in_progress':
@@ -168,15 +170,35 @@ async function load() {
 
 onLoad((q) => {
   id.value = Number(q?.id || 0)
+  fromPay = q?.from === 'pay'
 })
-onShow(load)
+onShow(async () => {
+  await load()
+  // 网页支付完成后回到这里：支付通知可能还没到，主动向渠道查一次
+  if (fromPay && o.value?.status === 'pending_payment') {
+    fromPay = false
+    confirming.value = true
+    try {
+      if (await waitPaid(o.value.order_no, 4)) {
+        uni.showToast({ title: '付款成功', icon: 'success' })
+        await load()
+      }
+    } catch {
+      // 查不到也没关系，支付通知到了以后刷新就能看到
+    } finally {
+      confirming.value = false
+    }
+  }
+})
 
 async function run(key: string) {
   const v = o.value
   if (!v) return
   if (key === 'pay') {
     try {
-      if ((await payOrder(v.order_no, v.amount_cents)) === 'paid') uni.showToast({ title: '付款成功', icon: 'success' })
+      const r = await payOrder(v.order_no, v.amount_cents, v.id)
+      if (r === 'redirect') return
+      if (r === 'paid') uni.showToast({ title: '付款成功', icon: 'success' })
     } catch (e) {
       toastError(e)
     }

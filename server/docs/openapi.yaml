@@ -539,7 +539,16 @@ paths:
               type: object
               required: [channel]
               properties:
-                channel: {type: string, description: 开发环境用 mock}
+                channel: {type: string, enum: [wechat, alipay, mock], description: 已启用的渠道见 GET /pay/products 的 channels；开发环境用 mock}
+                scene:
+                  type: string
+                  enum: [app, h5, pc, jsapi]
+                  description: |
+                    app：App 内拉起（params.order_info 直接传给 uni.requestPayment）；
+                    h5：手机浏览器，跳转 params.pay_url；
+                    pc：电脑浏览器，微信返回 params.code_url（生成二维码扫码），支付宝返回 params.pay_url；
+                    jsapi：微信内网页（暂未开放）。不填按 pc 处理
+                return_path: {type: string, description: '网页支付完成后回到的站内路径，以 / 开头，例如 /pages/orders/detail?id=8&from=pay'}
       responses:
         '200':
           description: 支付参数
