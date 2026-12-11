@@ -74,12 +74,30 @@ func run() error {
 		}
 	}
 
+	// identity、payment 和业务模块互相回调，业务模块先声明、稍后赋值。
+	var (
+		mk  *market.Module
+		bst *boost.Module
+	)
 	idCfg := identity.Config{
 		DB:          db,
 		JWTSecret:   os.Getenv("JWT_SECRET"),
 		Roles:       []identity.Role{"user", market.PlatformAdmin},
 		AllowSignup: true,
 		SignupRole:  "user",
+		// 注销账号：店主、平台管理员、还有进行中代练的不能注销；注销后清理商家成员、打手身份和游戏账号密码
+		DeleteAccountCheck: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
+			if err := mk.AccountDeletionCheck(ctx, tx, u); err != nil {
+				return err
+			}
+			return bst.AccountDeletionCheck(ctx, tx, u)
+		},
+		OnAccountDeleted: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
+			if err := mk.OnAccountDeleted(ctx, tx, u); err != nil {
+				return err
+			}
+			return bst.OnAccountDeleted(ctx, tx, u)
+		},
 	}
 	if idCfg.SMS, err = newSMS(dev); err != nil {
 		return err
@@ -128,7 +146,6 @@ func run() error {
 	if len(providers) == 0 && !dev {
 		return errors.New("no payment channel configured: set WECHATPAY_* or ALIPAY_* (or DEV_MODE=1 for development)")
 	}
-	var bst *boost.Module
 	pay, err := payment.New(payment.Config{
 		DB:         db,
 		Identity:   accounts,
@@ -153,7 +170,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	mk, err := market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
+	mk, err = market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
 	if err != nil {
 		return err
 	}

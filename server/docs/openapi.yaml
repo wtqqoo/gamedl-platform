@@ -68,7 +68,7 @@ paths:
               required: [phone, purpose]
               properties:
                 phone: {type: string}
-                purpose: {type: string, enum: [login, signup, reset_password, bind_phone]}
+                purpose: {type: string, enum: [login, signup, reset_password, bind_phone, delete_account]}
                 captcha_token: {type: string, description: '图形验证码，格式为 “id:用户输入的数字”。答错也会作废，要重新获取'}
       responses:
         '204': {description: 已发送}
@@ -159,6 +159,41 @@ paths:
       summary: 退出所有设备
       responses:
         '204': {description: 已退出}
+  /auth/delete-account:
+    get:
+      tags: [账号]
+      summary: 能否注销
+      description: 页面先调这个，不能注销时直接显示原因，免得用户收了验证码才发现注销不了。
+      responses:
+        '200':
+          description: 检查结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  reason: {type: string, description: 不能注销的原因，例如还有进行中的代练订单、是店主}
+    post:
+      tags: [账号]
+      summary: 注销账号
+      description: |
+        有手机号的账号用发到本人手机号的验证码（purpose 为 delete_account），没有手机号的用密码。
+        账号匿名化保留：清空手机号、邮箱、密码，停用并退出所有设备，订单记录保留；手机号可以重新注册成新账号。
+        店主、平台管理员和还有进行中代练（作为买家或打手）的账号不能注销（409）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {type: string}
+                password: {type: string}
+      responses:
+        '204': {description: 已注销}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /auth/password:
     post:
       tags: [账号]

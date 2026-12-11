@@ -60,6 +60,13 @@ type Config struct {
 	SMSIPLimiter ratelimit.Limiter
 	// SMSDailyLimit 是同一手机号 24 小时内最多发送多少条（按数据库计数，多实例也有效），默认 10。
 	SMSDailyLimit int
+
+	// ---------- 注销账号（可选） ----------
+
+	// DeleteAccountCheck 在注销的事务里调用，返回 DeletionBlocked(...) 拦住注销（例如还有进行中的订单）。
+	DeleteAccountCheck func(ctx context.Context, tx *sql.Tx, u User) error
+	// OnAccountDeleted 在注销的同一事务里、账号匿名化之后调用，业务清理自己保存的个人信息。
+	OnAccountDeleted func(ctx context.Context, tx *sql.Tx, u User) error
 }
 
 type Module struct {

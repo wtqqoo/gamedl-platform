@@ -24,6 +24,7 @@
 - payment：补单 `Service.SyncPending`、异步退款结果查询 `Service.SyncRefunds` 和 `Config.OnRefundFinished`，由业务定时调用。
 - payment：下单时告诉渠道支付截止时间（比订单过期早 1 分钟，`ChannelExpireAt`），避免关单后才付款。
 - identity：阿里云短信 `NewAliyunSMS`。
+- identity：用户自助注销账号 `GET/POST /auth/delete-account`，业务钩子 `DeleteAccountCheck`、`OnAccountDeleted`；验证码用途 `delete_account`。
 
 ### 需要业务项目注意的改动
 

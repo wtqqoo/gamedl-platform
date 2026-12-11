@@ -36,7 +36,7 @@ func codeError(c *gin.Context, err error) {
 
 type sendCodeReq struct {
 	Phone        string  `json:"phone" binding:"required,max=32"`
-	Purpose      Purpose `json:"purpose" binding:"required,oneof=login signup reset_password bind_phone"`
+	Purpose      Purpose `json:"purpose" binding:"required,oneof=login signup reset_password bind_phone delete_account"`
 	CaptchaToken string  `json:"captcha_token" binding:"max=2048"`
 }
 
@@ -80,7 +80,7 @@ func (m *Module) handleSendCode(c *gin.Context) {
 	switch req.Purpose {
 	case PurposeLogin:
 		needed = registered || m.cfg.AllowSignup
-	case PurposeResetPassword:
+	case PurposeResetPassword, PurposeDeleteAccount:
 		needed = registered
 	case PurposeSignup, PurposeBindPhone:
 		// 已注册的号码不能再注册或被绑定，但同样不提示，交给下一步的接口报错。

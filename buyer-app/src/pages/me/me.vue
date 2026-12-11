@@ -38,6 +38,13 @@
         </view>
       </view>
 
+      <view v-if="auth.user" class="surface col">
+        <view class="menu press" @tap="go('/pages/account/delete')">
+          <text class="t14 grow">注销账号</text>
+          <Icon name="chevron" :size="18" color="#8B8D98" />
+        </view>
+      </view>
+
       <view v-if="auth.user" class="btn press" style="height: 48px" @tap="logout">退出登录</view>
       <text class="t12 faint" style="text-align: center">{{ APP_NAME }} 0.1.0</text>
     </view>
