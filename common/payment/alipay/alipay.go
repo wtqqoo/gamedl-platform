@@ -1,7 +1,10 @@
-// Package alipay 是支付宝开放平台渠道（RSA2，公钥模式），实现 payment.Provider。
+// Package alipay 是支付宝开放平台渠道（RSA2），实现 payment.Provider。
 //
 // 支持的场景：App 支付（SceneApp）、手机网站支付（SceneH5）、电脑网站支付（ScenePC）。
 // 微信内打不开支付宝，SceneJSAPI 返回 payment.ErrSceneUnsupported。
+//
+// 加签方式支持公钥模式和公钥证书模式。证书模式下还实现 payment.Transferer（转账到支付宝账户），
+// 支付宝规定转账接口只能用证书模式。
 package alipay
 
 import (
@@ -35,8 +38,13 @@ const (
 type Config struct {
 	AppID              string
 	PrivateKeyPEM      string // 应用私钥
-	AlipayPublicKeyPEM string // 支付宝公钥（不是应用公钥）
-	NotifyURL          string // 例如 https://api.example.com/api/v1/pay/notify/alipay
+	AlipayPublicKeyPEM string // 公钥模式：支付宝公钥（不是应用公钥）
+
+	// 公钥证书模式：三个证书都填，AlipayPublicKeyPEM 留空。
+	AppCertPEM        string // appCertPublicKey_{AppID}.crt
+	AlipayCertPEM     string // alipayCertPublicKey_RSA2.crt
+	AlipayRootCertPEM string // alipayRootCert.crt
+	NotifyURL         string // 例如 https://api.example.com/api/v1/pay/notify/alipay
 	// ReturnBase 是买家网页的地址，例如 https://m.example.com；网页支付完成后回到 ReturnBase + ReturnPath。
 	ReturnBase string
 
@@ -50,6 +58,8 @@ type Provider struct {
 	key  *rsa.PrivateKey
 	pub  *rsa.PublicKey
 	http *http.Client
+	// 证书模式下非空
+	appCertSN, rootCertSN, alipayCertSN string
 }
 
 func New(cfg Config) (*Provider, error) {
@@ -63,9 +73,15 @@ func New(cfg Config) (*Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("alipay: app private key: %w", err)
 	}
-	pub, err := pemkey.PublicKey(cfg.AlipayPublicKeyPEM)
-	if err != nil {
-		return nil, fmt.Errorf("alipay: alipay public key: %w", err)
+	p := &Provider{cfg: cfg, key: key}
+	if cfg.AppCertPEM != "" || cfg.AlipayCertPEM != "" || cfg.AlipayRootCertPEM != "" {
+		if err := p.loadCerts(); err != nil {
+			return nil, err
+		}
+	} else {
+		if p.pub, err = pemkey.PublicKey(cfg.AlipayPublicKeyPEM); err != nil {
+			return nil, fmt.Errorf("alipay: alipay public key: %w", err)
+		}
 	}
 	if cfg.Gateway == "" {
 		cfg.Gateway = Gateway
@@ -78,8 +94,42 @@ func New(cfg Config) (*Provider, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: 15 * time.Second}
 	}
-	return &Provider{cfg: cfg, key: key, pub: pub, http: hc}, nil
+	p.cfg, p.http = cfg, hc
+	return p, nil
 }
+
+func (p *Provider) loadCerts() error {
+	c := p.cfg
+	if c.AppCertPEM == "" || c.AlipayCertPEM == "" || c.AlipayRootCertPEM == "" {
+		return errors.New("alipay: certificate mode needs AppCertPEM, AlipayCertPEM and AlipayRootCertPEM")
+	}
+	if c.AlipayPublicKeyPEM != "" {
+		return errors.New("alipay: set either AlipayPublicKeyPEM or the certificates, not both")
+	}
+	app, err := singleCert(c.AppCertPEM)
+	if err != nil {
+		return fmt.Errorf("alipay: app cert: %w", err)
+	}
+	appPub, err := certPublicKey(app)
+	if err != nil || !appPub.Equal(&p.key.PublicKey) {
+		return errors.New("alipay: app cert does not match the app private key")
+	}
+	ali, err := singleCert(c.AlipayCertPEM)
+	if err != nil {
+		return fmt.Errorf("alipay: alipay cert: %w", err)
+	}
+	if p.pub, err = certPublicKey(ali); err != nil {
+		return fmt.Errorf("alipay: alipay cert: %w", err)
+	}
+	if p.rootCertSN, err = rootCertSN(c.AlipayRootCertPEM); err != nil {
+		return fmt.Errorf("alipay: root cert: %w", err)
+	}
+	p.appCertSN, p.alipayCertSN = certSN(app), certSN(ali)
+	return nil
+}
+
+// CertMode 表示是否用公钥证书模式，只有证书模式能转账。
+func (p *Provider) CertMode() bool { return p.appCertSN != "" }
 
 func (p *Provider) Name() string { return payment.ChannelAlipay }
 
@@ -164,6 +214,10 @@ func (p *Provider) signed(method string, biz map[string]any, extra map[string]st
 	v.Set("timestamp", p.cfg.Now().In(cst).Format(timeLayout))
 	v.Set("version", "1.0")
 	v.Set("biz_content", string(bc))
+	if p.CertMode() {
+		v.Set("app_cert_sn", p.appCertSN)
+		v.Set("alipay_root_cert_sn", p.rootCertSN)
+	}
 	for k, val := range extra {
 		if val != "" {
 			v.Set(k, val)
@@ -219,8 +273,13 @@ func (p *Provider) call(ctx context.Context, method string, biz map[string]any) 
 	}
 	var head APIError
 	_ = json.Unmarshal(node, &head)
-	var sig string
+	var sig, certSN string
 	_ = json.Unmarshal(env["sign"], &sig)
+	_ = json.Unmarshal(env["alipay_cert_sn"], &certSN)
+	if certSN != "" && p.CertMode() && certSN != p.alipayCertSN {
+		// 支付宝公钥证书到期轮换了：去开放平台下载新的 alipayCertPublicKey_RSA2.crt 替换后重启
+		return nil, fmt.Errorf("alipay: response signed with cert %s, configured alipay cert is %s; download the new alipay public key cert", certSN, p.alipayCertSN)
+	}
 	if head.Code != "10000" {
 		// 失败应答（例如验签失败）可能不带签名，只作为错误信息使用
 		if sig != "" {

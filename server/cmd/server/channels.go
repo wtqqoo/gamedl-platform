@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"common/payment"
 	"common/payment/alipay"
 	"common/payment/wechatpay"
+
+	"gameplatform/internal/ledger"
 )
 
 // 支付渠道和短信的环境变量。密钥文件放在服务器上（权限 600），不进代码库。
@@ -30,8 +33,13 @@ import (
 //
 //	ALIPAY_APP_ID                 应用 AppID
 //	ALIPAY_PRIVATE_KEY_FILE       应用私钥文件（PEM 或开放平台导出的单行 base64）
-//	ALIPAY_PUBLIC_KEY_FILE        支付宝公钥文件（不是应用公钥）
 //	ALIPAY_SANDBOX                设为 1 时连沙箱环境
+//	加签方式二选一：
+//	ALIPAY_PUBLIC_KEY_FILE        公钥模式：支付宝公钥文件（不是应用公钥）
+//	ALIPAY_APP_CERT_FILE          公钥证书模式：appCertPublicKey_{AppID}.crt
+//	ALIPAY_CERT_FILE              公钥证书模式：alipayCertPublicKey_RSA2.crt
+//	ALIPAY_ROOT_CERT_FILE         公钥证书模式：alipayRootCert.crt
+//	ALIPAY_PAYOUT                 设为 1 时提现可以用支付宝自动转账（要证书模式，并签约“转账到支付宝账户”）
 //
 // 两个渠道共用：
 //
@@ -63,16 +71,17 @@ func notifyURL(channel string) string {
 }
 
 // newPaymentProviders 按环境变量创建真实支付渠道，没配置的渠道不启用。
-func newPaymentProviders() ([]payment.Provider, error) {
-	var out []payment.Provider
+// payouts 是能给提现自动打款的渠道，键是收款方式。
+func newPaymentProviders() (out []payment.Provider, payouts map[string]payment.Transferer, err error) {
+	payouts = map[string]payment.Transferer{}
 	if mch := os.Getenv("WECHATPAY_MCH_ID"); mch != "" {
 		key, err := readKeyFile("WECHATPAY_PRIVATE_KEY_FILE")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		pub, err := readKeyFile("WECHATPAY_PUBLIC_KEY_FILE")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		p, err := wechatpay.New(wechatpay.Config{
 			MchID: mch, AppID: os.Getenv("WECHATPAY_APP_ID"), AppAppID: os.Getenv("WECHATPAY_APP_APP_ID"),
@@ -81,33 +90,47 @@ func newPaymentProviders() ([]payment.Provider, error) {
 			NotifyURL: notifyURL(payment.ChannelWechat), ReturnBase: os.Getenv("BUYER_WEB_URL"),
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, p)
 	}
 	if appID := os.Getenv("ALIPAY_APP_ID"); appID != "" {
 		key, err := readKeyFile("ALIPAY_PRIVATE_KEY_FILE")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		pub, err := readKeyFile("ALIPAY_PUBLIC_KEY_FILE")
-		if err != nil {
-			return nil, err
+		cfg := alipay.Config{AppID: appID, PrivateKeyPEM: key,
+			NotifyURL: notifyURL(payment.ChannelAlipay), ReturnBase: os.Getenv("BUYER_WEB_URL")}
+		if os.Getenv("ALIPAY_APP_CERT_FILE") != "" {
+			if cfg.AppCertPEM, err = readKeyFile("ALIPAY_APP_CERT_FILE"); err != nil {
+				return nil, nil, err
+			}
+			if cfg.AlipayCertPEM, err = readKeyFile("ALIPAY_CERT_FILE"); err != nil {
+				return nil, nil, err
+			}
+			if cfg.AlipayRootCertPEM, err = readKeyFile("ALIPAY_ROOT_CERT_FILE"); err != nil {
+				return nil, nil, err
+			}
+		} else if cfg.AlipayPublicKeyPEM, err = readKeyFile("ALIPAY_PUBLIC_KEY_FILE"); err != nil {
+			return nil, nil, err
 		}
-		gw := alipay.Gateway
+		cfg.Gateway = alipay.Gateway
 		if os.Getenv("ALIPAY_SANDBOX") == "1" {
-			gw = alipay.SandboxGateway
+			cfg.Gateway = alipay.SandboxGateway
 		}
-		p, err := alipay.New(alipay.Config{
-			AppID: appID, PrivateKeyPEM: key, AlipayPublicKeyPEM: pub, Gateway: gw,
-			NotifyURL: notifyURL(payment.ChannelAlipay), ReturnBase: os.Getenv("BUYER_WEB_URL"),
-		})
+		p, err := alipay.New(cfg)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, p)
+		if os.Getenv("ALIPAY_PAYOUT") == "1" {
+			if !p.CertMode() {
+				return nil, nil, errors.New("ALIPAY_PAYOUT=1 needs certificate mode: set ALIPAY_APP_CERT_FILE, ALIPAY_CERT_FILE and ALIPAY_ROOT_CERT_FILE")
+			}
+			payouts[ledger.PayeeAlipay] = p
+		}
 	}
-	return out, nil
+	return out, payouts, nil
 }
 
 // newSMS 按环境变量创建短信渠道；没配置时开发模式用模拟短信，否则报错。
@@ -126,4 +149,15 @@ func newSMS(dev bool) (identity.SMSSender, error) {
 		return identity.NewMockSMS(), nil
 	}
 	return nil, errors.New("SMS is not configured: set ALIYUN_SMS_* (or DEV_MODE=1 for development)")
+}
+
+// mockPayout 是开发模式的假打款渠道：立即成功，用来在本地试后台的自动打款按钮。
+type mockPayout struct{}
+
+func (mockPayout) Transfer(_ context.Context, t payment.Transfer) (payment.TransferResult, error) {
+	return payment.TransferResult{Done: true, ChannelRef: "MOCK-" + t.TransferNo}, nil
+}
+
+func (mockPayout) QueryTransfer(_ context.Context, t payment.Transfer) (payment.TransferResult, error) {
+	return payment.TransferResult{Done: true, ChannelRef: "MOCK-" + t.TransferNo}, nil
 }

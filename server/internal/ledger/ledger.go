@@ -22,6 +22,7 @@ import (
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 
 	"common/identity"
+	"common/payment"
 	"gameplatform/internal/market"
 	"gameplatform/internal/notify"
 )
@@ -44,6 +45,8 @@ var (
 	ErrInsufficient = errors.New("ledger: insufficient balance")
 	ErrUnbalanced   = errors.New("ledger: entries do not sum to zero")
 	ErrWrongState   = errors.New("ledger: withdrawal already reviewed")
+	// ErrPayoutInProgress 表示正在自动打款，结果出来之前不能人工处理。
+	ErrPayoutInProgress = errors.New("ledger: payout in progress")
 )
 
 func invalid(msg string) error { return fmt.Errorf("%w: %s", ErrInvalid, msg) }
@@ -87,7 +90,11 @@ type Config struct {
 	Notify *notify.Module
 	// MinWithdrawCents 单笔最低提现金额，默认 10000（100 元）。
 	MinWithdrawCents int64
-	Now              func() time.Time
+	// Payouts 是能自动打款的收款方式（键是 PayeeAlipay 等），没有的收款方式只能人工转账后填流水号。
+	Payouts map[string]payment.Transferer
+	// PayoutTitle 是收款人账单上显示的标题，默认“提现”。
+	PayoutTitle string
+	Now         func() time.Time
 }
 
 type Module struct {

@@ -1012,9 +1012,17 @@ paths:
       tags: [平台后台]
       summary: 提现申请
       parameters:
-        - {name: status, in: query, schema: {type: string, enum: [pending, paid, rejected]}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, paying, paid, rejected]}}
       responses:
-        '200': {$ref: '#/components/responses/Withdrawals'}
+        '200':
+          description: 提现列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Withdrawal'}}
+                  payout_channels: {type: array, items: {type: string}, description: 能自动打款的收款方式，例如 alipay}
   /admin/withdrawals/{id}/approve:
     post:
       tags: [平台后台]
@@ -1029,6 +1037,26 @@ paths:
               required: [external_ref]
               properties:
                 external_ref: {type: string}
+                note: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawal'}
+  /admin/withdrawals/{id}/payout:
+    post:
+      tags: [平台后台]
+      summary: 渠道自动打款
+      description: |
+        由渠道把钱转到收款账户（目前只有支付宝账户）。返回时 status 可能是：
+        paid（已到账）、paying（渠道处理中，后台每分钟查询一次结果）、
+        pending（渠道拒绝，原因在 payout_error，可以改用人工打款或驳回）。
+        打款中的提现不能人工打款或驳回（409）。
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
                 note: {type: string}
       responses:
         '200': {$ref: '#/components/responses/Withdrawal'}
@@ -1553,7 +1581,7 @@ components:
         id: {type: integer}
         tenant_id: {type: integer}
         amount_cents: {type: integer}
-        status: {type: string, enum: [pending, paid, rejected]}
+        status: {type: string, enum: [pending, paying, paid, rejected], description: paying 是自动打款中}
         payee_channel: {type: string, enum: [alipay, bank]}
         payee_name: {type: string}
         payee_account: {type: string}
@@ -1561,6 +1589,9 @@ components:
         requested_by: {type: integer}
         reviewed_by: {type: integer}
         review_note: {type: string}
-        external_ref: {type: string}
+        external_ref: {type: string, description: 转账流水号（自动打款时是渠道的转账单号）}
+        payout_no: {type: string, description: 最近一次自动打款的商户单号}
+        payout_attempts: {type: integer}
+        payout_error: {type: string, description: 上次自动打款失败的原因}
         created_at: {type: string, format: date-time}
         reviewed_at: {type: string, format: date-time, nullable: true}

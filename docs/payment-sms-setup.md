@@ -11,6 +11,7 @@
 | 微信 App 支付 | 微信开放平台，创建移动应用并关联商户号 | `WECHATPAY_APP_APP_ID`，App 打包时填 manifest |
 | 微信 H5 支付、扫码 | 商户平台开通产品，AppID 用已关联的公众号 | `WECHATPAY_APP_ID` |
 | 支付宝 | 支付宝开放平台，创建应用，签约 App 支付、手机网站支付、电脑网站支付 | `ALIPAY_*` |
+| 支付宝提现打款（可选） | 同一个应用再签约“转账到支付宝账户” | `ALIPAY_PAYOUT=1` |
 | 阿里云短信 | 阿里云短信服务，申请签名和验证码模板 | `ALIYUN_SMS_*` |
 
 ## 微信支付
@@ -25,23 +26,56 @@
    WECHATPAY_APP_ID=wx公众号AppID
    WECHATPAY_APP_APP_ID=wx移动应用AppID
    WECHATPAY_CERT_SERIAL=证书序列号
-   WECHATPAY_PRIVATE_KEY_FILE=/etc/gamedl/wechat/apiclient_key.pem
+   WECHATPAY_PRIVATE_KEY_FILE=/keys/wechat/apiclient_key.pem
    WECHATPAY_APIV3_KEY=32位APIv3密钥
    WECHATPAY_PUBLIC_KEY_ID=PUB_KEY_ID_...
-   WECHATPAY_PUBLIC_KEY_FILE=/etc/gamedl/wechat/pub_key.pem
+   WECHATPAY_PUBLIC_KEY_FILE=/keys/wechat/pub_key.pem
    ```
 
 ## 支付宝
 
-1. 开放平台创建应用，接口加签方式选“公钥”，用支付宝密钥工具生成应用私钥和应用公钥，上传应用公钥后得到支付宝公钥。
+接口加签方式有两种，**建议直接选“公钥证书”**：支付宝规定转账接口只能用证书模式，
+选了“公钥”以后想开提现自动打款还得改加签方式。
+
+**公钥证书（推荐）**
+
+1. 用支付宝密钥工具生成应用私钥和 CSR，开放平台上传 CSR 后下载三个证书：
+   `appCertPublicKey_{AppID}.crt`、`alipayCertPublicKey_RSA2.crt`、`alipayRootCert.crt`。
 2. 服务器上：
 
    ```bash
    ALIPAY_APP_ID=2021...
-   ALIPAY_PRIVATE_KEY_FILE=/etc/gamedl/alipay/app_private_key.txt
-   ALIPAY_PUBLIC_KEY_FILE=/etc/gamedl/alipay/alipay_public_key.txt
+   ALIPAY_PRIVATE_KEY_FILE=/keys/alipay/app_private_key.txt
+   ALIPAY_APP_CERT_FILE=/keys/alipay/appCertPublicKey.crt
+   ALIPAY_CERT_FILE=/keys/alipay/alipayCertPublicKey_RSA2.crt
+   ALIPAY_ROOT_CERT_FILE=/keys/alipay/alipayRootCert.crt
+   ALIPAY_PAYOUT=1    # 签约了“转账到支付宝账户”才打开
    # ALIPAY_SANDBOX=1   先用沙箱联调
    ```
+
+支付宝公钥证书有有效期，到期前支付宝会换新证书。后端发现应答用的证书和配置的不一致时会报错
+“download the new alipay public key cert”，这时去开放平台下载新的 `alipayCertPublicKey_RSA2.crt` 替换后重启。
+
+**公钥**
+
+1. 用支付宝密钥工具生成应用私钥和应用公钥，上传应用公钥后得到支付宝公钥。
+2. 服务器上：
+
+   ```bash
+   ALIPAY_APP_ID=2021...
+   ALIPAY_PRIVATE_KEY_FILE=/keys/alipay/app_private_key.txt
+   ALIPAY_PUBLIC_KEY_FILE=/keys/alipay/alipay_public_key.txt
+   ```
+
+### 提现自动打款
+
+开了 `ALIPAY_PAYOUT=1` 后，平台后台的提现审核里，收款方式是支付宝的提现会多一个“支付宝自动打款”按钮，
+点了直接从平台的支付宝账户余额转给商家（买家用支付宝付的钱就结算在这个账户里）。
+
+- 支付宝会核对收款人姓名，对不上、账户异常、余额不够时明确拒绝：提现回到待处理，页面上显示原因，可以重试、人工打款或驳回。
+- 网络超时这类结果不明的情况，提现停在“打款中”，后端每分钟按同一个单号向支付宝查询，不会重复打款。
+- 银行卡提现还是人工转账后填流水号。
+- 支付宝对单笔和单日转账有限额，以签约页面为准。
 
 ## 两个渠道共用
 
@@ -82,4 +116,4 @@ App 打包前，在 HBuilderX 的 manifest.json > App 模块配置里勾选 Paym
 ## 还没做
 
 - 微信内网页支付（JSAPI）：需要公众号和网页授权取 OpenID。
-- 商家提现目前是平台人工打款后在后台登记，没有接企业付款到银行卡或零钱。
+- 提现打款到银行卡、微信零钱（微信商家转账要收款人的 OpenID）：目前人工转账后在后台登记。

@@ -6,7 +6,7 @@ import { BUCKET, LEDGER_KIND, errMsg, fullTime, yuan } from '../../format'
 
 const MIN_WITHDRAW = 100
 
-const W_STATUS = { pending: { text: '审核中', color: 'processing' }, paid: { text: '已到账', color: 'success' }, rejected: { text: '已驳回', color: 'red' } }
+const W_STATUS = { pending: { text: '审核中', color: 'processing' }, paying: { text: '打款中', color: 'processing' }, paid: { text: '已到账', color: 'success' }, rejected: { text: '已驳回', color: 'red' } }
 
 export default function WalletPage() {
   const { api, can, commissionBps } = useTenant()

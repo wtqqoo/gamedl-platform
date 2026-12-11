@@ -121,12 +121,15 @@ func run() error {
 		return err
 	}
 	// payment 和 boost 互相引用（支付成功要回调代练），所以 OnPaid 先引用一个稍后赋值的变量。
-	providers, err := newPaymentProviders()
+	providers, payouts, err := newPaymentProviders()
 	if err != nil {
 		return err
 	}
 	if len(providers) == 0 && !dev {
 		return errors.New("no payment channel configured: set WECHATPAY_* or ALIPAY_* (or DEV_MODE=1 for development)")
+	}
+	if dev && len(payouts) == 0 {
+		payouts[ledger.PayeeAlipay] = mockPayout{} // 开发模式：后台的自动打款立即成功
 	}
 	var bst *boost.Module
 	pay, err := payment.New(payment.Config{
@@ -161,7 +164,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	led, err := ledger.New(ledger.Config{DB: db, Identity: accounts, Market: mk, Notify: ntf})
+	led, err := ledger.New(ledger.Config{DB: db, Identity: accounts, Market: mk, Notify: ntf, Payouts: payouts})
 	if err != nil {
 		return err
 	}
@@ -200,7 +203,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go bst.Service().RunSweeper(ctx, time.Minute)
-	go runPaymentSync(ctx, pay, time.Minute)
+	go runPaymentSync(ctx, pay, led, time.Minute)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -214,8 +217,8 @@ func run() error {
 	return nil
 }
 
-// runPaymentSync 每分钟向渠道补查支付结果（通知丢失时）和处理中的退款结果。
-func runPaymentSync(ctx context.Context, pay *payment.Module, every time.Duration) {
+// runPaymentSync 每分钟向渠道补查支付结果（通知丢失时）、处理中的退款和提现打款结果。
+func runPaymentSync(ctx context.Context, pay *payment.Module, led *ledger.Module, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -233,6 +236,11 @@ func runPaymentSync(ctx context.Context, pay *payment.Module, every time.Duratio
 				slog.Error("payment: sync refunds", "err", err)
 			} else if n > 0 {
 				slog.Info("payment: sync refunds", "finished", n)
+			}
+			if n, err := led.Service().SyncPayouts(ctx, time.Minute); err != nil {
+				slog.Error("ledger: sync payouts", "err", err)
+			} else if n > 0 {
+				slog.Info("ledger: sync payouts", "finished", n)
 			}
 		}
 	}
