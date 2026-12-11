@@ -9,6 +9,12 @@ import Shops from './pages/tenant/Shops'
 import Boosters from './pages/tenant/Boosters'
 import Members from './pages/tenant/Members'
 import WalletPage from './pages/tenant/Wallet'
+import AdminLayout from './layouts/AdminLayout'
+import AdminOrders from './pages/admin/Orders'
+import Withdrawals from './pages/admin/Withdrawals'
+import Tenants from './pages/admin/Tenants'
+import Games from './pages/admin/Games'
+import Ledger from './pages/admin/Ledger'
 import type { ReactNode } from 'react'
 
 function RequireLogin({ children }: { children: ReactNode }) {
@@ -18,10 +24,11 @@ function RequireLogin({ children }: { children: ReactNode }) {
   return children
 }
 
-// 登录后进入第一个租户的后台
+// 登录后：平台管理员进平台后台，商家成员进第一个租户的后台
 function Home() {
-  const { loading, memberships, logout } = useSession()
+  const { loading, user, memberships, logout } = useSession()
   if (loading) return <Spin fullscreen />
+  if (user?.role === 'platform_admin') return <Navigate to="/admin/disputes" replace />
   if (memberships.length) return <Navigate to={`/t/${memberships[0].tenant.id}/orders`} replace />
   return (
     <Result
@@ -61,6 +68,22 @@ export default function App() {
           <Route path="boosters" element={<Boosters />} />
           <Route path="members" element={<Members />} />
           <Route path="wallet" element={<WalletPage />} />
+        </Route>
+        <Route
+          path="/admin"
+          element={
+            <RequireLogin>
+              <AdminLayout />
+            </RequireLogin>
+          }
+        >
+          <Route index element={<Navigate to="disputes" replace />} />
+          <Route path="disputes" element={<AdminOrders disputes key="disputes" />} />
+          <Route path="orders" element={<AdminOrders key="orders" />} />
+          <Route path="withdrawals" element={<Withdrawals />} />
+          <Route path="tenants" element={<Tenants />} />
+          <Route path="games" element={<Games />} />
+          <Route path="ledger" element={<Ledger />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

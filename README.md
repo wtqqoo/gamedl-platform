@@ -9,7 +9,7 @@
 |---|---|
 | `server/` | 平台后端（Go + Gin + MySQL），代练、店铺、资金账本、提现、通知、图片直传。说明见 [server/README.md](server/README.md) |
 | `buyer-app/` | 买家端（uni-app，Vue 3 + TypeScript），网页和 App 一套代码，按宽度适配手机、平板和电脑。说明见 [buyer-app/README.md](buyer-app/README.md) |
-| `console/` | 电脑端后台（React + Ant Design v6）：租户后台已完成，平台后台待做。说明见 [console/README.md](console/README.md) |
+| `console/` | 电脑端后台（React + Ant Design v6）：租户后台和平台后台。说明见 [console/README.md](console/README.md) |
 | `common/` | 共用后端基础：登录（identity）、支付（payment）、限流、对象存储、队列。取自 pth-platform 的 `common`，说明见 [common/README.md](common/README.md) |
 | `.github/workflows/ci.yml` | CI：`common` 和 `server` 分别跑 gofmt、go vet 和带 MySQL、Redis 的全部测试；`buyer-app` 跑类型检查和网页、App 两种打包；`console` 跑类型检查和打包 |
 

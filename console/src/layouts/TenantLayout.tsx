@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { Avatar, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
+import { Avatar, Button, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
 import {
   ProfileOutlined,
   ShopOutlined,
@@ -91,7 +91,7 @@ export default function TenantLayout() {
           <Layout.Header style={{ background: '#fff', padding: '0 24px', borderBottom: '1px solid #f0f0f0', height: 64 }}>
             <Flex align="center" justify="space-between" style={{ height: '100%' }}>
               <Flex align="center" gap={12}>
-                {memberships.length > 1 ? (
+                {memberships.length > 1 && memberships.some((m) => m.tenant.id === tid) ? (
                   <Select
                     value={tid}
                     style={{ minWidth: 200 }}
@@ -101,8 +101,13 @@ export default function TenantLayout() {
                 ) : (
                   <Typography.Text strong>{info.tenant.name}</Typography.Text>
                 )}
-                <Tag>{ROLE[info.role]}</Tag>
+                <Tag>{user?.role === 'platform_admin' && !memberships.some((m) => m.tenant.id === tid) ? '平台管理员代管' : ROLE[info.role]}</Tag>
                 {info.tenant.status === 'suspended' && <Tag color="red">已被平台暂停</Tag>}
+                {user?.role === 'platform_admin' && (
+                  <Button type="link" onClick={() => nav('/admin/tenants')}>
+                    返回平台后台
+                  </Button>
+                )}
               </Flex>
               <Dropdown menu={{ items: [{ key: 'logout', label: '退出登录' }], onClick: logout }}>
                 <Flex align="center" gap={8} style={{ cursor: 'pointer' }}>
