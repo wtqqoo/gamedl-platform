@@ -3,6 +3,13 @@ import { Alert, App, Button, Card, Flex, Form, Input, Modal, Space, Table, Tabs,
 import { adminApi, type Tenant, type Withdrawal } from '../../api'
 import { errMsg, fullTime, yuan } from '../../format'
 
+// 自动打款都是从平台的支付宝余额转出：转到支付宝账户或个人银行卡
+function payoutText(channels: string[]) {
+  const names = [channels.includes('alipay') && '支付宝', channels.includes('bank') && '银行卡'].filter(Boolean)
+  if (!names.length) return ''
+  return `收款方式是${names.join('或')}的可以自动打款，从平台的支付宝余额直接转到对方账户${channels.includes('bank') ? '（银行卡只支持个人卡）' : ''}。`
+}
+
 export default function Withdrawals() {
   const { message } = App.useApp()
   const [status, setStatus] = useState<Withdrawal['status']>('pending')
@@ -66,7 +73,7 @@ export default function Withdrawals() {
   return (
     <Card title="提现审核">
       <Typography.Paragraph type="secondary">
-        {payoutChannels.includes('alipay') ? '收款方式是支付宝的可以自动打款，从平台的支付宝余额直接转到对方账户。' : ''}
+        {payoutText(payoutChannels)}
         也可以人工转账：先按收款信息转账，再填转账流水号确认。信息有误就驳回，钱退回商家的可提现余额。
       </Typography.Paragraph>
       <Tabs
@@ -161,7 +168,11 @@ export default function Withdrawals() {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 16 }}
-                title="确认后立即从平台支付宝余额转出，到账后不能撤回。支付宝会核对收款人姓名，对不上会退回待处理。"
+                title={
+                  acting.w.payee_channel === 'bank'
+                    ? '确认后立即从平台支付宝余额转到这张银行卡，到账后不能撤回。只支持个人银行卡，户名和卡号对不上会退回待处理。'
+                    : '确认后立即从平台支付宝余额转出，到账后不能撤回。支付宝会核对收款人姓名，对不上会退回待处理。'
+                }
               />
             )}
             {acting.kind === 'approve' && (

@@ -25,6 +25,7 @@ import (
 	"common/identity"
 	"common/payment"
 	"common/storage"
+	"common/wechatmp"
 	"gameplatform/internal/boost"
 	"gameplatform/internal/ledger"
 	"gameplatform/internal/market"
@@ -49,6 +50,8 @@ type harness struct {
 	pay     *payment.Module
 	slow    *slowChannel
 	payout  *fakePayout
+	bank    *fakePayout                   // 提现到银行卡的打款渠道
+	payouts map[string]payment.Transferer // 账本用的就是这个 map，测试里删掉某种收款方式就等于没开自动打款
 	sms     *identity.MockSMS
 
 	tenantA, tenantB, shopA, game uint64
@@ -80,12 +83,13 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			t.Fatal(err)
 		}
 	}
-	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}, payout: &fakePayout{}, sms: identity.NewMockSMS()}
+	h := &harness{t: t, db: db, tok: map[string]string{}, slow: &slowChannel{}, payout: &fakePayout{}, bank: &fakePayout{}, sms: identity.NewMockSMS()}
+	h.payouts = map[string]payment.Transferer{ledger.PayeeAlipay: h.payout, ledger.PayeeBank: h.bank}
 	var mk *market.Module
 	accounts, err := identity.New(identity.Config{
 		DB: db, JWTSecret: "test-secret-test-secret-test-secret!!", Roles: []identity.Role{"user", market.PlatformAdmin}, DisableRateLimit: true,
@@ -106,7 +110,12 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pay, err := payment.New(payment.Config{DB: db, Identity: accounts, EnableMock: true, OrderTTL: orderTTL,
+	mp, err := wechatmp.New(wechatmp.Config{DB: db, Identity: accounts, AppID: "wxtest", AppSecret: "secret",
+		PublicBase: "https://m.example.com", StateSecret: "test-secret-test-secret-test-secret!!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := payment.New(payment.Config{DB: db, Identity: accounts, EnableMock: true, OrderTTL: orderTTL, OpenID: mp.OpenID,
 		Providers: []payment.Provider{h.slow},
 		Now:       func() time.Time { return time.Now().Add(time.Duration(h.paySkew.Load())) },
 		OnPaid:    func(ctx context.Context, tx *sql.Tx, o payment.Order) error { return h.bst.OnPaid(ctx, tx, o) },
@@ -133,7 +142,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		t.Fatal(err)
 	}
 	led, err := ledger.New(ledger.Config{DB: db, Identity: accounts, Market: mk, Notify: ntf, MinWithdrawCents: 1000,
-		Payouts: map[string]payment.Transferer{ledger.PayeeAlipay: h.payout}})
+		Payouts: h.payouts})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +174,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	accounts.RegisterRoutes(api)
 	captcha.New(captcha.Config{}).RegisterRoutes(api) // 和 main.go 一致，openapi 测试要求路由齐全
 	pay.RegisterRoutes(api)
+	mp.RegisterRoutes(api)
 	mk.RegisterRoutes(api)
 	led.RegisterRoutes(api)
 	h.bst.RegisterRoutes(api)

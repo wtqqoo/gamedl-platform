@@ -211,3 +211,39 @@ func TestQueryTransfer(t *testing.T) {
 		t.Fatal("want error for unknown result")
 	}
 }
+
+func TestBankCardTransfer(t *testing.T) {
+	p, f := certSetup(t)
+	ctx := context.Background()
+	bank := p.BankCardTransferer()
+	card := tr()
+	card.PayeeAccount = "6222 0212 3456 7890"
+	var got map[string]any
+	f.routes["alipay.fund.trans.uni.transfer"] = func(biz map[string]any) string {
+		got = biz
+		return `{"code":"10000","msg":"Success","out_biz_no":"W12-1","order_id":"B1","status":"DEALING"}`
+	}
+	r, err := bank.Transfer(ctx, card)
+	if err != nil || r.Done || r.Failed {
+		t.Fatalf("transfer = %+v %v", r, err)
+	}
+	payee := got["payee_info"].(map[string]any)
+	ext, _ := payee["bankcard_ext_info"].(map[string]any)
+	if got["product_code"] != "TRANS_BANKCARD_NO_PWD" || got["biz_scene"] != "DIRECT_TRANSFER" ||
+		payee["identity"] != "6222021234567890" || payee["identity_type"] != "BANKCARD_ACCOUNT" || payee["name"] != "张三" ||
+		ext["account_type"] != "2" {
+		t.Fatalf("biz = %v", got)
+	}
+
+	var query map[string]any
+	reply := `{"code":"10000","msg":"Success","order_id":"B1","status":"SUCCESS"}`
+	f.routes["alipay.fund.trans.common.query"] = func(biz map[string]any) string { query = biz; return reply }
+	if r, err := bank.QueryTransfer(ctx, card); err != nil || !r.Done || query["product_code"] != "TRANS_BANKCARD_NO_PWD" {
+		t.Fatalf("query = %+v %v %v", r, err, query)
+	}
+	// 银行退票
+	reply = `{"code":"10000","msg":"Success","order_id":"B1","status":"REFUND","fail_reason":"收款账户户名与账号不符"}`
+	if r, err := bank.QueryTransfer(ctx, card); err != nil || !r.Failed || r.Reason != "收款账户户名与账号不符" {
+		t.Fatalf("refund = %+v %v", r, err)
+	}
+}

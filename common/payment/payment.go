@@ -109,8 +109,11 @@ type Config struct {
 	SyncClosed func(Order) bool
 	// CheckPrepay applies business-specific eligibility before issuing channel parameters.
 	CheckPrepay func(context.Context, identity.Principal, Order, string) error
-	OrderTTL    time.Duration    // 待支付订单多久后自动关闭，默认 30 分钟
-	Now         func() time.Time // 默认 time.Now，测试可替换
+	// OpenID 返回用户在 channel（目前只有微信）下的 OpenID，没有时返回空字符串。
+	// 微信内网页支付（scene=jsapi）用它；为 nil 时 jsapi 场景不可用。可以直接用 wechatmp.Module.OpenID。
+	OpenID   func(ctx context.Context, userID uint64, channel string) (string, error)
+	OrderTTL time.Duration    // 待支付订单多久后自动关闭，默认 30 分钟
+	Now      func() time.Time // 默认 time.Now，测试可替换
 }
 
 type Module struct {

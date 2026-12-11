@@ -3,9 +3,12 @@ import { auth, clearAuth, setTokens, type Tokens } from './auth'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  // 后端在部分错误里带的机器可读代码，例如 wechat_oauth_required
+  code: string
+  constructor(status: number, message: string, code = '') {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -68,8 +71,9 @@ export async function request<T = any>(path: string, opts: Options = {}): Promis
     clearAuth()
     throw new ApiError(401, '请先登录')
   }
-  const msg = r.body && typeof r.body === 'object' && r.body.error ? String(r.body.error) : '出错了，请稍后再试'
-  throw new ApiError(r.status, msg)
+  const body = r.body && typeof r.body === 'object' ? r.body : {}
+  const msg = body.error ? String(body.error) : '出错了，请稍后再试'
+  throw new ApiError(r.status, msg, body.code ? String(body.code) : '')
 }
 
 export function toastError(e: unknown) {

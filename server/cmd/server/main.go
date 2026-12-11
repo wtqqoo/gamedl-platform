@@ -47,6 +47,7 @@ import (
 	"common/payment"
 	"common/ratelimit"
 	"common/storage"
+	"common/wechatmp"
 	"gameplatform/internal/boost"
 	"gameplatform/internal/ledger"
 	"gameplatform/internal/market"
@@ -68,7 +69,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			return err
 		}
@@ -78,6 +79,7 @@ func run() error {
 	var (
 		mk  *market.Module
 		bst *boost.Module
+		mp  *wechatmp.Module // 没配置公众号时为 nil
 	)
 	idCfg := identity.Config{
 		DB:          db,
@@ -95,6 +97,11 @@ func run() error {
 		OnAccountDeleted: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
 			if err := mk.OnAccountDeleted(ctx, tx, u); err != nil {
 				return err
+			}
+			if mp != nil {
+				if err := mp.OnAccountDeleted(ctx, tx, u); err != nil {
+					return err
+				}
 			}
 			return bst.OnAccountDeleted(ctx, tx, u)
 		},
@@ -147,9 +154,19 @@ func run() error {
 		return errors.New("no payment channel configured: set WECHATPAY_* or ALIPAY_* (or DEV_MODE=1 for development)")
 	}
 	if dev && len(payouts) == 0 {
-		payouts[ledger.PayeeAlipay] = mockPayout{} // 开发模式：后台的自动打款立即成功
+		// 开发模式：后台的自动打款立即成功
+		payouts[ledger.PayeeAlipay] = mockPayout{}
+		payouts[ledger.PayeeBank] = mockPayout{}
+	}
+	if mp, err = newWechatMP(db, accounts); err != nil {
+		return err
+	}
+	var openID func(ctx context.Context, userID uint64, channel string) (string, error)
+	if mp != nil {
+		openID = mp.OpenID
 	}
 	pay, err := payment.New(payment.Config{
+		OpenID:     openID,
 		DB:         db,
 		Identity:   accounts,
 		Providers:  providers,
@@ -208,6 +225,9 @@ func run() error {
 	med.RegisterRoutes(api)
 	ntf.RegisterRoutes(api)
 	pay.RegisterRoutes(api)
+	if mp != nil {
+		mp.RegisterRoutes(api)
+	}
 	mk.RegisterRoutes(api)
 	led.RegisterRoutes(api)
 	bst.RegisterRoutes(api)

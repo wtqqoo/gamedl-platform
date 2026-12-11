@@ -20,6 +20,11 @@
 
 {$BUYER_SITE} {
 	import common
+	# 公众号“网页授权域名”的校验文件，放在 deploy/wechat/
+	handle /MP_verify_* {
+		root * /srv/wechat
+		file_server
+	}
 	handle {
 		root * /srv/buyer
 		try_files {path} /index.html

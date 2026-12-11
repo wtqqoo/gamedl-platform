@@ -20,7 +20,8 @@ const scopeKey = "payment.scope"
 //	POST /pay/orders               {product_id}  下单，价格取自商品目录（需登录）
 //	GET  /pay/orders                         我的订单 ?status=&page=&page_size=
 //	GET  /pay/orders/:no                     订单详情 ?sync=1 时向渠道补查
-//	POST /pay/orders/:no/pay       {channel}  发起支付，返回客户端拉起支付的参数
+//	POST /pay/orders/:no/pay       {channel, scene, return_path}  发起支付，返回客户端拉起支付的参数；
+//	                               scene=jsapi 且用户没有 OpenID 时返回 409 {code: "wechat_oauth_required"}
 //	POST /pay/orders/:no/cancel              取消待支付订单
 //	POST /pay/mock/:no/confirm               模拟支付成功（仅 EnableMock 时注册）
 //	POST /pay/notify/:channel                渠道支付结果通知（不需要登录，靠渠道验签）
@@ -214,8 +215,25 @@ func (m *Module) handlePay(c *gin.Context) {
 			return
 		}
 	}
-	o, res, err := m.Service().PayWith(c.Request.Context(), c.Param("no"), req.Channel,
-		PrepayOptions{Scene: req.Scene, ClientIP: c.ClientIP(), ReturnPath: req.ReturnPath})
+	opt := PrepayOptions{Scene: req.Scene, ClientIP: c.ClientIP(), ReturnPath: req.ReturnPath}
+	if req.Scene == SceneJSAPI {
+		if m.cfg.OpenID == nil {
+			writeErr(c, ErrSceneUnsupported)
+			return
+		}
+		openid, err := m.cfg.OpenID(c.Request.Context(), identity.PrincipalFrom(c).UserID, req.Channel)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		if openid == "" {
+			// 前端收到这个 code 后走公众号网页授权，拿到 OpenID 再重新发起支付
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "需要先授权微信", "code": "wechat_oauth_required"})
+			return
+		}
+		opt.OpenID = openid
+	}
+	o, res, err := m.Service().PayWith(c.Request.Context(), c.Param("no"), req.Channel, opt)
 	if err != nil {
 		writeErr(c, err)
 		return

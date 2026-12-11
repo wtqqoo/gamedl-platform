@@ -60,7 +60,8 @@ services:
     environment:
       BUYER_SITE: ${BUYER_SITE:?set BUYER_SITE in .env}
       ADMIN_SITE: ${ADMIN_SITE:?set ADMIN_SITE in .env}
-    volumes: [caddy_data:/data, caddy_config:/config]
+    # deploy/wechat 放公众号网页授权域名的校验文件 MP_verify_*.txt（不用公众号可以留空）
+    volumes: [caddy_data:/data, caddy_config:/config, ./wechat:/srv/wechat:ro]
 
 volumes:
   mysql:
