@@ -1,0 +1,11 @@
+DROP TABLE boost_events;
+ALTER TABLE boost_orders
+  DROP KEY idx_boost_orders_auto_accept,
+  DROP KEY idx_boost_orders_sweep,
+  DROP COLUMN dispute_reason,
+  DROP COLUMN refunded_cents,
+  DROP COLUMN finished_at,
+  DROP COLUMN auto_accept_at,
+  DROP COLUMN delivered_at,
+  DROP COLUMN deadline_at,
+  DROP COLUMN accepted_at;

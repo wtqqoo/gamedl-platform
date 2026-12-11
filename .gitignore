@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+dump.rdb
+node_modules/
+dist/
+server/data/
+server/gpserver
+*.exe
+/vendor/

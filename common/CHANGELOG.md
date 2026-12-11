@@ -1,0 +1,29 @@
+# 更新记录
+
+## v0.1.0（未发布）
+
+第一个独立版本：从普通话项目里拆出来，作为各项目共用的后端基础。
+
+### 新增
+
+- identity：短信验证码登录、自助注册（单租户模式）、忘记密码、用验证码绑定或更换手机号；
+  `SMSSender` 渠道接口和开发用 `MockSMS`；人机验证钩子 `CaptchaVerifier`；按 IP、按手机号、每日上限三层防刷。
+- identity：单租户模式下也可以用手机号、邮箱登录。
+- identity：`User.HasPassword`（JSON `has_password`）、`Service.FindUserByPhone`、`CheckPasswordStrength`。
+- ratelimit：`Limiter` 接口和多实例共享的 Redis 令牌桶实现 `NewRedis`；`ratelimit.Allow(nil, key)` 安全写法。
+- payment：业务自定价订单 `CreateCustomOrder`，订单可以归属卖方租户。
+- payment：部分退款、多次退款 `RefundOrder`；订单新增 `refunded_cents` 和状态 `partially_refunded`。
+- storage：前端直传 `Uploader`：阿里云 OSS（PostObject 签名，限定 key、类型和大小）和开发用 `LocalUploader`；
+  `NewKey` 生成不可猜的 key，`OwnedURL` 校验前端提交的地址确实是本人上传的。
+- payment：`Config.AdminRefundCheck`，业务模块可以挡住管理接口对自己订单的直接退款。
+- CI：gofmt、go vet、带 MySQL 8 和 Redis 的全部测试。
+
+### 需要业务项目注意的改动
+
+- **`speecheval` 已移出**，请把它放回普通话项目（例如 `server/internal/speecheval`），并改掉 import 路径。
+- `identity.Config.LoginLimiter` 的类型从 `*ratelimit.Keyed` 改为接口 `ratelimit.Limiter`。原来传 `ratelimit.New(...)` 的代码不用改。
+- 迁移会自动执行（`identity.Migrate`、`payment.Migrate`）：
+  - identity 000003：新增 `sms_codes` 表；`users.password_hash` 改为可空。
+  - payment 000002：`payment_orders.product_id` 可空、`status` 加长到 20、新增 `refunded_cents`（已退款的历史订单会补上全额）。
+- payment：订单状态多了 `partially_refunded`，前端或业务里按状态分支的地方要处理它；`product_id` 为 0 表示自定价订单。
+- 全部文件统一为 LF 换行（`.gitattributes` 已配置），Windows 上 git 会自动处理。

@@ -1,0 +1,495 @@
+package boost
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"common/identity"
+	"gameplatform/internal/market"
+)
+
+// RegisterRoutes 挂载代练接口：
+//
+// 买家端：
+//
+//	GET  /market/shops/:slug/boost-items?game=wzry   店铺的代练商品（不需要登录）
+//	POST /market/boost/quote {item_id, from_rank, to_rank}  报价（不需要登录）
+//	POST /market/boost/orders                        下单（需登录），返回代练订单；再用 /pay/orders/:order_no/pay 付款
+//	GET  /me/boost-orders                            我的代练订单
+//	GET  /me/boost-orders/:id                        订单详情（含操作记录）
+//	POST /me/boost-orders/:id/confirm                验收，订单完成
+//	POST /me/boost-orders/:id/dispute {note, images} 申诉，等平台裁定
+//	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
+//
+// 打手端（登录用户本人是打手）：
+//
+//	GET  /booster/pool                               本租户待接的订单
+//	GET  /booster/orders?status=                     我接的订单
+//	GET  /booster/orders/:id                         订单详情（含操作记录）
+//	POST /booster/orders/:id/accept                  接单
+//	GET  /booster/orders/:id/credential              查看游戏账号（每次查看都会记录）
+//	POST /booster/orders/:id/progress {note, images} 上报进度（至少一张截图）
+//	POST /booster/orders/:id/deliver {note, images}  交付，买家超时不验收会自动完成
+//
+// 租户后台（/console/tenants/:tid 下）：
+//
+//	GET  /boost-items                                商品列表          staff
+//	POST /boost-items                                发布商品          admin
+//	PUT  /boost-items/:id                            修改商品          admin
+//	GET  /boost-orders?status=                       代练订单          staff
+//	GET  /boost-orders/:id                           订单详情          staff
+//	POST /boost-orders/:id/assign {booster_id}       派单              admin
+//	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
+//
+// 平台后台（platform_admin）：
+//
+//	GET  /admin/boost-orders?status=                 全平台代练订单
+//	GET  /admin/boost-orders/:id                     订单详情
+//	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
+func (m *Module) RegisterRoutes(r gin.IRouter) {
+	auth := m.cfg.Identity.Authenticate()
+	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
+	r.POST("/market/boost/quote", m.handleQuote)
+	r.POST("/market/boost/orders", auth, m.handlePlaceOrder)
+	r.GET("/me/boost-orders", auth, m.handleMyOrders)
+	r.GET("/me/boost-orders/:id", auth, m.handleMyOrder)
+	r.POST("/me/boost-orders/:id/confirm", auth, m.handleConfirm)
+	r.POST("/me/boost-orders/:id/dispute", auth, m.handleDispute)
+	r.POST("/me/boost-orders/:id/cancel", auth, m.handleCancel)
+
+	bg := r.Group("/booster", auth)
+	bg.GET("/pool", m.handlePool)
+	bg.GET("/orders", m.handleBoosterOrders)
+	bg.GET("/orders/:id", m.handleBoosterOrder)
+	bg.POST("/orders/:id/accept", m.handleAccept)
+	bg.GET("/orders/:id/credential", m.handleCredential)
+	bg.POST("/orders/:id/progress", m.handleProgress)
+	bg.POST("/orders/:id/deliver", m.handleDeliver)
+
+	mk := m.cfg.Market
+	con := mk.ConsoleGroup(r)
+	staff, admin := mk.RequireTenantRole(market.RoleStaff), mk.RequireTenantRole(market.RoleAdmin)
+	con.GET("/boost-items", staff, m.handleTenantItems)
+	con.POST("/boost-items", admin, m.handleCreateItem)
+	con.PUT("/boost-items/:id", admin, m.handleUpdateItem)
+	con.GET("/boost-orders", staff, m.handleTenantOrders)
+	con.GET("/boost-orders/:id", staff, m.handleTenantOrder)
+	con.POST("/boost-orders/:id/assign", admin, m.handleAssign)
+	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
+
+	adm := r.Group("/admin", auth, identity.RequireRole(market.PlatformAdmin))
+	adm.GET("/boost-orders", m.handlePlatformOrders)
+	adm.GET("/boost-orders/:id", m.handlePlatformOrder)
+	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
+}
+
+func abort(c *gin.Context, status int, msg string) {
+	c.AbortWithStatusJSON(status, gin.H{"error": msg})
+}
+
+func writeErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		abort(c, http.StatusNotFound, "不存在或已下架")
+	case errors.Is(err, ErrNotOffered):
+		abort(c, http.StatusBadRequest, "该店铺不接这个段位区间的代练")
+	case errors.Is(err, ErrWrongState):
+		abort(c, http.StatusConflict, "订单当前状态不能执行这个操作")
+	case errors.Is(err, ErrNotBooster):
+		abort(c, http.StatusForbidden, "你不是这家店的在职打手")
+	case errors.Is(err, ErrInvalid):
+		msg, _ := strings.CutPrefix(err.Error(), ErrInvalid.Error()+": ")
+		abort(c, http.StatusBadRequest, msg)
+	default:
+		slog.Error("boost: internal error", "path", c.FullPath(), "err", err)
+		abort(c, http.StatusInternalServerError, "服务器内部错误")
+	}
+}
+
+func idParam(c *gin.Context) (uint64, bool) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		abort(c, http.StatusNotFound, "不存在")
+		return 0, false
+	}
+	return id, true
+}
+
+func bind(c *gin.Context, v any) bool {
+	if err := c.ShouldBindJSON(v); err != nil {
+		abort(c, http.StatusBadRequest, "请求格式不正确")
+		return false
+	}
+	return true
+}
+
+// ---------- 买家端 ----------
+
+func (m *Module) handleShopItems(c *gin.Context) {
+	ctx := c.Request.Context()
+	ms := m.cfg.Market.Service()
+	shop, err := ms.PublicShop(ctx, c.Param("slug"))
+	if err != nil {
+		writeErr(c, mapErr(err))
+		return
+	}
+	var gameID uint64
+	if code := c.Query("game"); code != "" {
+		g, err := ms.GetGameByCode(ctx, code)
+		if err != nil {
+			writeErr(c, mapErr(err))
+			return
+		}
+		gameID = g.ID
+	}
+	items, err := m.Service().ListShopItems(ctx, shop.ID, gameID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+type quoteReq struct {
+	ItemID   uint64 `json:"item_id" binding:"required"`
+	FromRank string `json:"from_rank" binding:"required,max=64"`
+	ToRank   string `json:"to_rank" binding:"required,max=64"`
+}
+
+func (m *Module) handleQuote(c *gin.Context) {
+	var req quoteReq
+	if !bind(c, &req) {
+		return
+	}
+	_, _, q, err := m.Service().QuoteItem(c.Request.Context(), req.ItemID, req.FromRank, req.ToRank)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, q)
+}
+
+type placeOrderReq struct {
+	ItemID   uint64      `json:"item_id" binding:"required"`
+	Server   string      `json:"server" binding:"max=64"`
+	FromRank string      `json:"from_rank" binding:"required,max=64"`
+	ToRank   string      `json:"to_rank" binding:"required,max=64"`
+	Account  *Credential `json:"account"`
+	Note     string      `json:"note" binding:"max=2000"`
+}
+
+func (m *Module) handlePlaceOrder(c *gin.Context) {
+	var req placeOrderReq
+	if !bind(c, &req) {
+		return
+	}
+	o, err := m.Service().PlaceOrder(c.Request.Context(), PlaceOrderInput{
+		BuyerID: identity.PrincipalFrom(c).UserID, ItemID: req.ItemID, Server: req.Server,
+		FromRank: req.FromRank, ToRank: req.ToRank, Account: req.Account, Note: req.Note,
+	})
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, o)
+}
+
+func (m *Module) handleMyOrders(c *gin.Context) {
+	items, err := m.Service().ListBuyerOrders(c.Request.Context(), identity.PrincipalFrom(c).UserID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleMyOrder(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	o, err := m.Service().BuyerOrder(c.Request.Context(), identity.PrincipalFrom(c).UserID, id)
+	m.writeDetail(c, o, err)
+}
+
+// ---------- 租户后台 ----------
+
+func (m *Module) handleTenantItems(c *gin.Context) {
+	items, err := m.Service().ListTenantItems(c.Request.Context(), market.TenantFrom(c))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleCreateItem(c *gin.Context) {
+	var in ItemInput
+	if !bind(c, &in) {
+		return
+	}
+	it, err := m.Service().CreateItem(c.Request.Context(), market.TenantFrom(c), in)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, it)
+}
+
+func (m *Module) handleUpdateItem(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in ItemInput
+	if !bind(c, &in) {
+		return
+	}
+	it, err := m.Service().UpdateItem(c.Request.Context(), market.TenantFrom(c), id, in)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, it)
+}
+
+func (m *Module) handleTenantOrders(c *gin.Context) {
+	items, err := m.Service().ListTenantOrders(c.Request.Context(), market.TenantFrom(c), c.Query("status"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleTenantOrder(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	o, err := m.Service().TenantOrder(c.Request.Context(), market.TenantFrom(c), id)
+	m.writeDetail(c, o, err)
+}
+
+func (m *Module) handleAssign(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		BoosterID uint64 `json:"booster_id" binding:"required"`
+	}
+	if !bind(c, &req) {
+		return
+	}
+	o, err := m.Service().Assign(c.Request.Context(), market.TenantFrom(c), id, req.BoosterID, actor(c, "tenant"))
+	writeOrder(c, o, err)
+}
+
+type refundReq struct {
+	AmountCents int64    `json:"amount_cents"`
+	Note        string   `json:"note"`
+	Images      []string `json:"images"`
+}
+
+func (m *Module) handleTenantRefund(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var req refundReq
+	if !bind(c, &req) {
+		return
+	}
+	o, err := m.Service().TenantRefund(c.Request.Context(), market.TenantFrom(c), id, req.AmountCents,
+		actor(c, "tenant"), Evidence{Note: req.Note, Images: req.Images})
+	writeOrder(c, o, err)
+}
+
+// ---------- 订单流转公共 ----------
+
+// orderDetail 是订单详情加操作记录。
+type orderDetail struct {
+	Order
+	Events []Event `json:"events"`
+}
+
+func (m *Module) writeDetail(c *gin.Context, o Order, err error) {
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	evs, err := m.Service().Events(c.Request.Context(), o.ID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, orderDetail{Order: o, Events: evs})
+}
+
+func writeOrder(c *gin.Context, o Order, err error) {
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, o)
+}
+
+func actor(c *gin.Context, role string) Actor {
+	return Actor{UserID: identity.PrincipalFrom(c).UserID, Role: role}
+}
+
+func uid(c *gin.Context) uint64 { return identity.PrincipalFrom(c).UserID }
+
+// bindEvidence 读取 {note, images}；请求体为空时当作没有说明。
+func bindEvidence(c *gin.Context) (Evidence, bool) {
+	var ev Evidence
+	if c.Request.ContentLength == 0 {
+		return ev, true
+	}
+	return ev, bind(c, &ev)
+}
+
+// ---------- 买家流转 ----------
+
+func (m *Module) handleConfirm(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().Confirm(c.Request.Context(), uid(c), id)
+		writeOrder(c, o, err)
+	}
+}
+
+func (m *Module) handleDispute(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	ev, ok := bindEvidence(c)
+	if !ok {
+		return
+	}
+	o, err := m.Service().Dispute(c.Request.Context(), uid(c), id, ev)
+	writeOrder(c, o, err)
+}
+
+func (m *Module) handleCancel(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().Cancel(c.Request.Context(), uid(c), id)
+		writeOrder(c, o, err)
+	}
+}
+
+// ---------- 打手端 ----------
+
+func (m *Module) handlePool(c *gin.Context) {
+	items, err := m.Service().Pool(c.Request.Context(), uid(c))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleBoosterOrders(c *gin.Context) {
+	items, err := m.Service().BoosterOrders(c.Request.Context(), uid(c), c.Query("status"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleBoosterOrder(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().BoosterOrder(c.Request.Context(), uid(c), id)
+		m.writeDetail(c, o, err)
+	}
+}
+
+func (m *Module) handleAccept(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().Accept(c.Request.Context(), uid(c), id)
+		writeOrder(c, o, err)
+	}
+}
+
+func (m *Module) handleCredential(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	cred, err := m.Service().Credential(c.Request.Context(), uid(c), id)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, cred)
+}
+
+func (m *Module) handleProgress(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	ev, ok := bindEvidence(c)
+	if !ok {
+		return
+	}
+	o, err := m.Service().Progress(c.Request.Context(), uid(c), id, ev)
+	writeOrder(c, o, err)
+}
+
+func (m *Module) handleDeliver(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	ev, ok := bindEvidence(c)
+	if !ok {
+		return
+	}
+	o, err := m.Service().Deliver(c.Request.Context(), uid(c), id, ev)
+	writeOrder(c, o, err)
+}
+
+// ---------- 平台后台 ----------
+
+func (m *Module) handlePlatformOrders(c *gin.Context) {
+	items, err := m.Service().PlatformOrders(c.Request.Context(), c.Query("status"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handlePlatformOrder(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().GetOrder(c.Request.Context(), id)
+		m.writeDetail(c, o, err)
+	}
+}
+
+func (m *Module) handleResolve(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		RefundCents int64    `json:"refund_cents"`
+		Note        string   `json:"note"`
+		Images      []string `json:"images"`
+	}
+	if !bind(c, &req) {
+		return
+	}
+	o, err := m.Service().Resolve(c.Request.Context(), id, req.RefundCents, actor(c, "platform"),
+		Evidence{Note: req.Note, Images: req.Images})
+	writeOrder(c, o, err)
+}

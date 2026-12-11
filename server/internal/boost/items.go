@@ -1,0 +1,231 @@
+package boost
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"gameplatform/internal/market"
+)
+
+// Item 是代练商品。StepPrices 的键是段位名，值是从该段位升到下一段位的价格（分）。
+type Item struct {
+	ID             uint64           `json:"id"`
+	TenantID       uint64           `json:"tenant_id"`
+	ShopID         uint64           `json:"shop_id"`
+	GameID         uint64           `json:"game_id"`
+	Title          string           `json:"title"`
+	Description    string           `json:"description"`
+	StepPrices     map[string]int64 `json:"step_prices"`
+	HoursPerStep   int              `json:"hours_per_step"`
+	RequireAccount bool             `json:"require_account"`
+	Active         bool             `json:"active"`
+	CreatedAt      time.Time        `json:"created_at"`
+}
+
+type ItemInput struct {
+	ShopID         uint64           `json:"shop_id"` // 只在创建时生效
+	GameID         uint64           `json:"game_id"` // 只在创建时生效
+	Title          string           `json:"title"`
+	Description    string           `json:"description"`
+	StepPrices     map[string]int64 `json:"step_prices"`
+	HoursPerStep   int              `json:"hours_per_step"`
+	RequireAccount bool             `json:"require_account"`
+	Active         bool             `json:"active"`
+}
+
+// maxStepCents 是单段价格上限（1 万元），防止误填。
+const maxStepCents = 1_000_000
+
+// validate 对照游戏的段位表检查商品：价格只能填在“不是最高段位”的段位上。
+func (in *ItemInput) validate(g market.Game) error {
+	in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
+	switch {
+	case in.Title == "" || utf8.RuneCountInString(in.Title) > 64:
+		return invalid("商品标题不能为空，最多 64 个字")
+	case utf8.RuneCountInString(in.Description) > 2000:
+		return invalid("商品介绍最多 2000 个字")
+	case in.HoursPerStep < 1 || in.HoursPerStep > 24*30:
+		return invalid("每段承诺时长必须在 1 到 720 小时之间")
+	case len(g.Attrs.Ranks) < 2:
+		return invalid("该游戏还没有配置段位，暂时不能发布代练")
+	case len(in.StepPrices) == 0:
+		return invalid("至少给一个段位定价")
+	}
+	top := g.Attrs.Ranks[len(g.Attrs.Ranks)-1]
+	for rank, cents := range in.StepPrices {
+		switch {
+		case !slices.Contains(g.Attrs.Ranks, rank):
+			return invalid("段位“" + rank + "”不在该游戏的段位表里")
+		case rank == top:
+			return invalid("最高段位“" + top + "”不能再往上代练")
+		case cents <= 0 || cents > maxStepCents:
+			return invalid("每段价格必须在 0.01 到 10000 元之间")
+		}
+	}
+	return nil
+}
+
+const itemCols = `id, tenant_id, shop_id, game_id, title, description, step_prices, hours_per_step, require_account, active, created_at`
+
+func scanItem(r interface{ Scan(...any) error }) (Item, error) {
+	var it Item
+	var prices []byte
+	err := r.Scan(&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Title, &it.Description, &prices,
+		&it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt)
+	if err == nil {
+		err = json.Unmarshal(prices, &it.StepPrices)
+	}
+	return it, mapErr(err)
+}
+
+// CreateItem 在租户自己的店铺里发布代练商品。店铺必须已上架该游戏并开通代练。
+func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput) (Item, error) {
+	ms := s.m.cfg.Market.Service()
+	if _, err := ms.TenantShop(ctx, tenantID, in.ShopID); err != nil {
+		return Item{}, mapErr(err)
+	}
+	sg, err := ms.ShopGame(ctx, in.ShopID, in.GameID)
+	if err != nil {
+		return Item{}, invalid("店铺还没有上架这个游戏")
+	}
+	if !sg.BoostEnabled {
+		return Item{}, invalid("店铺没有为这个游戏开通代练")
+	}
+	if err := in.validate(sg.Game); err != nil {
+		return Item{}, err
+	}
+	prices, _ := json.Marshal(in.StepPrices)
+	now := s.m.now()
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO boost_items (tenant_id, shop_id, game_id, title, description, step_prices, hours_per_step, require_account, active, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		tenantID, in.ShopID, in.GameID, in.Title, in.Description, prices, in.HoursPerStep, in.RequireAccount, in.Active, now, now)
+	if err != nil {
+		return Item{}, mapErr(err)
+	}
+	id, _ := res.LastInsertId()
+	return s.TenantItem(ctx, tenantID, uint64(id))
+}
+
+// UpdateItem 修改商品。已下的订单用的是下单时的快照，不受影响。
+func (s *Service) UpdateItem(ctx context.Context, tenantID, itemID uint64, in ItemInput) (Item, error) {
+	it, err := s.TenantItem(ctx, tenantID, itemID)
+	if err != nil {
+		return Item{}, err
+	}
+	g, err := s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
+	if err != nil {
+		return Item{}, mapErr(err)
+	}
+	if err := in.validate(g); err != nil {
+		return Item{}, err
+	}
+	prices, _ := json.Marshal(in.StepPrices)
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE boost_items SET title = ?, description = ?, step_prices = ?, hours_per_step = ?, require_account = ?, active = ?, updated_at = ?
+		 WHERE id = ? AND tenant_id = ?`,
+		in.Title, in.Description, prices, in.HoursPerStep, in.RequireAccount, in.Active, s.m.now(), itemID, tenantID); err != nil {
+		return Item{}, err
+	}
+	return s.TenantItem(ctx, tenantID, itemID)
+}
+
+// TenantItem 只返回属于该租户的商品。
+func (s *Service) TenantItem(ctx context.Context, tenantID, itemID uint64) (Item, error) {
+	return scanItem(s.db.QueryRowContext(ctx, `SELECT `+itemCols+` FROM boost_items WHERE id = ? AND tenant_id = ?`, itemID, tenantID))
+}
+
+func (s *Service) GetItem(ctx context.Context, itemID uint64) (Item, error) {
+	return scanItem(s.db.QueryRowContext(ctx, `SELECT `+itemCols+` FROM boost_items WHERE id = ?`, itemID))
+}
+
+func (s *Service) ListTenantItems(ctx context.Context, tenantID uint64) ([]Item, error) {
+	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE tenant_id = ? ORDER BY id`, tenantID)
+}
+
+// ListShopItems 列出店铺上架中的代练商品；gameID 为 0 表示所有游戏。
+func (s *Service) ListShopItems(ctx context.Context, shopID, gameID uint64) ([]Item, error) {
+	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE shop_id = ? AND active AND (? = 0 OR game_id = ?) ORDER BY id`,
+		shopID, gameID, gameID)
+}
+
+func (s *Service) listItems(ctx context.Context, q string, args ...any) ([]Item, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Item{}
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// ---------- 报价 ----------
+
+// Quote 是一次报价的结果。
+type Quote struct {
+	FromRank      string  `json:"from_rank"`
+	ToRank        string  `json:"to_rank"`
+	Steps         int     `json:"steps"`
+	AmountCents   int64   `json:"amount_cents"`
+	PromisedHours int     `json:"promised_hours"`
+	Breakdown     []Price `json:"breakdown"` // 每一段的价格，给买家看明细
+}
+
+type Price struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Cents int64  `json:"cents"`
+}
+
+// quote 按游戏当前的段位表计算从 from 到 to 的价格。中间任何一段商品没定价，都返回 ErrNotOffered。
+func quote(it Item, ranks []string, from, to string) (Quote, error) {
+	i, j := slices.Index(ranks, from), slices.Index(ranks, to)
+	if i < 0 || j < 0 {
+		return Quote{}, invalid("段位不存在")
+	}
+	if j <= i {
+		return Quote{}, invalid("目标段位必须高于当前段位")
+	}
+	q := Quote{FromRank: from, ToRank: to, Steps: j - i, PromisedHours: (j - i) * it.HoursPerStep}
+	for k := i; k < j; k++ {
+		cents, ok := it.StepPrices[ranks[k]]
+		if !ok {
+			return Quote{}, ErrNotOffered
+		}
+		q.AmountCents += cents
+		q.Breakdown = append(q.Breakdown, Price{From: ranks[k], To: ranks[k+1], Cents: cents})
+	}
+	return q, nil
+}
+
+// QuoteItem 给买家报价：商品要上架，店铺要对买家可见，游戏要上架且店铺仍开通代练。
+func (s *Service) QuoteItem(ctx context.Context, itemID uint64, from, to string) (Item, market.Game, Quote, error) {
+	it, err := s.GetItem(ctx, itemID)
+	if err == nil && !it.Active {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return Item{}, market.Game{}, Quote{}, err
+	}
+	ms := s.m.cfg.Market.Service()
+	if _, err := ms.VisibleShop(ctx, it.ShopID); err != nil {
+		return Item{}, market.Game{}, Quote{}, mapErr(err)
+	}
+	sg, err := ms.ShopGame(ctx, it.ShopID, it.GameID)
+	if err != nil || !sg.BoostEnabled || !sg.Game.Active {
+		return Item{}, market.Game{}, Quote{}, ErrNotFound
+	}
+	q, err := quote(it, sg.Game.Attrs.Ranks, from, to)
+	return it, sg.Game, q, err
+}

@@ -1,0 +1,36 @@
+# gamedl-platform：游戏交易平台
+
+多租户游戏交易大市场：平台开通租户（商家），租户开店、上架游戏，买家在大市场里逛所有店铺下单。
+平台统一收款，订单完成后按抽佣比例给商家分账。一期业务是代练，账号买卖、租号、陪玩在数据模型里留了位置。
+
+## 目录
+
+| 路径 | 内容 |
+|---|---|
+| `server/` | 平台后端（Go + Gin + MySQL），代练、店铺、资金账本、提现、通知、图片直传。说明见 [server/README.md](server/README.md) |
+| `common/` | 共用后端基础：登录（identity）、支付（payment）、限流、对象存储、队列。取自 pth-platform 的 `common`，说明见 [common/README.md](common/README.md) |
+| `.github/workflows/ci.yml` | CI：`common` 和 `server` 分别跑 gofmt、go vet 和带 MySQL、Redis 的全部测试 |
+
+`server/go.mod` 里 `replace common => ../common`，直接用仓库里的 `common`。
+
+## 快速开始
+
+```bash
+cd server
+docker compose -f deploy/docker-compose.yml up --build
+```
+
+服务在 http://localhost:8080/api/v1 ，接口文档在 http://localhost:8081 。开发模式下短信和支付都是模拟的，
+会自动建演示数据，账号见 [server/README.md](server/README.md)。
+
+## 关于 common
+
+`common` 目前是从 pth-platform 复制过来的一份，两边各自修改会慢慢不一致。
+计划把它拆成独立仓库，两个项目按版本号引用。拆之前，改 `common` 时请同步到另一边。
+`common/speecheval`（普通话评测）只有 pth-platform 用，拆仓库时移回 pth-platform。
+
+## 原型
+
+买家端、打手端、租户后台和平台后台的界面原型在 Claude 的设计画布里，样式规范：
+买家端用中性灰加单一橙色强调色、细线边框、最多 4 种字号，一套页面按宽度适配手机、平板和电脑；
+后台按 Ant Design v6 规范。

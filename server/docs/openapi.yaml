@@ -1,0 +1,1540 @@
+openapi: 3.0.3
+info:
+  title: 游戏交易平台 API
+  version: 0.1.0
+  description: |
+    所有接口都在 `/api/v1` 下。需要登录的接口带 `Authorization: Bearer <access_token>`。
+
+    - 金额一律是**分**（整数）。时间是 RFC 3339（UTC）。
+    - 出错时返回 `{"error": "给用户看的提示"}`：400 参数不对，401 未登录，403 没权限，404 不存在或无权查看，409 当前状态不允许。
+    - 列表接口返回 `{"items": [...]}`。
+    - 租户后台接口在 `/console/tenants/{tid}` 下，括号里标注了最低租户角色（owner > admin > staff）；平台管理员可以进任何租户后台。
+    - 平台后台接口在 `/admin` 下，需要 `platform_admin` 角色。
+
+    本文件和实际路由由测试 `TestOpenAPICoversRoutes` 保证一致。
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+tags:
+  - name: 账号
+  - name: 上传
+  - name: 通知
+  - name: 大市场
+  - name: 代练-买家
+  - name: 代练-打手
+  - name: 支付
+  - name: 租户后台
+  - name: 平台后台
+
+paths:
+  # ---------- 账号 ----------
+  /auth/login:
+    post:
+      tags: [账号]
+      summary: 账号密码登录（username 可以填手机号、邮箱或用户名）
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Login'}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '401': {$ref: '#/components/responses/Error'}
+  /auth/sms/send:
+    post:
+      tags: [账号]
+      summary: 发送短信验证码
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, purpose]
+              properties:
+                phone: {type: string}
+                purpose: {type: string, enum: [login, signup, reset_password, bind_phone]}
+                captcha_token: {type: string, description: 人机验证结果（接入后必填）}
+      responses:
+        '204': {description: 已发送}
+        '429': {$ref: '#/components/responses/Error'}
+  /auth/sms/login:
+    post:
+      tags: [账号]
+      summary: 验证码登录，手机号没注册过会自动注册（created=true）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: {type: string}
+                code: {type: string}
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Tokens'
+                  - type: object
+                    properties:
+                      created: {type: boolean}
+  /auth/register:
+    post:
+      tags: [账号]
+      summary: 手机号 + 验证码注册并设置密码
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code, password]
+              properties:
+                phone: {type: string}
+                code: {type: string}
+                password: {type: string}
+                display_name: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+  /auth/password/reset:
+    post:
+      tags: [账号]
+      summary: 用验证码重设密码
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code, new_password]
+              properties:
+                phone: {type: string}
+                code: {type: string}
+                new_password: {type: string}
+      responses:
+        '204': {description: 已重设，所有设备需要重新登录}
+  /auth/refresh:
+    post:
+      tags: [账号]
+      summary: 刷新令牌（刷新令牌只能用一次，返回新的一对）
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/RefreshToken'}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+  /auth/logout:
+    post:
+      tags: [账号]
+      summary: 退出当前设备
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/RefreshToken'}
+      responses:
+        '204': {description: 已退出}
+  /auth/logout-all:
+    post:
+      tags: [账号]
+      summary: 退出所有设备
+      responses:
+        '204': {description: 已退出}
+  /auth/password:
+    post:
+      tags: [账号]
+      summary: 修改密码（验证码注册、还没设密码的账号 old_password 留空）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_password]
+              properties:
+                old_password: {type: string}
+                new_password: {type: string}
+      responses:
+        '204': {description: 已修改}
+  /auth/contact:
+    post:
+      tags: [账号]
+      summary: 绑定或更换手机号、邮箱（value 为空表示解绑）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: {type: string, enum: [phone, email]}
+                value: {type: string}
+                password: {type: string}
+      responses:
+        '204': {description: 已更新}
+  /me:
+    get:
+      tags: [账号]
+      summary: 当前用户
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+  /me/tenants:
+    get:
+      tags: [账号]
+      summary: 我所在的租户和角色，以及我的打手身份（不是打手时为 null）
+      responses:
+        '200':
+          description: 身份
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  memberships:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        tenant: {$ref: '#/components/schemas/Tenant'}
+                        role: {$ref: '#/components/schemas/MemberRole'}
+                  booster:
+                    type: object
+                    allOf: [{$ref: '#/components/schemas/Booster'}]
+                    nullable: true
+
+  # ---------- 上传 ----------
+  /uploads:
+    post:
+      tags: [上传]
+      summary: 申请图片直传表单
+      description: |
+        向返回的 `url` 发 multipart/form-data POST：先按原样放 `fields` 里的每个字段，最后放文件字段 `file`。
+        成功（2xx）后把 `file_url` 交给业务接口（例如代练截图）。业务接口只接受本人用对应用途上传的图片。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, content_type]
+              properties:
+                purpose: {type: string, enum: [evidence, shop], description: evidence 是代练截图，shop 是店铺装修图片}
+                content_type: {type: string, enum: [image/jpeg, image/png, image/webp, image/gif]}
+      responses:
+        '200':
+          description: 直传表单
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadForm'}
+  /storage/upload:
+    post:
+      tags: [上传]
+      summary: 开发环境的本地直传地址（线上是 OSS 地址，前端不用区分）
+      security: []
+      requestBody:
+        content:
+          multipart/form-data:
+            schema: {type: object}
+      responses:
+        '204': {description: 已上传}
+  /storage/files/{key}:
+    get:
+      tags: [上传]
+      summary: 开发环境的本地文件下载
+      security: []
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 文件内容}
+
+  # ---------- 通知 ----------
+  /me/notifications:
+    get:
+      tags: [通知]
+      summary: 我的通知（新的在前）
+      parameters:
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+        - {name: unread, in: query, schema: {type: string, enum: ['1']}, description: 只看未读}
+      responses:
+        '200':
+          description: 通知列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+  /me/notifications/unread-count:
+    get:
+      tags: [通知]
+      summary: 未读数
+      responses:
+        '200':
+          description: 未读数
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: {type: integer}
+  /me/notifications/read:
+    post:
+      tags: [通知]
+      summary: 标为已读（ids 为空或不传表示全部）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: {type: array, items: {type: integer}}
+      responses:
+        '204': {description: 已标记}
+
+  # ---------- 大市场 ----------
+  /market/games:
+    get:
+      tags: [大市场]
+      summary: 上架的游戏
+      security: []
+      responses:
+        '200': {$ref: '#/components/responses/Games'}
+  /market/games/{code}/shops:
+    get:
+      tags: [大市场]
+      summary: 提供该游戏代练的店铺
+      security: []
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string}, example: wzry}
+      responses:
+        '200':
+          description: 店铺列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  game: {$ref: '#/components/schemas/Game'}
+                  items: {type: array, items: {$ref: '#/components/schemas/Shop'}}
+  /market/shops/{slug}:
+    get:
+      tags: [大市场]
+      summary: 店铺首页
+      security: []
+      parameters: [{$ref: '#/components/parameters/Slug'}]
+      responses:
+        '200':
+          description: 店铺和游戏
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shop: {$ref: '#/components/schemas/Shop'}
+                  games: {type: array, items: {$ref: '#/components/schemas/ShopGame'}}
+  /market/shops/{slug}/boost-items:
+    get:
+      tags: [大市场]
+      summary: 店铺的代练商品
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+        - {name: game, in: query, schema: {type: string}, description: 游戏代码}
+      responses:
+        '200': {$ref: '#/components/responses/BoostItems'}
+  /market/boost/quote:
+    post:
+      tags: [大市场]
+      summary: 代练报价
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_id, from_rank, to_rank]
+              properties:
+                item_id: {type: integer}
+                from_rank: {type: string}
+                to_rank: {type: string}
+      responses:
+        '200':
+          description: 报价
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+
+  # ---------- 代练-买家 ----------
+  /market/boost/orders:
+    post:
+      tags: [代练-买家]
+      summary: 下代练单（金额以服务端报价为准），然后用 /pay/orders/{order_no}/pay 付款
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_id, from_rank, to_rank]
+              properties:
+                item_id: {type: integer}
+                server: {type: string, description: 区服，游戏有区服时必填}
+                from_rank: {type: string}
+                to_rank: {type: string}
+                account: {$ref: '#/components/schemas/Credential'}
+                note: {type: string}
+      responses:
+        '201': {$ref: '#/components/responses/BoostOrder'}
+  /me/boost-orders:
+    get:
+      tags: [代练-买家]
+      summary: 我的代练订单
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrders'}
+  /me/boost-orders/{id}:
+    get:
+      tags: [代练-买家]
+      summary: 订单详情（含操作记录）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrderDetail'}
+  /me/boost-orders/{id}/confirm:
+    post:
+      tags: [代练-买家]
+      summary: 验收，订单完成
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+        '409': {$ref: '#/components/responses/Error'}
+  /me/boost-orders/{id}/dispute:
+    post:
+      tags: [代练-买家]
+      summary: 申诉（代练中或待验收），等平台裁定
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/Evidence'}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+  /me/boost-orders/{id}/cancel:
+    post:
+      tags: [代练-买家]
+      summary: 接单前取消，全额退款
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+
+  # ---------- 代练-打手 ----------
+  /booster/pool:
+    get:
+      tags: [代练-打手]
+      summary: 本店待接的订单（不是打手返回 403）
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrders'}
+  /booster/orders:
+    get:
+      tags: [代练-打手]
+      summary: 我接的订单
+      parameters: [{$ref: '#/components/parameters/OrderStatus'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrders'}
+  /booster/orders/{id}:
+    get:
+      tags: [代练-打手]
+      summary: 订单详情（含操作记录）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrderDetail'}
+  /booster/orders/{id}/accept:
+    post:
+      tags: [代练-打手]
+      summary: 接单
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+        '409': {$ref: '#/components/responses/Error'}
+  /booster/orders/{id}/credential:
+    get:
+      tags: [代练-打手]
+      summary: 查看买家的游戏账号（只有接单打手在代练中可以看，每次查看都会记录）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200':
+          description: 游戏账号
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Credential'}
+  /booster/orders/{id}/progress:
+    post:
+      tags: [代练-打手]
+      summary: 上报进度（至少一张截图）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/Evidence'}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/orders/{id}/deliver:
+    post:
+      tags: [代练-打手]
+      summary: 交付（至少一张截图），买家超时不验收会自动完成
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/Evidence'}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+
+  # ---------- 支付 ----------
+  /pay/products:
+    get:
+      tags: [支付]
+      summary: 可购买的商品和已启用的支付渠道（代练不走这里）
+      responses:
+        '200': {description: 商品和渠道}
+  /pay/orders:
+    get:
+      tags: [支付]
+      summary: 我的支付订单
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: page_size, in: query, schema: {type: integer}}
+      responses:
+        '200': {description: '{items, total}'}
+    post:
+      tags: [支付]
+      summary: 按商品目录下单（代练用 /market/boost/orders）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                product_id: {type: integer}
+      responses:
+        '201': {$ref: '#/components/responses/PayOrder'}
+  /pay/orders/{no}:
+    get:
+      tags: [支付]
+      summary: 支付订单详情（sync=1 时向渠道补查）
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+        - {name: sync, in: query, schema: {type: string, enum: ['1']}}
+      responses:
+        '200': {$ref: '#/components/responses/PayOrder'}
+  /pay/orders/{no}/pay:
+    post:
+      tags: [支付]
+      summary: 发起支付，返回客户端拉起支付的参数
+      parameters: [{$ref: '#/components/parameters/OrderNo'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                channel: {type: string, description: 开发环境用 mock}
+      responses:
+        '200':
+          description: 支付参数
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order: {$ref: '#/components/schemas/PayOrder'}
+                  prepay:
+                    type: object
+                    properties:
+                      channel: {type: string}
+                      params: {type: object}
+  /pay/orders/{no}/cancel:
+    post:
+      tags: [支付]
+      summary: 取消待支付订单
+      parameters: [{$ref: '#/components/parameters/OrderNo'}]
+      responses:
+        '204': {description: 已取消}
+  /pay/mock/{no}/confirm:
+    post:
+      tags: [支付]
+      summary: 模拟支付成功（仅开发环境）
+      parameters: [{$ref: '#/components/parameters/OrderNo'}]
+      responses:
+        '200': {$ref: '#/components/responses/PayOrder'}
+  /pay/notify/{channel}:
+    post:
+      tags: [支付]
+      summary: 支付渠道回调（渠道调用，前端不用）
+      security: []
+      parameters:
+        - {name: channel, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 已处理}
+
+  # ---------- 租户后台 ----------
+  /console/tenants/{tid}:
+    get:
+      tags: [租户后台]
+      summary: 租户信息和我的角色（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 租户
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant: {$ref: '#/components/schemas/Tenant'}
+                  my_role: {$ref: '#/components/schemas/MemberRole'}
+                  effective_commission_bps: {type: integer}
+  /console/tenants/{tid}/members:
+    get:
+      tags: [租户后台]
+      summary: 成员列表（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 成员
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Member'}}
+    put:
+      tags: [租户后台]
+      summary: 添加成员或改角色（owner），对方需已注册
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, role]
+              properties:
+                phone: {type: string}
+                role: {$ref: '#/components/schemas/MemberRole'}
+      responses:
+        '204': {description: 已保存}
+  /console/tenants/{tid}/members/{uid}:
+    delete:
+      tags: [租户后台]
+      summary: 移除成员（owner）
+      parameters:
+        - $ref: '#/components/parameters/TID'
+        - {name: uid, in: path, required: true, schema: {type: integer}}
+      responses:
+        '204': {description: 已移除}
+  /console/tenants/{tid}/boosters:
+    get:
+      tags: [租户后台]
+      summary: 打手列表（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 打手
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Booster'}}
+    post:
+      tags: [租户后台]
+      summary: 登记打手（admin），对方需已注册
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: {type: string}
+                nickname: {type: string}
+      responses:
+        '201':
+          description: 打手
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booster'}
+  /console/tenants/{tid}/boosters/{bid}:
+    patch:
+      tags: [租户后台]
+      summary: 暂停或恢复打手（admin）
+      parameters:
+        - $ref: '#/components/parameters/TID'
+        - {name: bid, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [active, suspended]}
+      responses:
+        '200':
+          description: 打手
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booster'}
+  /console/tenants/{tid}/shops:
+    get:
+      tags: [租户后台]
+      summary: 店铺列表（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 店铺
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Shop'}}
+    post:
+      tags: [租户后台]
+      summary: 开店（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody: {$ref: '#/components/requestBodies/Shop'}
+      responses:
+        '201': {$ref: '#/components/responses/Shop'}
+  /console/tenants/{tid}/shops/{sid}:
+    put:
+      tags: [租户后台]
+      summary: 修改店铺，含装修配置 theme（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/SID'}]
+      requestBody: {$ref: '#/components/requestBodies/Shop'}
+      responses:
+        '200': {$ref: '#/components/responses/Shop'}
+  /console/tenants/{tid}/shops/{sid}/games:
+    get:
+      tags: [租户后台]
+      summary: 店铺游戏（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/SID'}]
+      responses:
+        '200':
+          description: 店铺游戏
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/ShopGame'}}
+  /console/tenants/{tid}/shops/{sid}/games/{gid}:
+    put:
+      tags: [租户后台]
+      summary: 上架游戏或修改展示设置（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/SID'}, {$ref: '#/components/parameters/GID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: {type: string}
+                cover_url: {type: string}
+                sort: {type: integer}
+                boost_enabled: {type: boolean}
+      responses:
+        '200':
+          description: 店铺游戏
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShopGame'}
+    delete:
+      tags: [租户后台]
+      summary: 下架游戏（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/SID'}, {$ref: '#/components/parameters/GID'}]
+      responses:
+        '204': {description: 已下架}
+  /console/tenants/{tid}/orders:
+    get:
+      tags: [租户后台]
+      summary: 本租户的支付订单（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200': {description: '{items, total}'}
+  /console/tenants/{tid}/boost-items:
+    get:
+      tags: [租户后台]
+      summary: 代练商品（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostItems'}
+    post:
+      tags: [租户后台]
+      summary: 发布代练商品（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody: {$ref: '#/components/requestBodies/BoostItem'}
+      responses:
+        '201': {$ref: '#/components/responses/BoostItem'}
+  /console/tenants/{tid}/boost-items/{id}:
+    put:
+      tags: [租户后台]
+      summary: 修改代练商品（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/BoostItem'}
+      responses:
+        '200': {$ref: '#/components/responses/BoostItem'}
+  /console/tenants/{tid}/boost-orders:
+    get:
+      tags: [租户后台]
+      summary: 代练订单，不含未支付的（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/OrderStatus'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrders'}
+  /console/tenants/{tid}/boost-orders/{id}:
+    get:
+      tags: [租户后台]
+      summary: 代练订单详情（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrderDetail'}
+  /console/tenants/{tid}/boost-orders/{id}/assign:
+    post:
+      tags: [租户后台]
+      summary: 派单给本店打手（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [booster_id]
+              properties:
+                booster_id: {type: integer}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/boost-orders/{id}/refund:
+    post:
+      tags: [租户后台]
+      summary: 协商退款（admin）。amount_cents 为 0 表示退全部剩余；部分退款后订单按完成处理
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount_cents: {type: integer}
+                note: {type: string}
+                images: {type: array, items: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/wallet:
+    get:
+      tags: [租户后台]
+      summary: 钱包余额（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 余额
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Wallet'}
+  /console/tenants/{tid}/wallet/entries:
+    get:
+      tags: [租户后台]
+      summary: 资金流水（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {$ref: '#/components/responses/LedgerEntries'}
+  /console/tenants/{tid}/withdrawals:
+    get:
+      tags: [租户后台]
+      summary: 提现记录（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawals'}
+    post:
+      tags: [租户后台]
+      summary: 申请提现（owner）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_cents, payee_channel, payee_name, payee_account]
+              properties:
+                amount_cents: {type: integer, description: 不低于最低提现金额（默认 100 元）}
+                payee_channel: {type: string, enum: [alipay, bank]}
+                payee_name: {type: string}
+                payee_account: {type: string}
+                note: {type: string}
+      responses:
+        '201': {$ref: '#/components/responses/Withdrawal'}
+
+  # ---------- 平台后台 ----------
+  /admin/tenants:
+    get:
+      tags: [平台后台]
+      summary: 租户列表
+      responses:
+        '200':
+          description: 租户
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Tenant'}}
+                  default_commission_bps: {type: integer}
+    post:
+      tags: [平台后台]
+      summary: 开通租户，店主需已注册
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, owner_phone]
+              properties:
+                code: {type: string}
+                name: {type: string}
+                owner_phone: {type: string}
+      responses:
+        '201': {$ref: '#/components/responses/Tenant'}
+  /admin/tenants/{tid}:
+    patch:
+      tags: [平台后台]
+      summary: 暂停或恢复租户、调整抽佣（commission_bps 为 -1 恢复平台默认）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: {type: string, enum: [active, suspended]}
+                commission_bps: {type: integer}
+      responses:
+        '200': {$ref: '#/components/responses/Tenant'}
+  /admin/games:
+    get:
+      tags: [平台后台]
+      summary: 游戏字典（含下架）
+      responses:
+        '200': {$ref: '#/components/responses/Games'}
+    post:
+      tags: [平台后台]
+      summary: 新增游戏
+      requestBody: {$ref: '#/components/requestBodies/Game'}
+      responses:
+        '201': {$ref: '#/components/responses/Game'}
+  /admin/games/{gid}:
+    put:
+      tags: [平台后台]
+      summary: 修改游戏（code 不能改）
+      parameters: [{$ref: '#/components/parameters/GID'}]
+      requestBody: {$ref: '#/components/requestBodies/Game'}
+      responses:
+        '200': {$ref: '#/components/responses/Game'}
+  /admin/boost-orders:
+    get:
+      tags: [平台后台]
+      summary: 全平台代练订单（status=disputed 看待裁定的申诉）
+      parameters: [{$ref: '#/components/parameters/OrderStatus'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrders'}
+  /admin/boost-orders/{id}:
+    get:
+      tags: [平台后台]
+      summary: 代练订单详情
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrderDetail'}
+  /admin/boost-orders/{id}/resolve:
+    post:
+      tags: [平台后台]
+      summary: 裁定申诉。refund_cents 为 0 判给商家，等于订单金额全额退款，介于之间部分退款
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                refund_cents: {type: integer}
+                note: {type: string}
+                images: {type: array, items: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+  /admin/withdrawals:
+    get:
+      tags: [平台后台]
+      summary: 提现申请
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, paid, rejected]}}
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawals'}
+  /admin/withdrawals/{id}/approve:
+    post:
+      tags: [平台后台]
+      summary: 确认已打款（填转账流水号）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_ref]
+              properties:
+                external_ref: {type: string}
+                note: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawal'}
+  /admin/withdrawals/{id}/reject:
+    post:
+      tags: [平台后台]
+      summary: 驳回提现，钱退回可提现
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawal'}
+  /admin/ledger/summary:
+    get:
+      tags: [平台后台]
+      summary: 总账核对
+      responses:
+        '200':
+          description: 总账
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LedgerSummary'}
+  /admin/ledger/entries:
+    get:
+      tags: [平台后台]
+      summary: 平台账户流水（clearing、commission）
+      parameters: [{$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
+      responses:
+        '200': {$ref: '#/components/responses/LedgerEntries'}
+  /admin/pay/orders:
+    get:
+      tags: [平台后台]
+      summary: 支付订单管理
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: keyword, in: query, schema: {type: string}}
+        - {name: tenant_id, in: query, schema: {type: integer}}
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: page_size, in: query, schema: {type: integer}}
+      responses:
+        '200': {description: '{items, total}'}
+  /admin/pay/orders/{no}:
+    get:
+      tags: [平台后台]
+      summary: 支付订单详情、流水和退款记录
+      parameters: [{$ref: '#/components/parameters/OrderNo'}]
+      responses:
+        '200': {description: '{order, events, refunds}'}
+  /admin/pay/orders/{no}/refund:
+    post:
+      tags: [平台后台]
+      summary: 支付订单退款（代练订单会被拒绝，请用代练的退款或裁定）
+      parameters: [{$ref: '#/components/parameters/OrderNo'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount_cents: {type: integer}
+                reason: {type: string}
+      responses:
+        '200': {description: 退款记录}
+        '409': {$ref: '#/components/responses/Error'}
+  /admin/pay/products:
+    get:
+      tags: [平台后台]
+      summary: 全部商品
+      responses:
+        '200': {description: 商品列表}
+    post:
+      tags: [平台后台]
+      summary: 新建商品
+      responses:
+        '201': {description: 商品}
+  /admin/pay/products/{id}:
+    put:
+      tags: [平台后台]
+      summary: 修改商品
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {description: 商品}
+
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: integer}}
+    TID: {name: tid, in: path, required: true, schema: {type: integer}, description: 租户 ID}
+    SID: {name: sid, in: path, required: true, schema: {type: integer}, description: 店铺 ID}
+    GID: {name: gid, in: path, required: true, schema: {type: integer}, description: 游戏 ID}
+    Slug: {name: slug, in: path, required: true, schema: {type: string}, description: 店铺地址名}
+    OrderNo: {name: no, in: path, required: true, schema: {type: string}, description: 支付订单号}
+    OrderStatus: {name: status, in: query, schema: {$ref: '#/components/schemas/BoostStatus'}}
+    BeforeID: {name: before_id, in: query, schema: {type: integer}, description: 翻页：上一页最后一条的 id}
+    Limit: {name: limit, in: query, schema: {type: integer}}
+
+  requestBodies:
+    Login:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [username, password]
+            properties:
+              username: {type: string}
+              password: {type: string}
+    RefreshToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [refresh_token]
+            properties:
+              refresh_token: {type: string}
+    Evidence:
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Evidence'}
+    Shop:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              slug: {type: string, description: 只在开店时生效}
+              name: {type: string}
+              intro: {type: string}
+              logo_url: {type: string}
+              theme: {type: object, description: 店铺装修配置（JSON 对象，平台不解释）}
+              status: {type: string, enum: [open, closed]}
+    Game:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: {type: string, description: 只在新增时生效}
+              name: {type: string}
+              icon_url: {type: string}
+              attrs: {$ref: '#/components/schemas/GameAttrs'}
+              active: {type: boolean}
+              sort: {type: integer}
+    BoostItem:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              shop_id: {type: integer, description: 只在发布时生效}
+              game_id: {type: integer, description: 只在发布时生效}
+              title: {type: string}
+              description: {type: string}
+              step_prices: {$ref: '#/components/schemas/StepPrices'}
+              hours_per_step: {type: integer}
+              require_account: {type: boolean}
+              active: {type: boolean}
+
+  responses:
+    Error:
+      description: 出错
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Tokens:
+      description: 令牌
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Tokens'}
+    Tenant:
+      description: 租户
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Tenant'}
+    Game:
+      description: 游戏
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Game'}
+    Games:
+      description: 游戏列表
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/Game'}}
+    Shop:
+      description: 店铺
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Shop'}
+    BoostItem:
+      description: 代练商品
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/BoostItem'}
+    BoostItems:
+      description: 代练商品列表
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/BoostItem'}}
+    BoostOrder:
+      description: 代练订单
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/BoostOrder'}
+    BoostOrders:
+      description: 代练订单列表
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/BoostOrder'}}
+    BoostOrderDetail:
+      description: 代练订单和操作记录
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BoostOrder'
+              - type: object
+                properties:
+                  events: {type: array, items: {$ref: '#/components/schemas/BoostEvent'}}
+    PayOrder:
+      description: 支付订单
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PayOrder'}
+    LedgerEntries:
+      description: 资金流水（新的在前）
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/LedgerEntry'}}
+    Withdrawal:
+      description: 提现
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Withdrawal'}
+    Withdrawals:
+      description: 提现列表
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/Withdrawal'}}
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: {type: string}
+    Tokens:
+      type: object
+      properties:
+        access_token: {type: string}
+        refresh_token: {type: string}
+        expires_in: {type: integer, description: 访问令牌有效期（秒）}
+    User:
+      type: object
+      properties:
+        id: {type: integer}
+        role: {type: string, enum: [user, platform_admin]}
+        username: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        display_name: {type: string}
+        disabled: {type: boolean}
+        has_password: {type: boolean}
+        created_at: {type: string, format: date-time}
+    MemberRole:
+      type: string
+      enum: [owner, admin, staff]
+    Tenant:
+      type: object
+      properties:
+        id: {type: integer}
+        code: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [active, suspended]}
+        commission_bps: {type: integer, nullable: true, description: 抽佣（万分之一），null 表示平台默认}
+        created_at: {type: string, format: date-time}
+    Member:
+      type: object
+      properties:
+        user_id: {type: integer}
+        role: {$ref: '#/components/schemas/MemberRole'}
+        display_name: {type: string}
+        phone: {type: string}
+        created_at: {type: string, format: date-time}
+    Booster:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        tenant_id: {type: integer}
+        nickname: {type: string}
+        status: {type: string, enum: [active, suspended]}
+        credit_score: {type: integer}
+        deposit_cents: {type: integer}
+        created_at: {type: string, format: date-time}
+    GameAttrs:
+      type: object
+      properties:
+        servers: {type: array, items: {type: string}}
+        ranks: {type: array, items: {type: string}, description: 段位从低到高}
+    Game:
+      type: object
+      properties:
+        id: {type: integer}
+        code: {type: string}
+        name: {type: string}
+        icon_url: {type: string}
+        attrs: {$ref: '#/components/schemas/GameAttrs'}
+        active: {type: boolean}
+        sort: {type: integer}
+        created_at: {type: string, format: date-time}
+    Shop:
+      type: object
+      properties:
+        id: {type: integer}
+        tenant_id: {type: integer}
+        slug: {type: string}
+        name: {type: string}
+        intro: {type: string}
+        logo_url: {type: string}
+        theme: {type: object}
+        status: {type: string, enum: [open, closed]}
+        created_at: {type: string, format: date-time}
+    ShopGame:
+      type: object
+      properties:
+        id: {type: integer}
+        shop_id: {type: integer}
+        game: {$ref: '#/components/schemas/Game'}
+        display_name: {type: string}
+        cover_url: {type: string}
+        sort: {type: integer}
+        boost_enabled: {type: boolean}
+    StepPrices:
+      type: object
+      additionalProperties: {type: integer}
+      description: '每一段的价格（分），键是这一段的起始段位，例如 {"黄金": 3000} 表示黄金到下一段位 30 元'
+    BoostItem:
+      type: object
+      properties:
+        id: {type: integer}
+        tenant_id: {type: integer}
+        shop_id: {type: integer}
+        game_id: {type: integer}
+        title: {type: string}
+        description: {type: string}
+        step_prices: {$ref: '#/components/schemas/StepPrices'}
+        hours_per_step: {type: integer}
+        require_account: {type: boolean}
+        active: {type: boolean}
+        created_at: {type: string, format: date-time}
+    Quote:
+      type: object
+      properties:
+        from_rank: {type: string}
+        to_rank: {type: string}
+        steps: {type: integer}
+        amount_cents: {type: integer}
+        promised_hours: {type: integer}
+        breakdown:
+          type: array
+          items:
+            type: object
+            properties:
+              from: {type: string}
+              to: {type: string}
+              cents: {type: integer}
+    Credential:
+      type: object
+      description: 买家的游戏账号，加密存储
+      properties:
+        account: {type: string}
+        password: {type: string}
+        note: {type: string}
+    BoostStatus:
+      type: string
+      enum: [pending_payment, waiting, in_progress, delivered, completed, disputed, refunding, refunded, closed]
+      description: |
+        pending_payment 待支付 → waiting 待接单 → in_progress 代练中 → delivered 待验收 → completed 已完成；
+        disputed 申诉中，refunding 退款中，refunded 已退款，closed 未支付已关闭
+    BoostOrder:
+      type: object
+      properties:
+        id: {type: integer}
+        order_no: {type: string, description: 对应的支付订单号}
+        tenant_id: {type: integer}
+        shop_id: {type: integer}
+        shop_name: {type: string}
+        game_id: {type: integer}
+        game_name: {type: string}
+        item_id: {type: integer}
+        buyer_id: {type: integer}
+        booster_id: {type: integer}
+        title: {type: string}
+        server: {type: string}
+        from_rank: {type: string}
+        to_rank: {type: string}
+        steps: {type: integer}
+        amount_cents: {type: integer}
+        refunded_cents: {type: integer}
+        commission_bps: {type: integer}
+        promised_hours: {type: integer}
+        buyer_note: {type: string}
+        dispute_reason: {type: string}
+        status: {$ref: '#/components/schemas/BoostStatus'}
+        pay_status: {type: string}
+        has_account: {type: boolean}
+        paid_at: {type: string, format: date-time, nullable: true}
+        accepted_at: {type: string, format: date-time, nullable: true}
+        deadline_at: {type: string, format: date-time, nullable: true}
+        delivered_at: {type: string, format: date-time, nullable: true}
+        auto_accept_at: {type: string, format: date-time, nullable: true}
+        finished_at: {type: string, format: date-time, nullable: true}
+        overdue: {type: boolean, description: 代练中且已过截止时间}
+        created_at: {type: string, format: date-time}
+    BoostEvent:
+      type: object
+      properties:
+        id: {type: integer}
+        actor_id: {type: integer}
+        actor_role: {type: string, enum: [buyer, booster, tenant, platform, system]}
+        type: {type: string, description: 'paid、assigned、accepted、credential_viewed、progress、delivered、confirmed、auto_confirmed、disputed、refund_requested、refunded、refund_failed、resolved_release 等'}
+        note: {type: string}
+        images: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+    Evidence:
+      type: object
+      properties:
+        note: {type: string, maxLength: 1000}
+        images: {type: array, maxItems: 9, items: {type: string}, description: /uploads 上传后得到的 file_url}
+    PayOrder:
+      type: object
+      properties:
+        id: {type: integer}
+        order_no: {type: string}
+        tenant_id: {type: integer}
+        title: {type: string}
+        amount_cents: {type: integer}
+        refunded_cents: {type: integer}
+        status: {type: string, enum: [pending, paid, closed, refunded, partially_refunded]}
+        channel: {type: string}
+        paid_at: {type: string, format: date-time, nullable: true}
+        expires_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+    UploadForm:
+      type: object
+      properties:
+        url: {type: string}
+        fields: {type: object, additionalProperties: {type: string}}
+        file_url: {type: string}
+        key: {type: string}
+        max_bytes: {type: integer}
+        expires_at: {type: string, format: date-time}
+    Notification:
+      type: object
+      properties:
+        id: {type: integer}
+        kind: {type: string, description: '例如 boost.paid、boost.delivered、withdrawal.paid'}
+        title: {type: string}
+        body: {type: string}
+        ref_type: {type: string, description: '跳转目标：boost_order、withdrawal'}
+        ref_id: {type: integer}
+        read_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+    Wallet:
+      type: object
+      properties:
+        pending_cents: {type: integer, description: 冻结中：已付款、订单未完成}
+        available_cents: {type: integer, description: 可提现}
+        withdrawing_cents: {type: integer, description: 提现中}
+    LedgerEntry:
+      type: object
+      properties:
+        id: {type: integer}
+        bucket: {type: string, enum: [pending, available, withdrawing, clearing, commission]}
+        delta_cents: {type: integer}
+        balance_after: {type: integer}
+        kind: {type: string, description: 'paid、refund、settle、withdraw_request、withdraw_paid、withdraw_rejected'}
+        ref_type: {type: string}
+        ref_id: {type: integer}
+        memo: {type: string}
+        created_at: {type: string, format: date-time}
+    LedgerSummary:
+      type: object
+      properties:
+        tenant_pending_cents: {type: integer}
+        tenant_available_cents: {type: integer}
+        tenant_withdrawing_cents: {type: integer}
+        commission_cents: {type: integer}
+        held_cents: {type: integer, description: 平台手上的资金，等于以上四项之和}
+        balanced: {type: boolean, description: false 说明账本有问题}
+    Withdrawal:
+      type: object
+      properties:
+        id: {type: integer}
+        tenant_id: {type: integer}
+        amount_cents: {type: integer}
+        status: {type: string, enum: [pending, paid, rejected]}
+        payee_channel: {type: string, enum: [alipay, bank]}
+        payee_name: {type: string}
+        payee_account: {type: string}
+        note: {type: string}
+        requested_by: {type: integer}
+        reviewed_by: {type: integer}
+        review_note: {type: string}
+        external_ref: {type: string}
+        created_at: {type: string, format: date-time}
+        reviewed_at: {type: string, format: date-time, nullable: true}
