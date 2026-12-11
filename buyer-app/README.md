@@ -1,6 +1,6 @@
-# buyer-app：买家端
+# buyer-app：买家端和打手端
 
-uni-app（Vue 3 + TypeScript）写的买家端，网页和 App 用同一套代码。页面按宽度适配：
+uni-app（Vue 3 + TypeScript）写的买家端，网页和 App 用同一套代码。打手也用这个 App，登录后在“我的”里进入打手工作台。页面按宽度适配：
 
 | 宽度 | 布局 |
 |---|---|
@@ -18,7 +18,9 @@ uni-app（Vue 3 + TypeScript）写的买家端，网页和 App 用同一套代�
 | 我的订单 | `pages/orders/list` | 按状态筛选，待付款和待验收可以直接操作 |
 | 订单详情 | `pages/orders/detail` | 状态、进度时间线和截图，付款、取消、确认完成、申请平台介入 |
 | 消息 | `pages/messages/list` | 订单通知，点开跳到对应订单 |
-| 我的 | `pages/me/me` | 账号信息，退出登录 |
+| 我的 | `pages/me/me` | 账号信息，退出登录；打手账号多一个“打手工作台”入口 |
+| 打手工作台 | `pages/booster/index` | 接单池、进行中、待验收、已结束，接单 |
+| 代练任务 | `pages/booster/task` | 查看买家账号（每次查看都记录）、上报进度、提交验收，都要上传截图 |
 | 登录 | `pages/login/login` | 验证码登录（没注册自动注册）或密码登录，登录后回到原来的页面 |
 
 ## 开发
@@ -33,7 +35,10 @@ npm run type-check      # 类型检查
 ```
 
 开发模式下验证码打印在后端日志里；付款走模拟渠道，会弹出“模拟支付”确认框。
-演示买家账号 13800000003，密码 password123。
+演示账号密码都是 password123：买家 13800000003，打手 13800000002。
+
+上传截图在开发环境存在后端本地目录。网页版要让上传也走代理，启动后端时加 `PUBLIC_BASE_URL=http://localhost:5173`
+（后端用它拼上传地址和图片地址）；线上用阿里云 OSS，需要在 Bucket 上允许跨域 POST。
 
 App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`，用 HBuilderX 导入后真机运行或云打包。
 打包 App 前要在 `.env` 里填后端完整地址（见 `.env.example`），在 `src/manifest.json` 填 DCloud appid。
@@ -51,6 +56,7 @@ App 版本：`npm run dev:app` 或 `npm run build:app` 生成 `dist/build/app`�
 | `src/api/index.ts` | 用到的后端接口和数据类型，字段说明见 `server/docs/openapi.yaml` |
 | `src/utils/request.ts` | 统一请求：带登录令牌，过期时自动刷新一次（同一时间只刷新一次），失败退出登录 |
 | `src/utils/pay.ts` | 付款：按端选择支付方式。目前后端只有模拟渠道，接入微信、支付宝后在这里补拉起方式 |
+| `src/utils/upload.ts` | 选图和直传：先向后端要上传表单，再把文件直接传到对象存储 |
 | `src/components/AppShell.vue` | 页面外壳：电脑端顶部导航，手机和平板的标题栏、底部导航、底部操作栏 |
 | `src/App.vue` | 全局样式和颜色、字号变量 |
 

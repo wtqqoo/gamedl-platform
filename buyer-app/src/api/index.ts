@@ -119,6 +119,32 @@ export interface Notification {
   created_at: string
 }
 
+export interface Booster {
+  id: number
+  tenant_id: number
+  nickname: string
+  status: 'active' | 'suspended'
+  credit_score: number
+}
+
+export interface Membership {
+  tenant: { id: number; code: string; name: string; status: string }
+  role: 'owner' | 'admin' | 'staff'
+}
+
+export interface Credential {
+  account: string
+  password: string
+  note?: string
+}
+
+export interface UploadForm {
+  url: string
+  fields: Record<string, string>
+  file_url: string
+  max_bytes: number
+}
+
 export interface PayOrder {
   order_no: string
   amount_cents: number
@@ -140,6 +166,9 @@ export const api = {
     request<Tokens>('/auth/login', { method: 'POST', data: { username, password }, auth: false }),
   logout: (refresh_token: string) => request<void>('/auth/logout', { method: 'POST', data: { refresh_token }, auth: false }),
   me: () => request<User>('/me'),
+  myTenants: () => request<{ memberships: Membership[]; booster: Booster | null }>('/me/tenants'),
+  uploadForm: (purpose: 'evidence' | 'shop', content_type: string) =>
+    request<UploadForm>('/uploads', { method: 'POST', data: { purpose, content_type } }),
 
   // 大市场
   games: () => request<{ items: Game[] }>('/market/games', { auth: false }),
@@ -167,6 +196,17 @@ export const api = {
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string) => request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note } }),
+
+  // 打手
+  pool: () => request<{ items: BoostOrder[] }>('/booster/pool'),
+  tasks: () => request<{ items: BoostOrder[] }>('/booster/orders'),
+  task: (id: number) => request<BoostOrderDetail>(`/booster/orders/${id}`),
+  accept: (id: number) => request<BoostOrder>(`/booster/orders/${id}/accept`, { method: 'POST', data: {} }),
+  credential: (id: number) => request<Credential>(`/booster/orders/${id}/credential`),
+  progress: (id: number, note: string, images: string[]) =>
+    request<BoostOrder>(`/booster/orders/${id}/progress`, { method: 'POST', data: { note, images } }),
+  deliver: (id: number, note: string, images: string[]) =>
+    request<BoostOrder>(`/booster/orders/${id}/deliver`, { method: 'POST', data: { note, images } }),
 
   // 支付
   channels: () => request<{ channels: string[] }>('/pay/products'),

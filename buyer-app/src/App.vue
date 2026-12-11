@@ -221,4 +221,35 @@ page {
   color: var(--s9);
   font-size: var(--fs-m);
 }
+
+/* 底部弹出层（手机）和居中对话框（平板、电脑） */
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .sheet-mask {
+    align-items: center;
+  }
+  .sheet {
+    border-radius: 16px;
+    padding: 24px;
+  }
+}
 </style>
