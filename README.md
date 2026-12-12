@@ -43,9 +43,9 @@ npm run dev:h5
 
 `common` 目前是从 pth-platform 复制过来的一份，两边各自修改会慢慢不一致。
 计划把它拆成独立仓库，两个项目按版本号引用。拆之前，改 `common` 时请同步到另一边。
-本仓库在 `common` 里新增了微信支付（`payment/wechatpay`）、支付宝（`payment/alipay`）和阿里云短信（`identity/sms_aliyun.go`），
-pth-platform 需要时可以直接拿过去。
-`common/speecheval`（普通话评测）只有 pth-platform 用，拆仓库时移回 pth-platform。
+本仓库在 `common` 里新增了微信支付（`payment/wechatpay`）、支付宝（`payment/alipay`、含转账打款）、阿里云短信（`identity/sms_aliyun.go`）、
+图形验证码（`captcha`）、公众号授权（`wechatmp`）、注销账号和两步验证，pth-platform 需要时可以直接拿过去。
+`speecheval`（普通话评测）跟游戏无关，已经从本仓库的 `common` 里删掉，它只留在 pth-platform。
 
 ## 原型
 

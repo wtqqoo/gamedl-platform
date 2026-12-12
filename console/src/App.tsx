@@ -10,6 +10,7 @@ import Boosters from './pages/tenant/Boosters'
 import Members from './pages/tenant/Members'
 import WalletPage from './pages/tenant/Wallet'
 import AdminLayout from './layouts/AdminLayout'
+import AdminDashboard from './pages/admin/Dashboard'
 import AdminOrders from './pages/admin/Orders'
 import Withdrawals from './pages/admin/Withdrawals'
 import Tenants from './pages/admin/Tenants'
@@ -28,7 +29,7 @@ function RequireLogin({ children }: { children: ReactNode }) {
 function Home() {
   const { loading, user, memberships, logout } = useSession()
   if (loading) return <Spin fullscreen />
-  if (user?.role === 'platform_admin') return <Navigate to="/admin/disputes" replace />
+  if (user?.role === 'platform_admin') return <Navigate to="/admin/dashboard" replace />
   if (memberships.length) return <Navigate to={`/t/${memberships[0].tenant.id}/orders`} replace />
   return (
     <Result
@@ -77,7 +78,8 @@ export default function App() {
             </RequireLogin>
           }
         >
-          <Route index element={<Navigate to="disputes" replace />} />
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="disputes" element={<AdminOrders disputes key="disputes" />} />
           <Route path="orders" element={<AdminOrders key="orders" />} />
           <Route path="withdrawals" element={<Withdrawals />} />

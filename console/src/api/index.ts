@@ -240,8 +240,37 @@ export interface LedgerSummary {
   balanced: boolean
 }
 
+export interface DashboardDay {
+  date: string
+  orders: number
+  gmv_cents: number
+  refund_cents: number
+  commission_cents: number
+}
+
+// 运营看板：最近 days 天（北京时间，含今天）。todo 是当前待办，不随天数变
+export interface Dashboard {
+  days: number
+  from: string
+  to: string
+  totals: {
+    orders: number
+    gmv_cents: number
+    refund_cents: number
+    commission_cents: number
+    buyers: number
+    completed: number
+    withdraw_paid_cents: number
+    withdraw_paid_count: number
+  }
+  daily: DashboardDay[]
+  top_tenants: { tenant_id: number; name: string; orders: number; gmv_cents: number }[]
+  todo: { disputed: number; waiting: number; overdue: number; withdrawals_pending: number; withdrawals_paying: number }
+}
+
 // 平台后台：/admin，需要平台管理员
 export const adminApi = {
+  dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   tenants: () => request<{ items: Tenant[] | null; default_commission_bps: number }>('/admin/tenants').then((r) => ({ items: r.items || [], defaultBps: r.default_commission_bps })),
   createTenant: (body: { code: string; name: string; owner_phone: string }) => request<Tenant>('/admin/tenants', { method: 'POST', body }),
   patchTenant: (tid: number, body: { status?: Tenant['status']; commission_bps?: number }) => request<Tenant>(`/admin/tenants/${tid}`, { method: 'PATCH', body }),

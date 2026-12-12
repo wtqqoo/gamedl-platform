@@ -35,7 +35,7 @@
 
 ### 需要业务项目注意的改动
 
-- **`speecheval` 已移出**，请把它放回普通话项目（例如 `server/internal/speecheval`），并改掉 import 路径。
+- **`speecheval` 已移出**（本仓库已删除代码，依赖 `gorilla/websocket` 一并去掉），请把它放回普通话项目（例如 `server/internal/speecheval`），并改掉 import 路径。
 - `identity.Config.LoginLimiter` 的类型从 `*ratelimit.Keyed` 改为接口 `ratelimit.Limiter`。原来传 `ratelimit.New(...)` 的代码不用改。
 - 迁移会自动执行（`identity.Migrate`、`payment.Migrate`）：
   - identity 000003：新增 `sms_codes` 表；`users.password_hash` 改为可空。

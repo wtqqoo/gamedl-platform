@@ -1,9 +1,19 @@
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { Avatar, Button, Dropdown, Flex, Layout, Menu, Spin, Tag, Typography } from 'antd'
-import { AccountBookOutlined, AlertOutlined, AppstoreOutlined, BankOutlined, ProfileOutlined, ShopOutlined, UserOutlined } from '@ant-design/icons'
+import {
+  AccountBookOutlined,
+  AlertOutlined,
+  AppstoreOutlined,
+  BankOutlined,
+  DashboardOutlined,
+  ProfileOutlined,
+  ShopOutlined,
+  UserOutlined,
+} from '@ant-design/icons'
 import { useSession } from '../session'
 
 const MENU = [
+  { key: 'dashboard', icon: <DashboardOutlined />, label: '运营看板' },
   { key: 'disputes', icon: <AlertOutlined />, label: '申诉处理' },
   { key: 'orders', icon: <ProfileOutlined />, label: '代练订单' },
   { key: 'withdrawals', icon: <BankOutlined />, label: '提现审核' },
@@ -18,7 +28,7 @@ export default function AdminLayout() {
   const { user, memberships, loading, logout } = useSession()
   if (loading) return <Spin fullscreen />
   if (user?.role !== 'platform_admin') return <Navigate to="/" replace />
-  const section = loc.pathname.split('/')[2] || 'disputes'
+  const section = loc.pathname.split('/')[2] || 'dashboard'
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
