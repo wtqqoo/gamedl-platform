@@ -20,7 +20,8 @@
 //	UPLOAD_DIR                本地存储目录，默认 ./data/uploads
 //	PUBLIC_BASE_URL           本服务对外地址，本地存储用来拼图片地址，默认 http://localhost:8080
 //
-// 支付渠道（微信支付、支付宝）和短信（阿里云）的环境变量见 channels.go。
+// 支付渠道（微信支付、支付宝）和短信（阿里云）的环境变量见 channels.go，告警的见 ops.go。
+// `server healthcheck` 请求本机 /healthz，给容器健康检查用。
 package main
 
 import (
@@ -54,9 +55,13 @@ import (
 	"gameplatform/internal/market"
 	"gameplatform/internal/media"
 	"gameplatform/internal/notify"
+	"gameplatform/internal/ops"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	if err := run(); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)
@@ -113,8 +118,9 @@ func run() error {
 	// 发短信前要先过图形验证码，防止被脚本刷短信。开发模式下也开着，和线上行为一致。
 	capCfg := captcha.Config{Limit: ratelimit.New(3*time.Second, 20).Allow}
 	var uploadLimit ratelimit.Limiter // 为 nil 时 media 用进程内的默认限流
+	var rdb *redis.Client
 	if addr := os.Getenv("REDIS_ADDR"); addr != "" {
-		rdb := redis.NewClient(&redis.Options{Addr: addr})
+		rdb = redis.NewClient(&redis.Options{Addr: addr})
 		defer rdb.Close()
 		idCfg.LoginLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:login", Every: 6 * time.Second, Burst: 5, FailOpen: true})
 		idCfg.LoginAccountLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:login:account", Every: 30 * time.Second, Burst: 10, FailOpen: true})
@@ -222,7 +228,14 @@ func run() error {
 	if err := r.SetTrustedProxies(trustedProxies()); err != nil {
 		return fmt.Errorf("TRUSTED_PROXIES: %w", err)
 	}
-	r.Use(gin.Recovery(), accessLog(), limitBody())
+	errs := &ops.ErrorCounter{}
+	monitor, err := newMonitor(db, errs)
+	if err != nil {
+		return err
+	}
+	// 访问日志放在 Recovery 外面，panic 变成的 500 也会记录和计数
+	r.Use(accessLog(errs), gin.Recovery(), limitBody())
+	r.GET("/healthz", health(db, rdb))
 	api := r.Group("/api/v1")
 	accounts.RegisterRoutes(api)
 	imgCaptcha.RegisterRoutes(api)
@@ -250,6 +263,7 @@ func run() error {
 	defer stop()
 	go bst.Service().RunSweeper(ctx, time.Minute)
 	go runPaymentSync(ctx, pay, led, time.Minute)
+	go monitor.Run(ctx, alertEvery)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

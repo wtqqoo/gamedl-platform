@@ -45,6 +45,24 @@ docker compose logs -f server      # 看到 listening 就是起来了
 
   恢复：`gunzip -c backups/xxx.sql.gz | docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" gameplatform'`
 
+## 健康检查和告警
+
+- 后端有 `GET /healthz`（只在容器内网，Caddy 不对外转发），数据库和 Redis 都连得上才返回 200。docker compose 用它判断后端是否正常，`docker compose ps` 里能看到 healthy。
+- 后端每 5 分钟自查一次，发现下面的问题就推送到群机器人，问题解决后再发一条“已恢复”；一直没解决的每 6 小时提醒一次：
+
+  | 告警 | 说明 |
+  |---|---|
+  | 总账不平衡 | 所有账户合计不为 0，先暂停打款再排查 |
+  | 提现打款超过 1 小时没结果 | 到支付宝商家后台核对转账状态 |
+  | 提现申请超过 24 小时没审核 | |
+  | 退款处理超过 2 小时没结果、退款失败 | 失败的订单已恢复原状态，需要重新发起退款 |
+  | 申诉超过 24 小时没裁定 | |
+  | 接口报错 | 5 分钟内 5xx 达到 `ALERT_5XX_THRESHOLD` 次（默认 10），看后端日志 |
+
+- 配置：在 `.env` 里填 `ALERT_WEBHOOK`，支持企业微信、钉钉、飞书的群机器人（在群设置里添加“自定义机器人”拿到 Webhook 地址）。
+  钉钉和飞书机器人的安全设置选“自定义关键词”，填 **告警**。没配时告警只写在后端日志里（`docker compose logs server | grep "ops alert"`）。
+- 告警状态记在后端进程里，后端重启后仍存在的问题会再报一次。
+
 ## 更新版本
 
 ```bash
