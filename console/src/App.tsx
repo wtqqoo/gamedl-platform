@@ -10,6 +10,7 @@ import Shops from './pages/tenant/Shops'
 import Boosters from './pages/tenant/Boosters'
 import Members from './pages/tenant/Members'
 import WalletPage from './pages/tenant/Wallet'
+import NotifySettings from './pages/tenant/Notify'
 import AdminLayout from './layouts/AdminLayout'
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminOrders from './pages/admin/Orders'
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="boosters" element={<Boosters />} />
           <Route path="members" element={<Members />} />
           <Route path="wallet" element={<WalletPage />} />
+          <Route path="notify" element={<NotifySettings />} />
         </Route>
         <Route
           path="/admin"

@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-rou
 import { Avatar, Button, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
 import {
   DashboardOutlined,
+  NotificationOutlined,
   ProfileOutlined,
   ShopOutlined,
   TagsOutlined,
@@ -14,6 +15,7 @@ import {
 import { tenantApi, type Role, type TenantApi, type Tenant } from '../api'
 import { useSession } from '../session'
 import { ROLE } from '../format'
+import NoticeBell from '../components/NoticeBell'
 
 const RANK: Record<Role, number> = { staff: 1, admin: 2, owner: 3 }
 
@@ -43,6 +45,7 @@ const MENU = [
   { key: 'boosters', icon: <ThunderboltOutlined />, label: '打手' },
   { key: 'members', icon: <TeamOutlined />, label: '成员' },
   { key: 'wallet', icon: <WalletOutlined />, label: '钱包和提现', min: 'admin' as Role },
+  { key: 'notify', icon: <NotificationOutlined />, label: '消息提醒', min: 'admin' as Role },
 ]
 
 // 商家后台首页：管理员以上先看经营看板，客服直接进订单
@@ -124,12 +127,15 @@ export default function TenantLayout() {
                   </Button>
                 )}
               </Flex>
-              <Dropdown menu={{ items: [{ key: 'logout', label: '退出登录' }], onClick: logout }}>
-                <Flex align="center" gap={8} style={{ cursor: 'pointer' }}>
-                  <Avatar size="small" icon={<UserOutlined />} />
-                  <span>{name}</span>
-                </Flex>
-              </Dropdown>
+              <Flex align="center" gap={16}>
+                <NoticeBell tid={tid} />
+                <Dropdown menu={{ items: [{ key: 'logout', label: '退出登录' }], onClick: logout }}>
+                  <Flex align="center" gap={8} style={{ cursor: 'pointer' }}>
+                    <Avatar size="small" icon={<UserOutlined />} />
+                    <span>{name}</span>
+                  </Flex>
+                </Dropdown>
+              </Flex>
             </Flex>
           </Layout.Header>
           <Layout.Content className="shell-content" style={{ padding: 24 }}>

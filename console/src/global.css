@@ -25,3 +25,7 @@ body {
     padding: 12px 0;
   }
 }
+
+.notice-item:hover {
+  background: #fafafa;
+}

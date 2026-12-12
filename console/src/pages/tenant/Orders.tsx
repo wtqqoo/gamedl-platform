@@ -24,7 +24,7 @@ export default function Orders() {
   const { api, can } = useTenant()
   const { message } = App.useApp()
   const [boosters, setBoosters] = useState<Booster[]>([])
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
@@ -60,6 +60,20 @@ export default function Orders() {
       message.error(errMsg(e))
     }
   }
+
+  // 从通知点进来时带着 ?order=ID，直接打开这一单
+  const orderParam = Number(params.get('order'))
+  useEffect(() => {
+    if (!orderParam) return
+    openDetail(orderParam)
+    setParams(
+      (p) => {
+        p.delete('order')
+        return p
+      },
+      { replace: true },
+    )
+  }, [orderParam])
 
   const after = async (id: number) => {
     await list.reload()

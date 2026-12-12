@@ -223,6 +223,44 @@ export const api = {
   me: () => request<User>('/me'),
   myTenants: () => request<{ memberships: Membership[] | null }>('/me/tenants').then((r) => r.memberships || []),
   games: () => items(request<{ items: Game[] }>('/market/games', { auth: false })),
+
+  unreadCount: () => request<{ count: number }>('/me/notifications/unread-count').then((r) => r.count),
+  notifications: (unread = false, limit = 20) => items(request<{ items: Notice[] }>(`/me/notifications${qs({ unread: unread ? 1 : undefined, limit })}`)),
+  // ids 为空表示全部标为已读
+  markRead: (ids: number[] = []) => request<void>('/me/notifications/read', { method: 'POST', body: { ids } }),
+}
+
+// 站内通知（订单事件等），后台顶栏的铃铛用
+export interface Notice {
+  id: number
+  kind: string
+  title: string
+  body: string
+  ref_type: string
+  ref_id: number
+  read_at?: string
+  created_at: string
+}
+
+// 商家群机器人推送设置
+export interface WebhookSettings {
+  configured: boolean
+  platform?: 'wecom' | 'dingtalk' | 'feishu'
+  url_masked?: string
+  updated_at?: string
+  keyword: string
+  recent: WebhookPush[]
+}
+
+export interface WebhookPush {
+  id: number
+  kind: string
+  text: string
+  status: 'pending' | 'sent' | 'failed'
+  attempts: number
+  last_error?: string
+  created_at: string
+  sent_at?: string
 }
 
 // 租户后台：/console/tenants/{tid}
@@ -257,6 +295,11 @@ export function tenantApi(tid: number) {
     members: () => items(request<{ items: Member[] }>(`${t}/members`)),
     putMember: (phone: string, role: Role) => request<void>(`${t}/members`, { method: 'PUT', body: { phone, role } }),
     removeMember: (uid: number) => request<void>(`${t}/members/${uid}`, { method: 'DELETE' }),
+
+    webhook: () => request<WebhookSettings>(`${t}/webhook`),
+    saveWebhook: (url: string) => request<WebhookSettings>(`${t}/webhook`, { method: 'PUT', body: { url } }),
+    removeWebhook: () => request<void>(`${t}/webhook`, { method: 'DELETE' }),
+    testWebhook: () => request<void>(`${t}/webhook/test`, { method: 'POST' }),
 
     wallet: () => request<Wallet>(`${t}/wallet`),
     entries: (before?: number) => entryPage(request(`${t}/wallet/entries${qs({ limit: ENTRY_PAGE, before_id: before })}`)),

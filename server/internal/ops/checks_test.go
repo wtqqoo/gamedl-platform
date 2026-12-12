@@ -20,6 +20,7 @@ import (
 	"gameplatform/internal/market"
 	"gameplatform/internal/notify"
 	"gameplatform/internal/ops"
+	"gameplatform/internal/tenantpush"
 )
 
 func testDB(t *testing.T) *sql.DB {
@@ -43,7 +44,7 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, ledger.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			t.Fatal(err)
 		}

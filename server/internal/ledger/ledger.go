@@ -214,14 +214,22 @@ func Migrate(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	drv, err := migratemysql.WithInstance(db, &migratemysql.Config{MigrationsTable: MigrationsTable})
+	// 用一个单独的连接迁移，做完关掉；WithInstance 会一直占着一个连接不还
+	conn, err := db.Conn(context.Background())
 	if err != nil {
+		return err
+	}
+	drv, err := migratemysql.WithConnection(context.Background(), conn, &migratemysql.Config{MigrationsTable: MigrationsTable})
+	if err != nil {
+		conn.Close()
 		return err
 	}
 	mg, err := migrate.NewWithInstance("iofs", src, "mysql", drv)
 	if err != nil {
+		drv.Close()
 		return err
 	}
+	defer mg.Close()
 	if err := mg.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("ledger: migrate: %w", err)
 	}
