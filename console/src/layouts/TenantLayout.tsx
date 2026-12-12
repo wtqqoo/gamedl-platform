@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { Avatar, Button, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
 import {
+  DashboardOutlined,
   ProfileOutlined,
   ShopOutlined,
   TagsOutlined,
@@ -35,6 +36,7 @@ export function useTenant() {
 }
 
 const MENU = [
+  { key: 'dashboard', icon: <DashboardOutlined />, label: '经营看板', min: 'admin' as Role },
   { key: 'orders', icon: <ProfileOutlined />, label: '代练订单' },
   { key: 'items', icon: <TagsOutlined />, label: '代练商品' },
   { key: 'shops', icon: <ShopOutlined />, label: '店铺和游戏' },
@@ -42,6 +44,12 @@ const MENU = [
   { key: 'members', icon: <TeamOutlined />, label: '成员' },
   { key: 'wallet', icon: <WalletOutlined />, label: '钱包和提现', min: 'admin' as Role },
 ]
+
+// 商家后台首页：管理员以上先看经营看板，客服直接进订单
+export function TenantHome() {
+  const { can } = useTenant()
+  return <Navigate to={can('admin') ? 'dashboard' : 'orders'} replace />
+}
 
 export default function TenantLayout() {
   const { tid: tidParam } = useParams()
@@ -73,7 +81,14 @@ export default function TenantLayout() {
   return (
     <Ctx.Provider value={ctx}>
       <Layout style={{ minHeight: '100vh' }}>
-        <Layout.Sider theme="light" width={208} style={{ borderRight: '1px solid #f0f0f0' }}>
+        <Layout.Sider
+          theme="light"
+          width={208}
+          breakpoint="md"
+          collapsedWidth={0}
+          zeroWidthTriggerStyle={{ top: 12 }}
+          style={{ zIndex: 10, borderRight: '1px solid #f0f0f0' }}
+        >
           <Flex align="center" gap={8} style={{ height: 64, padding: '0 24px' }}>
             <Typography.Text strong style={{ fontSize: 16 }}>
               商家后台
@@ -88,7 +103,7 @@ export default function TenantLayout() {
           />
         </Layout.Sider>
         <Layout>
-          <Layout.Header style={{ background: '#fff', padding: '0 24px', borderBottom: '1px solid #f0f0f0', height: 64 }}>
+          <Layout.Header className="shell-header" style={{ background: '#fff', padding: '0 24px', borderBottom: '1px solid #f0f0f0', height: 64 }}>
             <Flex align="center" justify="space-between" style={{ height: '100%' }}>
               <Flex align="center" gap={12}>
                 {memberships.length > 1 && memberships.some((m) => m.tenant.id === tid) ? (
@@ -117,7 +132,7 @@ export default function TenantLayout() {
               </Dropdown>
             </Flex>
           </Layout.Header>
-          <Layout.Content style={{ padding: 24 }}>
+          <Layout.Content className="shell-content" style={{ padding: 24 }}>
             <Outlet />
           </Layout.Content>
         </Layout>

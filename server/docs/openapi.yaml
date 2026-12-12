@@ -1024,6 +1024,22 @@ paths:
       parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/LedgerEntries'}
+  /console/tenants/{tid}/dashboard:
+    get:
+      tags: [租户后台]
+      summary: 经营看板（admin）。最近 days 天本店的成交、到手收入、被抽佣、退款，打手完成单排行，当前待办
+      description: >-
+        字段和平台看板一样；income_cents 是订单完成后扣掉抽佣进可提现的钱，commission_cents 是被平台抽走的部分，
+        top_boosters 是期间完成单数前 10 的打手，top_tenants 为空。
+      parameters:
+        - {$ref: '#/components/parameters/TID'}
+        - {name: days, in: query, schema: {type: integer, enum: [7, 30, 90], default: 30}}
+      responses:
+        '200':
+          description: 看板数据
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dashboard'}
   /console/tenants/{tid}/withdrawals:
     get:
       tags: [租户后台]
@@ -1509,7 +1525,8 @@ components:
             orders: {type: integer, description: 付款订单数}
             gmv_cents: {type: integer, description: 成交额（付款金额）}
             refund_cents: {type: integer}
-            commission_cents: {type: integer, description: 记进平台的抽佣}
+            commission_cents: {type: integer, description: 抽佣（平台看板是平台收入，商家看板是被抽走的）}
+            income_cents: {type: integer, description: 商家看板才有：订单完成后进可提现的钱}
             buyers: {type: integer, description: 付款买家数（去重）}
             completed: {type: integer}
             withdraw_paid_cents: {type: integer}
@@ -1525,6 +1542,7 @@ components:
               gmv_cents: {type: integer}
               refund_cents: {type: integer}
               commission_cents: {type: integer}
+              income_cents: {type: integer}
         top_tenants:
           type: array
           description: 成交额前 10 的商家
@@ -1535,6 +1553,16 @@ components:
               name: {type: string}
               orders: {type: integer}
               gmv_cents: {type: integer}
+        top_boosters:
+          type: array
+          description: 商家看板：期间完成单数前 10 的打手，amount_cents 是这些订单扣掉退款的金额
+          items:
+            type: object
+            properties:
+              booster_id: {type: integer}
+              nickname: {type: string}
+              completed: {type: integer}
+              amount_cents: {type: integer}
         todo:
           type: object
           properties:

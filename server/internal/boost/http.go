@@ -46,6 +46,7 @@ import (
 //	GET  /boost-orders/:id                           订单详情          staff
 //	POST /boost-orders/:id/assign {booster_id}       派单              admin
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
+//	GET  /dashboard?days=7|30|90                     经营看板：本店的成交、到手收入、抽佣、退款，打手排行，待办  admin
 //
 // 平台后台（platform_admin）：
 //
@@ -81,6 +82,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.PUT("/boost-items/:id", admin, m.handleUpdateItem)
 	con.GET("/boost-orders", staff, m.handleTenantOrders)
 	con.GET("/boost-orders/:id", staff, m.handleTenantOrder)
+	con.GET("/dashboard", admin, m.handleTenantDashboard)
 	con.POST("/boost-orders/:id/assign", admin, m.handleAssign)
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
 
@@ -497,7 +499,12 @@ func (m *Module) handlePlatformOrder(c *gin.Context) {
 	}
 }
 
-func (m *Module) handleDashboard(c *gin.Context) {
+func (m *Module) handleDashboard(c *gin.Context) { m.dashboard(c, 0) }
+
+func (m *Module) handleTenantDashboard(c *gin.Context) { m.dashboard(c, market.TenantFrom(c)) }
+
+// dashboard 是平台看板和商家看板共用的处理，tenantID 为 0 是全平台。
+func (m *Module) dashboard(c *gin.Context, tenantID uint64) {
 	days := 30
 	if v := c.Query("days"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -507,7 +514,7 @@ func (m *Module) handleDashboard(c *gin.Context) {
 		}
 		days = n
 	}
-	d, err := m.Service().Dashboard(c.Request.Context(), days)
+	d, err := m.Service().Dashboard(c.Request.Context(), days, tenantID)
 	if err != nil {
 		writeErr(c, err)
 		return

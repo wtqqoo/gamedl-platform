@@ -10,3 +10,18 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
+
+/* 手机上侧栏收起成左上角的按钮，顶栏给它让位置 */
+@media (max-width: 767px) {
+  .shell-header {
+    padding: 0 16px 0 56px !important;
+  }
+  .shell-content {
+    padding: 16px !important;
+  }
+  .trend-card .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 0;
+  }
+}

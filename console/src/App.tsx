@@ -2,8 +2,9 @@ import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { Button, Result, Spin } from 'antd'
 import { SessionProvider, useSession } from './session'
 import Login from './pages/Login'
-import TenantLayout from './layouts/TenantLayout'
+import TenantLayout, { TenantHome } from './layouts/TenantLayout'
 import Orders from './pages/tenant/Orders'
+import TenantDashboard from './pages/tenant/Dashboard'
 import Items from './pages/tenant/Items'
 import Shops from './pages/tenant/Shops'
 import Boosters from './pages/tenant/Boosters'
@@ -30,7 +31,7 @@ function Home() {
   const { loading, user, memberships, logout } = useSession()
   if (loading) return <Spin fullscreen />
   if (user?.role === 'platform_admin') return <Navigate to="/admin/dashboard" replace />
-  if (memberships.length) return <Navigate to={`/t/${memberships[0].tenant.id}/orders`} replace />
+  if (memberships.length) return <Navigate to={`/t/${memberships[0].tenant.id}`} replace />
   return (
     <Result
       status="403"
@@ -62,7 +63,8 @@ export default function App() {
             </RequireLogin>
           }
         >
-          <Route index element={<Navigate to="orders" replace />} />
+          <Route index element={<TenantHome />} />
+          <Route path="dashboard" element={<TenantDashboard />} />
           <Route path="orders" element={<Orders />} />
           <Route path="items" element={<Items />} />
           <Route path="shops" element={<Shops />} />
