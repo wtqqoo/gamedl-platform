@@ -13,13 +13,13 @@
           你的打手身份已被店铺暂停，暂时不能接新单。
         </view>
         <view class="seg-tabs">
-          <view v-for="t in TABS" :key="t.key" class="seg-tab press" :class="{ on: tab === t.key }" @tap="tab = t.key">
+          <view v-for="t in TABS" :key="t.key" class="seg-tab press" :class="{ on: tab === t.key }" @tap="switchTab(t.key)">
             <text>{{ t.text }}</text>
             <text v-if="count(t.key)" class="num" style="margin-left: 4px">{{ count(t.key) }}</text>
           </view>
         </view>
 
-        <view v-if="loading" class="empty">加载中</view>
+        <view v-if="tab === 'pool' ? loading : mine.loading.value" class="empty">加载中</view>
         <view v-else-if="!shown.length" class="empty">{{ tab === 'pool' ? '暂时没有待接的单，稍后下拉刷新看看' : '没有订单' }}</view>
         <view v-else class="tasks">
           <view v-for="o in shown" :key="o.id" class="surface task press" @tap="open(o)">
@@ -41,6 +41,9 @@
             </view>
           </view>
         </view>
+        <view v-if="tab !== 'pool' && mine.hasMore.value" class="more t12 muted press" @tap="mine.more()">{{
+          mine.loadingMore.value ? '加载中' : '加载更多'
+        }}</view>
       </template>
     </view>
   </AppShell>
@@ -48,19 +51,20 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Icon from '@/components/Icon.vue'
-import { api, type BoostOrder, type Booster } from '@/api'
+import { api, type BoostOrder, type BoostStatus, type Booster } from '@/api'
 import { STATUS_TEXT, remain } from '@/utils/format'
 import { go, requireLogin } from '@/utils/nav'
 import { toastError } from '@/utils/request'
+import { usePaged } from '@/utils/paged'
 
 const TABS = [
   { key: 'pool', text: '接单池' },
-  { key: 'doing', text: '进行中' },
-  { key: 'check', text: '待验收' },
-  { key: 'done', text: '已结束' },
+  { key: 'doing', text: '进行中', status: ['in_progress'] },
+  { key: 'check', text: '待验收', status: ['delivered'] },
+  { key: 'done', text: '已结束', status: ['completed', 'disputed', 'refunding', 'refunded'] },
 ] as const
 type Tab = (typeof TABS)[number]['key']
 
@@ -69,16 +73,27 @@ const checking = ref(true)
 const loading = ref(true)
 const tab = ref<Tab>('pool')
 const pool = ref<BoostOrder[]>([])
-const mine = ref<BoostOrder[]>([])
-
-function pick(key: Tab) {
-  if (key === 'pool') return pool.value
-  if (key === 'doing') return mine.value.filter((o) => o.status === 'in_progress')
-  if (key === 'check') return mine.value.filter((o) => o.status === 'delivered')
-  return mine.value.filter((o) => !['in_progress', 'delivered'].includes(o.status))
+// 我接的单按标签在服务器上筛选、滑到底加载更多；数量来自 counts
+const statusOf = (key: Tab): readonly BoostStatus[] | undefined => {
+  const t = TABS.find((x) => x.key === key)
+  return t && 'status' in t ? t.status : undefined
 }
-const shown = computed(() => pick(tab.value))
-const count = (key: Tab) => (key === 'done' ? 0 : pick(key).length)
+const mine = usePaged((before?: number) => api.tasks(statusOf(tab.value), before))
+const shown = computed(() => (tab.value === 'pool' ? pool.value : mine.items.value))
+const count = (key: Tab) => {
+  if (key === 'pool') return pool.value.length
+  if (key === 'done') return 0
+  return (statusOf(key) || []).reduce((n, st) => n + (mine.counts.value[st] || 0), 0)
+}
+
+function switchTab(key: Tab) {
+  if (tab.value === key) return
+  tab.value = key
+  if (key !== 'pool') {
+    mine.loading.value = true
+    mine.reload()
+  }
+}
 
 function timeHint(o: BoostOrder) {
   if (o.status === 'waiting') return `承诺 ${o.promised_hours} 小时内完成`
@@ -98,9 +113,8 @@ async function load() {
   }
   if (!booster.value) return
   try {
-    const [p, m] = await Promise.all([api.pool(), api.tasks()])
+    const [p] = await Promise.all([api.pool(), mine.reload()])
     pool.value = p.items || []
-    mine.value = m.items || []
   } catch (e) {
     toastError(e)
   } finally {
@@ -109,6 +123,9 @@ async function load() {
 }
 
 onShow(load)
+onReachBottom(() => {
+  if (tab.value !== 'pool') mine.more()
+})
 onPullDownRefresh(async () => {
   await load()
   uni.stopPullDownRefresh()
@@ -166,6 +183,10 @@ function accept(o: BoostOrder) {
   color: var(--s12);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.more {
+  text-align: center;
+  padding: 16px 0;
 }
 .tasks {
   display: grid;

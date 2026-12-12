@@ -5,6 +5,7 @@ import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
 import { STATUS, errMsg, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
+import { LoadMore, usePaged } from '../../usePaged'
 
 const TABS: { key: string; label: string; status?: BoostStatus[] }[] = [
   { key: 'all', label: '全部' },
@@ -21,38 +22,34 @@ const REFUNDABLE: BoostStatus[] = ['waiting', 'in_progress', 'delivered', 'dispu
 export default function Orders() {
   const { api, can } = useTenant()
   const { message } = App.useApp()
-  const [orders, setOrders] = useState<BoostOrder[]>([])
   const [boosters, setBoosters] = useState<Booster[]>([])
-  const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('all')
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)
   const [refunding, setRefunding] = useState<BoostOrder | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  // 筛选和搜索在服务器上做，列表按页加载
+  const fetchPage = useCallback((before?: number) => api.orders({ status: TABS.find((t) => t.key === tab)?.status, keyword }, before), [api, tab, keyword])
+  const list = usePaged(fetchPage)
+
+  const loadBoosters = useCallback(async () => {
     try {
-      const [o, b] = await Promise.all([api.orders(), api.boosters()])
-      setOrders(o)
-      setBoosters(b)
+      setBoosters(await api.boosters())
     } catch (e) {
       message.error(errMsg(e))
-    } finally {
-      setLoading(false)
     }
   }, [api, message])
-
   useEffect(() => {
-    load()
-  }, [load])
+    loadBoosters()
+  }, [loadBoosters])
+  const load = () => {
+    list.reload()
+    loadBoosters()
+  }
 
   const boosterName = useMemo(() => Object.fromEntries(boosters.map((b) => [b.id, b.nickname])), [boosters])
-  const pick = (key: string) => {
-    const t = TABS.find((x) => x.key === key)
-    return t?.status ? orders.filter((o) => t.status!.includes(o.status)) : orders
-  }
-  const shown = pick(tab).filter((o) => !keyword || o.order_no.includes(keyword.trim()))
+  const tabCount = (t: (typeof TABS)[number]) => (t.status || []).reduce((n, st) => n + (list.counts[st] || 0), 0)
 
   const openDetail = async (id: number) => {
     try {
@@ -63,7 +60,7 @@ export default function Orders() {
   }
 
   const after = async (id: number) => {
-    await load()
+    await list.reload()
     if (detail?.id === id) openDetail(id)
   }
 
@@ -105,7 +102,6 @@ export default function Orders() {
     {
       title: '金额',
       align: 'right',
-      sorter: (a, b) => a.amount_cents - b.amount_cents,
       render: (_, o) => (
         <Flex vertical align="flex-end" className="num">
           <span>{yuan(o.amount_cents)}</span>
@@ -117,7 +113,10 @@ export default function Orders() {
         </Flex>
       ),
     },
-    { title: '打手', render: (_, o) => (o.booster_id ? boosterName[o.booster_id] || `#${o.booster_id}` : <Typography.Text type="secondary">未分配</Typography.Text>) },
+    {
+      title: '打手',
+      render: (_, o) => (o.booster_id ? boosterName[o.booster_id] || `#${o.booster_id}` : <Typography.Text type="secondary">未分配</Typography.Text>),
+    },
     {
       title: '状态',
       render: (_, o) => (
@@ -164,11 +163,12 @@ export default function Orders() {
         activeKey={tab}
         onChange={setTab}
         items={TABS.map((t) => {
-          const n = pick(t.key).length
+          const n = tabCount(t)
           return { key: t.key, label: t.key === 'all' || !n ? t.label : `${t.label} ${n}` }
         })}
       />
-      <Table rowKey="id" columns={columns} dataSource={shown} loading={loading} pagination={{ pageSize: 20, hideOnSinglePage: true }} />
+      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} />
+      <LoadMore list={list} />
 
       <Drawer
         title={detail ? `订单 ${detail.order_no}` : ''}
@@ -197,7 +197,17 @@ export default function Orders() {
   )
 }
 
-function AssignModal({ order, boosters, onClose, onDone }: { order: BoostOrder | null; boosters: Booster[]; onClose: () => void; onDone: (id: number) => void }) {
+function AssignModal({
+  order,
+  boosters,
+  onClose,
+  onDone,
+}: {
+  order: BoostOrder | null
+  boosters: Booster[]
+  onClose: () => void
+  onDone: (id: number) => void
+}) {
   const { api } = useTenant()
   const { message } = App.useApp()
   const [bid, setBid] = useState<number>()

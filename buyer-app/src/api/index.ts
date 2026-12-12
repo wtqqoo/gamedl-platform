@@ -1,5 +1,6 @@
 // 买家端用到的后端接口，字段说明见 server/docs/openapi.yaml。金额一律是分。
 import { request } from '@/utils/request'
+import { orderQuery, type Page } from '@/utils/paged'
 import type { Tokens, User } from '@/utils/auth'
 
 export interface GameAttrs {
@@ -197,7 +198,8 @@ export const api = {
     account?: { account: string; password: string; note?: string }
     note?: string
   }) => request<BoostOrder>('/market/boost/orders', { method: 'POST', data }),
-  myOrders: () => request<{ items: BoostOrder[] }>('/me/boost-orders'),
+  // 倒序翻页，status 可以传多个；counts 是各状态的订单数
+  myOrders: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before)),
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
@@ -206,7 +208,7 @@ export const api = {
 
   // 打手
   pool: () => request<{ items: BoostOrder[] }>('/booster/pool'),
-  tasks: () => request<{ items: BoostOrder[] }>('/booster/orders'),
+  tasks: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/booster/orders' + orderQuery(status, before)),
   task: (id: number) => request<BoostOrderDetail>(`/booster/orders/${id}`),
   accept: (id: number) => request<BoostOrder>(`/booster/orders/${id}/accept`, { method: 'POST', data: {} }),
   credential: (id: number) => request<Credential>(`/booster/orders/${id}/credential`),

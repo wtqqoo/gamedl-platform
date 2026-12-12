@@ -599,13 +599,14 @@ func (s *Service) Pool(ctx context.Context, userID uint64) ([]Order, error) {
 	return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status = 'waiting' ORDER BY b.paid_at, b.id LIMIT 200`, b.TenantID)
 }
 
-// BoosterOrders 列出打手接过的订单；status 为空表示全部。
-func (s *Service) BoosterOrders(ctx context.Context, userID uint64, status string) ([]Order, error) {
+// BoosterOrders 列出打手接过的订单。
+func (s *Service) BoosterOrders(ctx context.Context, userID uint64, q ListQuery) (OrderPage, error) {
 	b, err := s.m.cfg.Market.Service().BoosterOfUser(ctx, userID)
 	if err != nil {
-		return nil, ErrNotBooster
+		return OrderPage{}, ErrNotBooster
 	}
-	return s.listOrders(ctx, `WHERE b.booster_id = ? AND (? = '' OR b.status = ?) ORDER BY b.id DESC LIMIT 200`, b.ID, status, status)
+	q.TenantID = 0
+	return s.page(ctx, "b.booster_id = ?", []any{b.ID}, q)
 }
 
 // BoosterOrder 打手查看自己接的订单。
@@ -617,9 +618,12 @@ func (s *Service) BoosterOrder(ctx context.Context, userID, id uint64) (Order, e
 	return s.getOrder(ctx, `WHERE b.id = ? AND b.booster_id = ?`, id, b.ID)
 }
 
-// PlatformOrders 平台查看代练订单（按状态筛选，例如 disputed）。
-func (s *Service) PlatformOrders(ctx context.Context, status string) ([]Order, error) {
-	return s.listOrders(ctx, `WHERE (? = '' OR b.status = ?) ORDER BY b.id DESC LIMIT 200`, status, status)
+// PlatformOrders 平台查看全部代练订单，可以按商家、状态筛选和搜索。
+func (s *Service) PlatformOrders(ctx context.Context, q ListQuery) (OrderPage, error) {
+	if err := s.closeExpired(ctx); err != nil {
+		return OrderPage{}, err
+	}
+	return s.page(ctx, "TRUE", nil, q)
 }
 
 func (s *Service) GetOrder(ctx context.Context, id uint64) (Order, error) {

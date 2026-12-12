@@ -199,21 +199,28 @@ func (s *Service) GetWithdrawal(ctx context.Context, id uint64) (Withdrawal, err
 	return w, err
 }
 
-// ListWithdrawals 列出提现申请。tenantID 为 0 表示全平台，status 为空表示全部。
-func (s *Service) ListWithdrawals(ctx context.Context, tenantID uint64, status string) ([]Withdrawal, error) {
-	rows, err := s.db.QueryContext(ctx, withdrawalSelect+`WHERE (? = 0 OR tenant_id = ?) AND (? = '' OR status = ?) ORDER BY id DESC LIMIT 200`,
-		tenantID, tenantID, status, status)
+// ListWithdrawals 按 id 倒序列出提现申请，beforeID 是上一页最后一条。tenantID 为 0 表示全平台，status 为空表示全部。
+// 第二个返回值表示后面还有。
+func (s *Service) ListWithdrawals(ctx context.Context, tenantID uint64, status string, beforeID uint64, limit int) ([]Withdrawal, bool, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	rows, err := s.db.QueryContext(ctx, withdrawalSelect+`WHERE (? = 0 OR tenant_id = ?) AND (? = '' OR status = ?) AND (? = 0 OR id < ?)
+		ORDER BY id DESC LIMIT ?`, tenantID, tenantID, status, status, beforeID, beforeID, limit+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	out := []Withdrawal{}
 	for rows.Next() {
 		w, err := scanWithdrawal(rows)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, w)
 	}
-	return out, rows.Err()
+	if len(out) > limit {
+		return out[:limit], true, rows.Err()
+	}
+	return out, false, rows.Err()
 }
