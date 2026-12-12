@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"gameplatform/internal/ops"
 )
 
 // 默认只信任本机和内网地址转发来的 X-Forwarded-For：部署时后端在 Caddy 后面，
@@ -56,14 +58,18 @@ func limitBody() gin.HandlerFunc {
 
 // accessLog 记录每个请求的方法、路径、状态码、耗时和客户端 IP。不记查询参数：
 // 里面可能有微信授权的 code 这类一次性凭证。
-func accessLog() gin.HandlerFunc {
+func accessLog(errs *ops.ErrorCounter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
 		status := c.Writer.Status()
+		if status < 500 && c.Request.URL.Path == "/healthz" { // 容器每隔几秒查一次，不记日志
+			return
+		}
 		attrs := []any{"method", c.Request.Method, "path", c.Request.URL.Path, "status", status,
 			"ms", time.Since(start).Milliseconds(), "ip", c.ClientIP()}
 		if status >= 500 {
+			errs.Add()
 			slog.Error("http", attrs...)
 		} else {
 			slog.Info("http", attrs...)

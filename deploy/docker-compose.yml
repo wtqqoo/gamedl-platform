@@ -47,6 +47,13 @@ services:
     # 支付证书、密钥文件放在 deploy/keys，容器里是 /keys，.env 里的 *_FILE 写 /keys/... 路径。
     # 后端以 uid 65532 运行：chown -R 65532:65532 keys && chmod -R u=rwX,go= keys
     volumes: [./keys:/keys:ro]
+    # 镜像里没有 curl，用后端自带的 healthcheck 子命令请求 /healthz
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   web:
     build:
@@ -55,7 +62,8 @@ services:
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     restart: unless-stopped
-    depends_on: [server]
+    depends_on:
+      server: {condition: service_healthy}
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       BUYER_SITE: ${BUYER_SITE:?set BUYER_SITE in .env}
