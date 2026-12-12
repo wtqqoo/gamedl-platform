@@ -248,22 +248,21 @@ func (s *Service) BuyerOrder(ctx context.Context, buyerID, id uint64) (Order, er
 	return s.getOrder(ctx, `WHERE b.id = ? AND b.buyer_id = ?`, id, buyerID)
 }
 
-func (s *Service) ListBuyerOrders(ctx context.Context, buyerID uint64) ([]Order, error) {
+func (s *Service) ListBuyerOrders(ctx context.Context, buyerID uint64, q ListQuery) (OrderPage, error) {
 	if err := s.closeExpired(ctx); err != nil {
-		return nil, err
+		return OrderPage{}, err
 	}
-	return s.listOrders(ctx, `WHERE b.buyer_id = ? ORDER BY b.id DESC LIMIT 200`, buyerID)
+	q.TenantID = 0
+	return s.page(ctx, "b.buyer_id = ?", []any{buyerID}, q)
 }
 
-// ListTenantOrders 列出租户的代练订单；status 为空表示全部（不含未支付和已关闭的）。
-func (s *Service) ListTenantOrders(ctx context.Context, tenantID uint64, status string) ([]Order, error) {
+// ListTenantOrders 列出租户的代练订单，不含未支付和已关闭的（那些是买家下单没付款，商家不用管）。
+func (s *Service) ListTenantOrders(ctx context.Context, tenantID uint64, q ListQuery) (OrderPage, error) {
 	if err := s.closeExpired(ctx); err != nil {
-		return nil, err
+		return OrderPage{}, err
 	}
-	if status == "" {
-		return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status NOT IN ('pending_payment', 'closed') ORDER BY b.id DESC LIMIT 200`, tenantID)
-	}
-	return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status = ? ORDER BY b.id DESC LIMIT 200`, tenantID, status)
+	q.TenantID = 0
+	return s.page(ctx, "b.tenant_id = ? AND b.status NOT IN ('pending_payment', 'closed')", []any{tenantID}, q)
 }
 
 func (s *Service) TenantOrder(ctx context.Context, tenantID, id uint64) (Order, error) {

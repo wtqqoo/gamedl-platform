@@ -187,7 +187,7 @@ export default function Dashboard() {
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="这段时间还没有成交" /> }}
               columns={[
                 { title: '#', width: 40, render: (_, __, i) => i + 1 },
-                { title: '商家', dataIndex: 'name' },
+                { title: '商家', render: (_, r) => <Link to={`/admin/orders?tenant_id=${r.tenant_id}&tenant=${encodeURIComponent(r.name)}`}>{r.name}</Link> },
                 { title: '付款订单', align: 'right', render: (_, r) => <span className="num">{count(r.orders)}</span> },
                 { title: '成交额', align: 'right', render: (_, r) => <span className="num">{money(r.gmv_cents)}</span> },
                 {

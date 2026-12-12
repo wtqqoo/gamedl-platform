@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, App, Card, Col, Row, Statistic, Table } from 'antd'
 import { adminApi, type LedgerEntry, type LedgerSummary } from '../../api'
 import { LEDGER_KIND, errMsg, fullTime, yuan } from '../../format'
+import { LoadMore, usePaged } from '../../usePaged'
 
 const BUCKET: Record<string, string> = { clearing: '平台收款', commission: '抽佣收入' }
 
@@ -11,15 +12,13 @@ const sign = (e: LedgerEntry) => (e.bucket === 'clearing' ? -1 : 1)
 export default function Ledger() {
   const { message } = App.useApp()
   const [sum, setSum] = useState<LedgerSummary | null>(null)
-  const [entries, setEntries] = useState<LedgerEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const entries = usePaged(adminApi.entries)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [s, e] = await Promise.all([adminApi.summary(), adminApi.entries()])
-      setSum(s)
-      setEntries(e)
+      setSum(await adminApi.summary())
     } catch (e) {
       message.error(errMsg(e))
     } finally {
@@ -58,9 +57,9 @@ export default function Ledger() {
       <Card title="平台账户流水">
         <Table
           rowKey="id"
-          loading={loading}
-          dataSource={entries}
-          pagination={{ pageSize: 20, hideOnSinglePage: true }}
+          loading={entries.loading}
+          dataSource={entries.items}
+          pagination={false}
           columns={[
             { title: '时间', render: (_, e) => fullTime(e.created_at) },
             { title: '账户', render: (_, e) => BUCKET[e.bucket] || e.bucket },
@@ -79,6 +78,7 @@ export default function Ledger() {
             { title: '说明', dataIndex: 'memo' },
           ]}
         />
+        <LoadMore list={entries} />
       </Card>
     </>
   )

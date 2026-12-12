@@ -185,6 +185,28 @@ export interface Withdrawal {
 
 const items = <T>(p: Promise<{ items: T[] | null }>) => p.then((r) => r.items || [])
 
+// 倒序翻页的列表：before 是上一页最后一条的 id
+export interface OrderQuery {
+  status?: BoostStatus[]
+  keyword?: string
+  tenant_id?: number
+}
+const qs = (params: Record<string, string | number | undefined>) => {
+  const q = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== '' && v !== 0)
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join('&')
+  return q ? '?' + q : ''
+}
+const orderQS = (q: OrderQuery, before?: number) =>
+  qs({ status: q.status?.join(','), keyword: q.keyword?.trim(), tenant_id: q.tenant_id, before_id: before })
+const orderPage = (p: Promise<{ items: BoostOrder[] | null; has_more: boolean; counts: Record<string, number> | null }>) =>
+  p.then((r) => ({ items: r.items || [], hasMore: r.has_more, counts: r.counts || {} }))
+const withdrawalPage = (p: Promise<{ items: Withdrawal[] | null; has_more: boolean }>) => p.then((r) => ({ items: r.items || [], hasMore: r.has_more }))
+// 流水接口没有 has_more：取满一页就当还有
+const ENTRY_PAGE = 50
+const entryPage = (p: Promise<{ items: LedgerEntry[] | null }>) => p.then((r) => ({ items: r.items || [], hasMore: (r.items || []).length === ENTRY_PAGE }))
+
 export const api = {
   captcha: () => request<{ id: string; image: string }>('/auth/captcha', { auth: false }),
   sendCode: (phone: string, captchaToken: string) =>
@@ -209,7 +231,7 @@ export function tenantApi(tid: number) {
   return {
     info: () => request<{ tenant: Tenant; my_role: Role; effective_commission_bps: number }>(t),
 
-    orders: () => items(request<{ items: BoostOrder[] }>(`${t}/boost-orders`)),
+    orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
     refund: (id: number, amount_cents: number, note: string) =>
@@ -236,8 +258,8 @@ export function tenantApi(tid: number) {
     removeMember: (uid: number) => request<void>(`${t}/members/${uid}`, { method: 'DELETE' }),
 
     wallet: () => request<Wallet>(`${t}/wallet`),
-    entries: (before?: number) => items(request<{ items: LedgerEntry[] }>(`${t}/wallet/entries?limit=50${before ? '&before_id=' + before : ''}`)),
-    withdrawals: () => items(request<{ items: Withdrawal[] }>(`${t}/withdrawals`)),
+    entries: (before?: number) => entryPage(request(`${t}/wallet/entries${qs({ limit: ENTRY_PAGE, before_id: before })}`)),
+    withdrawals: (before?: number) => withdrawalPage(request(`${t}/withdrawals${qs({ before_id: before })}`)),
     withdraw: (body: { amount_cents: number; payee_channel: string; payee_name: string; payee_account: string; note?: string; sms_code: string }) =>
       request<Withdrawal>(`${t}/withdrawals`, { method: 'POST', body }),
   }
@@ -293,13 +315,14 @@ export const adminApi = {
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 
-  orders: (status?: BoostStatus) => items(request<{ items: BoostOrder[] }>('/admin/boost-orders' + (status ? `?status=${status}` : ''))),
+  orders: (q: OrderQuery, before?: number) => orderPage(request(`/admin/boost-orders${orderQS(q, before)}`)),
   order: (id: number) => request<BoostOrderDetail>(`/admin/boost-orders/${id}`),
   resolve: (id: number, refund_cents: number, note: string) => request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note } }),
 
-  withdrawals: (status?: Withdrawal['status']) =>
-    request<{ items: Withdrawal[] | null; payout_channels: string[] | null }>('/admin/withdrawals' + (status ? `?status=${status}` : '')).then((r) => ({
+  withdrawals: (status: Withdrawal['status'], before?: number) =>
+    request<{ items: Withdrawal[] | null; has_more: boolean; payout_channels: string[] | null }>(`/admin/withdrawals${qs({ status, before_id: before })}`).then((r) => ({
       items: r.items || [],
+      hasMore: r.has_more,
       payoutChannels: r.payout_channels || [],
     })),
   payout: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/payout`, { method: 'POST', body: { note } }),
@@ -307,5 +330,5 @@ export const adminApi = {
   reject: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/reject`, { method: 'POST', body: { note } }),
 
   summary: () => request<LedgerSummary>('/admin/ledger/summary'),
-  entries: () => items(request<{ items: LedgerEntry[] }>('/admin/ledger/entries?limit=100')),
+  entries: (before?: number) => entryPage(request(`/admin/ledger/entries${qs({ limit: ENTRY_PAGE, before_id: before })}`)),
 }

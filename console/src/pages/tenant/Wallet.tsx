@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import { App, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Radio, Row, Statistic, Table, Tabs, Tag, Typography } from 'antd'
 import { useTenant } from '../../layouts/TenantLayout'
-import { api as rootApi, type LedgerEntry, type Wallet, type Withdrawal } from '../../api'
+import { api as rootApi, type Wallet } from '../../api'
 import { BUCKET, LEDGER_KIND, errMsg, fullTime, yuan } from '../../format'
+import { LoadMore, usePaged } from '../../usePaged'
 
 const MIN_WITHDRAW = 100
 
-const W_STATUS = { pending: { text: '审核中', color: 'processing' }, paying: { text: '打款中', color: 'processing' }, paid: { text: '已到账', color: 'success' }, rejected: { text: '已驳回', color: 'red' } }
+const W_STATUS = {
+  pending: { text: '审核中', color: 'processing' },
+  paying: { text: '打款中', color: 'processing' },
+  paid: { text: '已到账', color: 'success' },
+  rejected: { text: '已驳回', color: 'red' },
+}
 
 export default function WalletPage() {
   const { api, can, commissionBps } = useTenant()
   const { message } = App.useApp()
   const [wallet, setWallet] = useState<Wallet | null>(null)
-  const [entries, setEntries] = useState<LedgerEntry[]>([])
-  const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([])
   const [loading, setLoading] = useState(true)
+  const entries = usePaged(api.entries)
+  const withdrawals = usePaged(api.withdrawals)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
@@ -46,10 +52,7 @@ export default function WalletPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [w, e, d] = await Promise.all([api.wallet(), api.entries(), api.withdrawals()])
-      setWallet(w)
-      setEntries(e)
-      setWithdrawals(d)
+      setWallet(await api.wallet())
     } catch (e) {
       message.error(errMsg(e))
     } finally {
@@ -78,6 +81,8 @@ export default function WalletPage() {
       setOpen(false)
       form.resetFields()
       load()
+      entries.reload()
+      withdrawals.reload()
     } catch (e) {
       message.error(errMsg(e))
     } finally {
@@ -121,50 +126,56 @@ export default function WalletPage() {
               key: 'entries',
               label: '资金流水',
               children: (
-                <Table
-                  rowKey="id"
-                  size="middle"
-                  loading={loading}
-                  dataSource={entries}
-                  pagination={false}
-                  columns={[
-                    { title: '时间', render: (_, e) => fullTime(e.created_at) },
-                    { title: '类型', render: (_, e) => LEDGER_KIND[e.kind] || e.kind },
-                    { title: '账户', render: (_, e) => BUCKET[e.bucket] || e.bucket },
-                    {
-                      title: '金额',
-                      align: 'right',
-                      render: (_, e) => (
-                        <span className="num" style={{ color: e.delta_cents > 0 ? '#389e0d' : undefined }}>
-                          {e.delta_cents > 0 ? '+' : '-'}
-                          {yuan(Math.abs(e.delta_cents))}
-                        </span>
-                      ),
-                    },
-                    { title: '余额', align: 'right', render: (_, e) => <span className="num">{yuan(e.balance_after)}</span> },
-                    { title: '说明', dataIndex: 'memo' },
-                  ]}
-                />
+                <>
+                  <Table
+                    rowKey="id"
+                    size="middle"
+                    loading={entries.loading}
+                    dataSource={entries.items}
+                    pagination={false}
+                    columns={[
+                      { title: '时间', render: (_, e) => fullTime(e.created_at) },
+                      { title: '类型', render: (_, e) => LEDGER_KIND[e.kind] || e.kind },
+                      { title: '账户', render: (_, e) => BUCKET[e.bucket] || e.bucket },
+                      {
+                        title: '金额',
+                        align: 'right',
+                        render: (_, e) => (
+                          <span className="num" style={{ color: e.delta_cents > 0 ? '#389e0d' : undefined }}>
+                            {e.delta_cents > 0 ? '+' : '-'}
+                            {yuan(Math.abs(e.delta_cents))}
+                          </span>
+                        ),
+                      },
+                      { title: '余额', align: 'right', render: (_, e) => <span className="num">{yuan(e.balance_after)}</span> },
+                      { title: '说明', dataIndex: 'memo' },
+                    ]}
+                  />
+                  <LoadMore list={entries} />
+                </>
               ),
             },
             {
               key: 'withdrawals',
               label: '提现记录',
               children: (
-                <Table
-                  rowKey="id"
-                  size="middle"
-                  loading={loading}
-                  dataSource={withdrawals}
-                  pagination={false}
-                  columns={[
-                    { title: '申请时间', render: (_, w) => fullTime(w.created_at) },
-                    { title: '金额', align: 'right', render: (_, w) => <span className="num">{yuan(w.amount_cents)}</span> },
-                    { title: '收款', render: (_, w) => `${w.payee_channel === 'alipay' ? '支付宝' : '银行卡'} ${w.payee_name} ${w.payee_account}` },
-                    { title: '状态', render: (_, w) => <Tag color={W_STATUS[w.status].color}>{W_STATUS[w.status].text}</Tag> },
-                    { title: '平台备注', render: (_, w) => w.review_note || w.external_ref },
-                  ]}
-                />
+                <>
+                  <Table
+                    rowKey="id"
+                    size="middle"
+                    loading={withdrawals.loading}
+                    dataSource={withdrawals.items}
+                    pagination={false}
+                    columns={[
+                      { title: '申请时间', render: (_, w) => fullTime(w.created_at) },
+                      { title: '金额', align: 'right', render: (_, w) => <span className="num">{yuan(w.amount_cents)}</span> },
+                      { title: '收款', render: (_, w) => `${w.payee_channel === 'alipay' ? '支付宝' : '银行卡'} ${w.payee_name} ${w.payee_account}` },
+                      { title: '状态', render: (_, w) => <Tag color={W_STATUS[w.status].color}>{W_STATUS[w.status].text}</Tag> },
+                      { title: '平台备注', render: (_, w) => w.review_note || w.external_ref },
+                    ]}
+                  />
+                  <LoadMore list={withdrawals} />
+                </>
               ),
             },
           ]}

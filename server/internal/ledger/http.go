@@ -19,12 +19,12 @@ import (
 //
 //	GET  /wallet                                     冻结中、可提现、提现中余额   admin
 //	GET  /wallet/entries?before_id=&limit=           资金流水（倒序翻页）         admin
-//	GET  /withdrawals                                提现记录                     admin
+//	GET  /withdrawals?before_id=&limit=              提现记录（倒序翻页，has_more 表示还有）  admin
 //	POST /withdrawals {amount_cents, payee_channel, payee_name, payee_account, note}  申请提现  owner
 //
 // 平台后台（platform_admin）：
 //
-//	GET  /admin/withdrawals?status=pending           提现申请，payout_channels 是能自动打款的收款方式
+//	GET  /admin/withdrawals?status=&before_id=&limit=  提现申请（倒序翻页），payout_channels 是能自动打款的收款方式
 //	POST /admin/withdrawals/:id/approve {external_ref, note}  人工转账后确认已打款
 //	POST /admin/withdrawals/:id/payout {note}        渠道自动打款
 //	POST /admin/withdrawals/:id/reject {note}        驳回
@@ -111,9 +111,17 @@ func (m *Module) entries(c *gin.Context, ownerType string, ownerID uint64) {
 func (m *Module) handleTenantEntries(c *gin.Context)   { m.entries(c, OwnerTenant, market.TenantFrom(c)) }
 func (m *Module) handlePlatformEntries(c *gin.Context) { m.entries(c, OwnerPlatform, 0) }
 
+// pageArgs 读倒序翻页参数 before_id、limit；格式不对时当没传。
+func pageArgs(c *gin.Context) (uint64, int) {
+	before, _ := strconv.ParseUint(c.Query("before_id"), 10, 64)
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	return before, limit
+}
+
 func (m *Module) handleTenantWithdrawals(c *gin.Context) {
-	items, err := m.Service().ListWithdrawals(c.Request.Context(), market.TenantFrom(c), c.Query("status"))
-	reply(c, http.StatusOK, gin.H{"items": items}, err)
+	before, limit := pageArgs(c)
+	items, more, err := m.Service().ListWithdrawals(c.Request.Context(), market.TenantFrom(c), c.Query("status"), before, limit)
+	reply(c, http.StatusOK, gin.H{"items": items, "has_more": more}, err)
 }
 
 func (m *Module) handleRequestWithdrawal(c *gin.Context) {
@@ -157,8 +165,9 @@ func (m *Module) handleRequestWithdrawal(c *gin.Context) {
 }
 
 func (m *Module) handleAdminWithdrawals(c *gin.Context) {
-	items, err := m.Service().ListWithdrawals(c.Request.Context(), 0, c.Query("status"))
-	reply(c, http.StatusOK, gin.H{"items": items, "payout_channels": m.PayoutChannels()}, err)
+	before, limit := pageArgs(c)
+	items, more, err := m.Service().ListWithdrawals(c.Request.Context(), 0, c.Query("status"), before, limit)
+	reply(c, http.StatusOK, gin.H{"items": items, "has_more": more, "payout_channels": m.PayoutChannels()}, err)
 }
 
 func (m *Module) handlePayout(c *gin.Context) {

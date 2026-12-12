@@ -3,7 +3,7 @@
     <view class="wrap">
       <text class="page-title tx b">我的订单</text>
       <view class="filters">
-        <view v-for="f in FILTERS" :key="f.key" class="pill press" :class="{ on: f.key === filter }" @tap="filter = f.key">
+        <view v-for="f in FILTERS" :key="f.key" class="pill press" :class="{ on: f.key === filter }" @tap="pick(f.key)">
           {{ f.text }}<text v-if="count(f.key) && f.key !== 'all'" class="num" style="margin-left: 4px">{{ count(f.key) }}</text>
         </view>
       </view>
@@ -12,21 +12,24 @@
         <text>登录后查看你的订单</text>
         <view class="btn dark-btn press" @tap="goLogin()">登录</view>
       </view>
-      <view v-else-if="loading" class="empty">加载中</view>
-      <view v-else-if="!shown.length" class="empty">没有订单</view>
-      <view v-else class="olist">
-        <OrderCard v-for="o in shown" :key="o.id" :order="o" @open="open">
-          <view v-if="o.status === 'pending_payment'" class="btn primary small" @tap.stop="pay(o)">去付款</view>
-          <view v-if="o.status === 'delivered'" class="btn primary small" @tap.stop="confirm(o)">确认完成</view>
-        </OrderCard>
-      </view>
+      <view v-else-if="list.loading.value" class="empty">加载中</view>
+      <view v-else-if="!list.items.value.length" class="empty">没有订单</view>
+      <template v-else>
+        <view class="olist">
+          <OrderCard v-for="o in list.items.value" :key="o.id" :order="o" @open="open">
+            <view v-if="o.status === 'pending_payment'" class="btn primary small" @tap.stop="pay(o)">去付款</view>
+            <view v-if="o.status === 'delivered'" class="btn primary small" @tap.stop="confirm(o)">确认完成</view>
+          </OrderCard>
+        </view>
+        <view v-if="list.hasMore.value" class="more t12 muted press" @tap="list.more()">{{ list.loadingMore.value ? '加载中' : '加载更多' }}</view>
+      </template>
     </view>
   </AppShell>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import { ref } from 'vue'
+import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import OrderCard from '@/components/OrderCard.vue'
 import { api, type BoostOrder, type BoostStatus } from '@/api'
@@ -35,6 +38,7 @@ import { go, goLogin } from '@/utils/nav'
 import { payOrder } from '@/utils/pay'
 import { toastError } from '@/utils/request'
 import { confirmOrder } from '@/utils/actions'
+import { usePaged } from '@/utils/paged'
 
 const FILTERS: { key: string; text: string; status?: BoostStatus[] }[] = [
   { key: 'all', text: '全部' },
@@ -45,32 +49,28 @@ const FILTERS: { key: string; text: string; status?: BoostStatus[] }[] = [
   { key: 'after', text: '退款和申诉', status: ['disputed', 'refunding', 'refunded'] },
 ]
 
-const orders = ref<BoostOrder[]>([])
-const loading = ref(true)
 const filter = ref('all')
+// 筛选在服务器上做，滑到底加载更多；标签上的数量来自 counts
+const list = usePaged((before?: number) => api.myOrders(FILTERS.find((x) => x.key === filter.value)?.status, before))
+const count = (key: string) => (FILTERS.find((x) => x.key === key)?.status || []).reduce((n, st) => n + (list.counts.value[st] || 0), 0)
 
-const pick = (key: string) => {
-  const f = FILTERS.find((x) => x.key === key)
-  return f?.status ? orders.value.filter((o) => f.status!.includes(o.status)) : orders.value
+function pick(key: string) {
+  if (filter.value === key) return
+  filter.value = key
+  list.loading.value = true
+  list.reload()
 }
-const shown = computed(() => pick(filter.value))
-const count = (key: string) => pick(key).length
 
 async function load() {
   if (!auth.refresh) {
-    loading.value = false
+    list.loading.value = false
     return
   }
-  try {
-    orders.value = (await api.myOrders()).items || []
-  } catch (e) {
-    toastError(e)
-  } finally {
-    loading.value = false
-  }
+  await list.reload()
 }
 
 onShow(load)
+onReachBottom(() => list.more())
 onPullDownRefresh(async () => {
   await load()
   uni.stopPullDownRefresh()
@@ -110,6 +110,10 @@ async function confirm(o: BoostOrder) {
 }
 .filters::-webkit-scrollbar {
   display: none;
+}
+.more {
+  text-align: center;
+  padding: 16px 0;
 }
 .olist {
   display: grid;
