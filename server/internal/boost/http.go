@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,6 +52,7 @@ import (
 //	GET  /admin/boost-orders?status=                 全平台代练订单
 //	GET  /admin/boost-orders/:id                     订单详情
 //	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
+//	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
@@ -86,6 +88,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/boost-orders", m.handlePlatformOrders)
 	adm.GET("/boost-orders/:id", m.handlePlatformOrder)
 	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
+	adm.GET("/dashboard", m.handleDashboard)
 }
 
 func abort(c *gin.Context, status int, msg string) {
@@ -474,6 +477,24 @@ func (m *Module) handlePlatformOrder(c *gin.Context) {
 		o, err := m.Service().GetOrder(c.Request.Context(), id)
 		m.writeDetail(c, o, err)
 	}
+}
+
+func (m *Module) handleDashboard(c *gin.Context) {
+	days := 30
+	if v := c.Query("days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || !slices.Contains(DashboardDays, n) {
+			abort(c, http.StatusBadRequest, "days 只能是 7、30 或 90")
+			return
+		}
+		days = n
+	}
+	d, err := m.Service().Dashboard(c.Request.Context(), days)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, d)
 }
 
 func (m *Module) handleResolve(c *gin.Context) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { Alert, App, Button, Card, Flex, Form, Input, Modal, Space, Table, Tabs, Typography } from 'antd'
 import { adminApi, type Tenant, type Withdrawal } from '../../api'
 import { errMsg, fullTime, yuan } from '../../format'
@@ -12,7 +13,8 @@ function payoutText(channels: string[]) {
 
 export default function Withdrawals() {
   const { message } = App.useApp()
-  const [status, setStatus] = useState<Withdrawal['status']>('pending')
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState<Withdrawal['status']>(() => (params.get('status') === 'paying' ? 'paying' : 'pending'))
   const [list, setList] = useState<Withdrawal[]>([])
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [payoutChannels, setPayoutChannels] = useState<string[]>([])

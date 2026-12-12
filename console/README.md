@@ -22,6 +22,7 @@ React 19 + Ant Design v6 写的电脑端后台，一个工程里有两套：租�
 
 | 页面 | 路径 | 内容 |
 |---|---|---|
+| 运营看板 | `/admin/dashboard` | 平台管理员登录后的首页。近 7、30、90 天的成交额、订单、抽佣、退款、完成单和提现打款，每日趋势（可切换指标，可看明细表），商家成交排行，待处理事项（申诉、超时、待接单、提现）入口。按北京时间切日 |
 | 申诉处理 | `/admin/disputes` | 申诉中的订单，看操作记录和截图后裁定：判给商家、部分退款或全额退款 |
 | 代练订单 | `/admin/orders` | 全平台订单，按状态筛选，搜订单号或店铺 |
 | 提现审核 | `/admin/withdrawals` | 人工转账后填流水号确认，或驳回（钱退回商家可提现） |
@@ -56,4 +57,5 @@ nginx 配置可以参考 `../buyer-app/deploy/nginx.conf`，把 `root` 换成这
 | `src/layouts/TenantLayout.tsx` | 租户后台布局（浅色侧栏），提供 `useTenant()`：租户、我的角色、接口、`can(角色)` |
 | `src/layouts/AdminLayout.tsx` | 平台后台布局（深色侧栏），只有平台管理员能进 |
 | `src/components/OrderInfo.tsx` | 订单信息和操作记录，两套后台共用 |
+| `src/components/DailyBars.tsx` | 按天柱状图（SVG 手写，没引图表库），悬停看当天明细 |
 | `src/pages/tenant/`、`src/pages/admin/` | 各页面 |

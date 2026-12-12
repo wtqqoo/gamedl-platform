@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus } from '../../api'
@@ -20,7 +21,8 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
   const { message } = App.useApp()
   const [orders, setOrders] = useState<BoostOrder[]>([])
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('all')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [resolving, setResolving] = useState<BoostOrder | null>(null)
