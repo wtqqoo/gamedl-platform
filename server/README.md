@@ -95,6 +95,8 @@ go run ./cmd/server
 TEST_DATABASE_DSN='root:root@tcp(127.0.0.1:3306)/' go test ./...
 ```
 
+浏览器端到端测试（买家下单到店主提现到账的主流程）见 `../e2e/README.md`。
+
 ## 下一步
 
 1. ~~代练商品和下单~~（已完成）

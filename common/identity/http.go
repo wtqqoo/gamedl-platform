@@ -138,6 +138,10 @@ func (m *Module) handleLogin(c *gin.Context) {
 		return
 	}
 	req.Username = strings.TrimSpace(req.Username)
+	if !ratelimit.Allow(m.loginAccount, req.TenantCode+"|"+strings.ToLower(req.Username)) {
+		abort(c, http.StatusTooManyRequests, "这个账号尝试次数过多，请稍后再试，或用短信验证码登录")
+		return
+	}
 	svc := m.Service()
 	var u User
 	var ok bool

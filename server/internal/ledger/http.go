@@ -117,6 +117,12 @@ func (m *Module) handleTenantWithdrawals(c *gin.Context) {
 }
 
 func (m *Module) handleRequestWithdrawal(c *gin.Context) {
+	// 平台管理员可以进任何商家的后台查看，但提现只能由商家店主自己申请：收款账号由申请人填写，
+	// 平台审核打款，同一个人不能既填收款账号又批准打款。
+	if identity.PrincipalFrom(c).Role == market.PlatformAdmin {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "提现要由店主本人申请，平台管理员不能代申请"})
+		return
+	}
 	var in WithdrawInput
 	if !bind(c, &in) {
 		return

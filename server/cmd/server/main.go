@@ -11,6 +11,7 @@
 //	BOOTSTRAP_ADMIN_PHONE     可选；启动时如果该手机号还没有账号，就建一个平台管理员
 //	BOOTSTRAP_ADMIN_PASSWORD  与上一项一起使用
 //	DEV_SEED                  设为 1 时（只在 DEV_MODE 下）创建演示数据，见 seed.go
+//	TRUSTED_PROXIES           可选；信任哪些反向代理传来的 X-Forwarded-For（逗号分隔的 IP 或网段），默认本机和内网地址
 //
 // 图片存储（前端直传）：设置 OSS_BUCKET 就用阿里云 OSS，否则（只允许 DEV_MODE）存本地目录。
 //
@@ -111,10 +112,13 @@ func run() error {
 	}
 	// 发短信前要先过图形验证码，防止被脚本刷短信。开发模式下也开着，和线上行为一致。
 	capCfg := captcha.Config{Limit: ratelimit.New(3*time.Second, 20).Allow}
+	var uploadLimit ratelimit.Limiter // 为 nil 时 media 用进程内的默认限流
 	if addr := os.Getenv("REDIS_ADDR"); addr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: addr})
 		defer rdb.Close()
 		idCfg.LoginLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:login", Every: 6 * time.Second, Burst: 5, FailOpen: true})
+		idCfg.LoginAccountLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:login:account", Every: 30 * time.Second, Burst: 10, FailOpen: true})
+		uploadLimit = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:upload", Every: 2 * time.Second, Burst: 30, FailOpen: true})
 		idCfg.SMSPhoneLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:sms:phone", Every: time.Minute, Burst: 1})
 		idCfg.SMSIPLimiter = ratelimit.NewRedis(ratelimit.RedisConfig{Client: rdb, Prefix: "rl:sms:ip", Every: time.Minute, Burst: 10})
 		capCfg.Store = captcha.NewRedisStore(rdb, "captcha:")
@@ -137,11 +141,11 @@ func run() error {
 	if err != nil || len(credKey) != 32 {
 		return errors.New("CREDENTIAL_KEY must be 64 hex characters")
 	}
-	uploader, localUploads, err := newUploader(dev, os.Getenv("JWT_SECRET"))
+	uploader, localUploads, err := newUploader(dev, subkey(os.Getenv("JWT_SECRET"), "local-upload"))
 	if err != nil {
 		return err
 	}
-	med, err := media.New(media.Config{Identity: accounts, Uploader: uploader})
+	med, err := media.New(media.Config{Identity: accounts, Uploader: uploader, Limiter: uploadLimit})
 	if err != nil {
 		return err
 	}
@@ -215,7 +219,10 @@ func run() error {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(gin.Recovery())
+	if err := r.SetTrustedProxies(trustedProxies()); err != nil {
+		return fmt.Errorf("TRUSTED_PROXIES: %w", err)
+	}
+	r.Use(gin.Recovery(), accessLog(), limitBody())
 	api := r.Group("/api/v1")
 	accounts.RegisterRoutes(api)
 	imgCaptcha.RegisterRoutes(api)
@@ -236,7 +243,9 @@ func run() error {
 	if addr == "" {
 		addr = ":8080"
 	}
-	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	// 写超时要比提现打款调渠道的 30 秒长
+	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go bst.Service().RunSweeper(ctx, time.Minute)
