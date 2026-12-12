@@ -47,6 +47,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.GET("/me", m.Authenticate(), m.handleMe)
 	if m.cfg.SMS != nil {
 		m.registerSMSRoutes(r)
+		r.POST("/auth/login/2fa", m.handleSecondFactor)
+		r.POST("/auth/login/2fa/resend", m.handleSecondFactorResend)
+		r.POST("/auth/sms/send-verify", m.Authenticate(), m.handleSendVerify)
 	}
 }
 
@@ -171,6 +174,10 @@ func (m *Module) handleLogin(c *gin.Context) {
 			msg = m.cfg.TenantLabel + "代码、账号或密码错误"
 		}
 		abort(c, http.StatusUnauthorized, msg)
+		return
+	}
+	if m.needsSecondFactor(u) {
+		m.startSecondFactor(c, svc, u)
 		return
 	}
 	m.issue(c, svc, u)

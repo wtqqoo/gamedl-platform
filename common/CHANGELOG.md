@@ -26,6 +26,8 @@
 - identity：阿里云短信 `NewAliyunSMS`。
 - payment：代付接口 `Transferer`（`Transfer` / `QueryTransfer`），用于提现自动打款。
 - payment/alipay：公钥证书模式（`AppCertPEM`、`AlipayCertPEM`、`AlipayRootCertPEM`），转账到支付宝账户。
+- identity：登录第二步 `Config.SecondFactor`（密码正确后返回 202 和 `mfa_token`，`POST /auth/login/2fa` 用短信验证码换令牌；这类账号不能只用短信登录）；
+  敏感操作确认 `POST /auth/sms/send-verify` + `Module.VerifyOwnCode`（验证码只发到本人手机）；验证码用途 `login_2fa`、`verify`。
 - identity：`Config.LoginAccountLimiter` 按登录账号限制密码登录次数（默认每 30 秒 1 次、最多连续 10 次），防止换 IP 猜同一个账号。
 - payment/alipay：转账到银行卡（对私卡）`Provider.BankCardTransferer()`。
 - payment：`Config.OpenID`，`scene=jsapi` 时取用户的 OpenID；没有时接口返回 409 `{"code":"wechat_oauth_required"}`。

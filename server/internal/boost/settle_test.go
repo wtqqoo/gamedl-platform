@@ -113,20 +113,20 @@ func TestWithdrawal(t *testing.T) {
 	req := func(amount int64) map[string]any {
 		return map[string]any{"amount_cents": amount, "payee_channel": "alipay", "payee_name": "张三", "payee_account": "zhangsan@example.com"}
 	}
-	h.must(400, "ownerA", "POST", h.conA("/withdrawals"), req(999))  // 低于最低提现
-	h.must(400, "ownerA", "POST", h.conA("/withdrawals"), req(4751)) // 超过可提现
-	h.must(400, "ownerA", "POST", h.conA("/withdrawals"), map[string]any{"amount_cents": 1000, "payee_channel": "wechat", "payee_name": "张三", "payee_account": "x"})
-	h.must(404, "ownerB", "POST", h.conA("/withdrawals"), req(1000))
+	h.withdraw(400, "ownerA", h.conA("/withdrawals"), req(999))  // 低于最低提现
+	h.withdraw(400, "ownerA", h.conA("/withdrawals"), req(4751)) // 超过可提现
+	h.withdraw(400, "ownerA", h.conA("/withdrawals"), map[string]any{"amount_cents": 1000, "payee_channel": "wechat", "payee_name": "张三", "payee_account": "x"})
+	h.withdraw(404, "ownerB", h.conA("/withdrawals"), req(1000))
 	// 只有店主能申请提现
 	h.must(204, "ownerA", "PUT", h.conA("/members"), map[string]any{"phone": phones["buyer2"], "role": "admin"})
-	h.must(403, "buyer2", "POST", h.conA("/withdrawals"), req(1000))
+	h.withdraw(403, "buyer2", h.conA("/withdrawals"), req(1000))
 	h.must(200, "buyer2", "GET", h.conA("/withdrawals"), nil)
 
-	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"), req(3000)))
+	w1 := id(h.withdraw(201, "ownerA", h.conA("/withdrawals"), req(3000)))
 	h.wantWallet(0, 1750, 3000)
-	w2 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"), req(1750)))
+	w2 := id(h.withdraw(201, "ownerA", h.conA("/withdrawals"), req(1750)))
 	h.wantWallet(0, 0, 4750)
-	h.must(400, "ownerA", "POST", h.conA("/withdrawals"), req(1000))
+	h.withdraw(400, "ownerA", h.conA("/withdrawals"), req(1000))
 
 	if m := h.must(200, "admin", "GET", "/admin/withdrawals?status=pending", nil); len(m["items"].([]any)) != 2 {
 		t.Fatalf("pending withdrawals: %v", m)

@@ -32,7 +32,7 @@ docker compose logs -f server      # 看到 listening 就是起来了
 域名解析到服务器、安全组放开 80 和 443 端口后，Caddy 会自动申请 HTTPS 证书。然后：
 
 - 买家网页：`https://m.example.com`
-- 后台：`https://admin.example.com`，用 `.env` 里 `BOOTSTRAP_ADMIN_PHONE` 和密码登录，进平台后台开商家、加游戏。
+- 后台：`https://admin.example.com`，用 `.env` 里 `BOOTSTRAP_ADMIN_PHONE` 和密码登录，再输入发到这个手机的短信验证码（平台管理员要两步验证，所以短信要先配好），进平台后台开商家、加游戏。
 
 ## 必须保管好的东西
 

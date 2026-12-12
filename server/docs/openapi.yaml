@@ -37,7 +37,70 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/Login'}
       responses:
         '200': {$ref: '#/components/responses/Tokens'}
+        '202':
+          description: 密码正确，但这个账号（平台管理员）还要第二步短信验证。验证码已发到本人手机，用 mfa_token 调 POST /auth/login/2fa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  second_factor: {type: string, enum: [sms]}
+                  mfa_token: {type: string, description: 10 分钟有效}
+                  phone: {type: string, description: '打码的手机号，例如 139****0000'}
+                  sent: {type: boolean, description: false 表示 60 秒内刚发过，沿用上一条验证码}
         '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /auth/login/2fa:
+    post:
+      tags: [账号]
+      summary: 登录第二步：mfa_token + 短信验证码换令牌
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mfa_token, code]
+              properties:
+                mfa_token: {type: string}
+                code: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {description: mfa_token 过期或无效，要重新输入密码}
+  /auth/login/2fa/resend:
+    post:
+      tags: [账号]
+      summary: 登录第二步：重新发验证码（60 秒一次）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mfa_token]
+              properties:
+                mfa_token: {type: string}
+      responses:
+        '204': {description: 已发送}
+        '429': {$ref: '#/components/responses/Error'}
+  /auth/sms/send-verify:
+    post:
+      tags: [账号]
+      summary: 给自己绑定的手机发确认验证码（申请提现等敏感操作前用）
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  phone: {type: string, description: '打码的手机号'}
+        '400': {description: 没有绑定手机号}
+        '429': {$ref: '#/components/responses/Error'}
   /auth/captcha:
     get:
       tags: [账号]
@@ -77,7 +140,7 @@ paths:
   /auth/sms/login:
     post:
       tags: [账号]
-      summary: 验证码登录，手机号没注册过会自动注册（created=true）
+      summary: 验证码登录，手机号没注册过会自动注册（created=true）。平台管理员不能只用验证码登录（403）
       security: []
       requestBody:
         required: true
@@ -969,7 +1032,7 @@ paths:
         '200': {$ref: '#/components/responses/Withdrawals'}
     post:
       tags: [租户后台]
-      summary: 申请提现（owner）
+      summary: 申请提现（owner 本人，平台管理员不能代申请；要短信验证码）
       parameters: [{$ref: '#/components/parameters/TID'}]
       requestBody:
         required: true
@@ -977,8 +1040,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [amount_cents, payee_channel, payee_name, payee_account]
+              required: [amount_cents, payee_channel, payee_name, payee_account, sms_code]
               properties:
+                sms_code: {type: string, description: 先调 POST /auth/sms/send-verify 发到店主本人手机的验证码}
                 amount_cents: {type: integer, description: 不低于最低提现金额（默认 100 元）}
                 payee_channel: {type: string, enum: [alipay, bank]}
                 payee_name: {type: string}

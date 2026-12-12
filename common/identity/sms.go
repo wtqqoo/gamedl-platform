@@ -26,6 +26,8 @@ const (
 	PurposeResetPassword Purpose = "reset_password" // 忘记密码
 	PurposeBindPhone     Purpose = "bind_phone"     // 绑定或更换手机号
 	PurposeDeleteAccount Purpose = "delete_account" // 注销账号
+	PurposeLogin2FA      Purpose = "login_2fa"      // 密码登录后的第二步验证（Config.SecondFactor）
+	PurposeVerify        Purpose = "verify"         // 已登录用户确认敏感操作（例如提现），只发到本人手机
 )
 
 // SMSSender 是短信渠道（阿里云、腾讯云……）。实现要点：
@@ -73,7 +75,7 @@ const maxCodeAttempts = 5
 
 func validPurpose(p Purpose) bool {
 	switch p {
-	case PurposeLogin, PurposeSignup, PurposeResetPassword, PurposeBindPhone, PurposeDeleteAccount:
+	case PurposeLogin, PurposeSignup, PurposeResetPassword, PurposeBindPhone, PurposeDeleteAccount, PurposeLogin2FA, PurposeVerify:
 		return true
 	}
 	return false

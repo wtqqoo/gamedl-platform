@@ -50,6 +50,9 @@ type Config struct {
 	// CaptchaVerifier 在发送验证码前校验人机验证（滑块、图形验证码等）的结果；
 	// nil 表示不校验，只能用于开发环境，否则会被刷短信。
 	CaptchaVerifier func(ctx context.Context, token, clientIP string) error
+	// SecondFactor 返回 true 的用户（例如平台管理员）用密码登录后还要输入发到本人手机的验证码，
+	// 并且不能只用验证码登录。需要配置 SMS。nil 表示都不需要。
+	SecondFactor func(u User) bool
 	// AllowSignup 开放自助注册：POST /auth/register，以及验证码登录时新手机号自动建号。
 	// 需要 SMS，且只支持单租户模式（多租户时不知道新账号该属于哪个租户）。
 	AllowSignup bool
@@ -105,6 +108,9 @@ func New(cfg Config) (*Module, error) {
 		case !slices.Contains(cfg.Roles, cfg.SignupRole):
 			return nil, errors.New("identity: SignupRole must be in Roles")
 		}
+	}
+	if cfg.SecondFactor != nil && cfg.SMS == nil {
+		return nil, errors.New("identity: SecondFactor requires SMS")
 	}
 	if cfg.SMS != nil && cfg.CaptchaVerifier == nil {
 		slog.Warn("identity: SMS enabled without CaptchaVerifier; only acceptable in development")

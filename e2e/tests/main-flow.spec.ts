@@ -18,6 +18,13 @@ const PNG = Buffer.from(
 
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 
+// 开发模式下读最近一条模拟短信验证码（后端 GET /dev/sms/last，只在 DEV_MODE 存在）
+async function lastSMS(phone: string, purpose: string) {
+  const r = await fetch(`${API}/dev/sms/last?phone=${phone}&purpose=${purpose}`)
+  expect(r.status, `sms ${purpose} to ${phone}`).toBe(200)
+  return ((await r.json()) as { code: string }).code
+}
+
 async function apiLogin(phone: string, password: string) {
   const r = await fetch(`${API}/auth/login`, {
     method: 'POST',
@@ -38,6 +45,7 @@ async function buyerAppAs(browser: Browser, phone: string): Promise<BrowserConte
   return ctx
 }
 
+// 用于店主等不需要第二步验证的账号
 async function consoleAs(browser: Browser, phone: string, password: string): Promise<BrowserContext> {
   const t = await apiLogin(phone, password)
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
@@ -122,13 +130,25 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   await form.getByLabel(/金额/).fill('100')
   await form.getByLabel('收款人姓名').fill('张三')
   await form.getByLabel('收款账号').fill('zs@example.com')
+  // 没填验证码不能提交；验证码发到店主本人手机
+  await form.getByRole('button', { name: '获取验证码' }).click()
+  await expect(form).toContainText('验证码已发到 138****0001')
+  await form.getByLabel('短信验证码').fill(await lastSMS(USERS.owner, 'verify'))
   await form.getByRole('button', { name: '提交申请' }).click()
   await expect(owner.locator('.ant-message')).toContainText('已提交')
 
-  // ---------- 平台自动打款 ----------
-  const adminCtx = await consoleAs(browser, ADMIN.phone, ADMIN.password)
+  // ---------- 平台管理员登录（密码 + 短信两步）并自动打款 ----------
+  const adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const admin = await adminCtx.newPage()
   await admin.goto(`${CONSOLE}/admin/withdrawals`)
+  await expect(admin).toHaveURL(/login/)
+  await admin.getByPlaceholder('手机号').fill(ADMIN.phone)
+  await admin.getByPlaceholder('密码').fill(ADMIN.password)
+  await admin.getByRole('button', { name: /^登\s*录$/ }).click() // antd 会在两个汉字中间加空格
+  await expect(admin.getByText('验证码已发到 139****0000')).toBeVisible()
+  await admin.getByPlaceholder('6 位验证码').fill(await lastSMS(ADMIN.phone, 'login_2fa'))
+  await admin.getByRole('button', { name: '验证并登录' }).click()
+  await expect(admin).toHaveURL(/admin\/withdrawals/)
   await admin.getByRole('button', { name: '支付宝自动打款' }).click()
   await admin.locator('.ant-modal').getByRole('button', { name: '确认打款' }).click()
   await expect(admin.locator('.ant-message')).toContainText('已到账')

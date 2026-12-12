@@ -75,8 +75,8 @@ func TestWithdrawalPayout(t *testing.T) {
 	req := func(amount int64, channel string) map[string]any {
 		return map[string]any{"amount_cents": amount, "payee_channel": channel, "payee_name": "张三", "payee_account": "13800000000"}
 	}
-	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"), req(3000, "alipay")))
-	w2 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"), req(1000, "bank")))
+	w1 := id(h.withdraw(201, "ownerA", h.conA("/withdrawals"), req(3000, "alipay")))
+	w2 := id(h.withdraw(201, "ownerA", h.conA("/withdrawals"), req(1000, "bank")))
 	payout := func(id uint64) string { return fmt.Sprintf("/admin/withdrawals/%d/payout", id) }
 	delete(h.payouts, ledger.PayeeBank) // 这个测试里银行卡没开自动打款
 
@@ -136,9 +136,9 @@ func TestWithdrawalPayoutImmediate(t *testing.T) {
 	h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))
 	h.must(200, "buyer", "POST", me(oid, "/confirm"), nil)
 	// 平台管理员能进商家后台，但不能替店主申请提现
-	h.must(403, "admin", "POST", h.conA("/withdrawals"),
+	h.withdraw(403, "admin", h.conA("/withdrawals"),
 		map[string]any{"amount_cents": 4750, "payee_channel": "alipay", "payee_name": "李四", "payee_account": "ls@example.com"})
-	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"),
+	w1 := id(h.withdraw(201, "ownerA", h.conA("/withdrawals"),
 		map[string]any{"amount_cents": 4750, "payee_channel": "alipay", "payee_name": "张三", "payee_account": "zs@example.com"}))
 
 	// 渠道直接成功
@@ -159,7 +159,7 @@ func TestWithdrawalPayoutBankCard(t *testing.T) {
 	h.must(200, "boosterA", "POST", bo(oid, "/accept"), nil)
 	h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))
 	h.must(200, "buyer", "POST", me(oid, "/confirm"), nil)
-	w1 := id(h.must(201, "ownerA", "POST", h.conA("/withdrawals"),
+	w1 := id(h.withdraw(201, "ownerA", h.conA("/withdrawals"),
 		map[string]any{"amount_cents": 4750, "payee_channel": "bank", "payee_name": "张三", "payee_account": "6222021234567890"}))
 
 	list := h.must(200, "admin", "GET", "/admin/withdrawals?status=pending", nil)
