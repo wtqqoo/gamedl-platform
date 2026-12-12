@@ -21,7 +21,7 @@ import (
 //	GET  /market/shops/:slug/boost-items?game=wzry   店铺的代练商品（不需要登录）
 //	POST /market/boost/quote {item_id, from_rank, to_rank}  报价（不需要登录）
 //	POST /market/boost/orders                        下单（需登录），返回代练订单；再用 /pay/orders/:order_no/pay 付款
-//	GET  /me/boost-orders                            我的代练订单
+//	GET  /me/boost-orders?status=&keyword=&before_id=&limit=  我的代练订单（倒序翻页，见 list.go）
 //	GET  /me/boost-orders/:id                        订单详情（含操作记录）
 //	POST /me/boost-orders/:id/confirm                验收，订单完成
 //	POST /me/boost-orders/:id/dispute {note, images} 申诉，等平台裁定
@@ -30,7 +30,7 @@ import (
 // 打手端（登录用户本人是打手）：
 //
 //	GET  /booster/pool                               本租户待接的订单
-//	GET  /booster/orders?status=                     我接的订单
+//	GET  /booster/orders?status=&before_id=&limit=   我接的订单（倒序翻页）
 //	GET  /booster/orders/:id                         订单详情（含操作记录）
 //	POST /booster/orders/:id/accept                  接单
 //	GET  /booster/orders/:id/credential              查看游戏账号（每次查看都会记录）
@@ -42,7 +42,7 @@ import (
 //	GET  /boost-items                                商品列表          staff
 //	POST /boost-items                                发布商品          admin
 //	PUT  /boost-items/:id                            修改商品          admin
-//	GET  /boost-orders?status=                       代练订单          staff
+//	GET  /boost-orders?status=&keyword=&before_id=   代练订单（倒序翻页）  staff
 //	GET  /boost-orders/:id                           订单详情          staff
 //	POST /boost-orders/:id/assign {booster_id}       派单              admin
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
@@ -50,7 +50,7 @@ import (
 //
 // 平台后台（platform_admin）：
 //
-//	GET  /admin/boost-orders?status=                 全平台代练订单
+//	GET  /admin/boost-orders?status=&keyword=&tenant_id=&before_id=  全平台代练订单（倒序翻页）
 //	GET  /admin/boost-orders/:id                     订单详情
 //	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
@@ -205,12 +205,21 @@ func (m *Module) handlePlaceOrder(c *gin.Context) {
 }
 
 func (m *Module) handleMyOrders(c *gin.Context) {
-	items, err := m.Service().ListBuyerOrders(c.Request.Context(), identity.PrincipalFrom(c).UserID)
+	q, err := parseListQuery(c)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	pg, err := m.Service().ListBuyerOrders(c.Request.Context(), identity.PrincipalFrom(c).UserID, q)
+	writePage(c, pg, err)
+}
+
+func writePage(c *gin.Context, pg OrderPage, err error) {
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, pg)
 }
 
 func (m *Module) handleMyOrder(c *gin.Context) {
@@ -264,12 +273,13 @@ func (m *Module) handleUpdateItem(c *gin.Context) {
 }
 
 func (m *Module) handleTenantOrders(c *gin.Context) {
-	items, err := m.Service().ListTenantOrders(c.Request.Context(), market.TenantFrom(c), c.Query("status"))
+	q, err := parseListQuery(c)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	pg, err := m.Service().ListTenantOrders(c.Request.Context(), market.TenantFrom(c), q)
+	writePage(c, pg, err)
 }
 
 func (m *Module) handleTenantOrder(c *gin.Context) {
@@ -401,12 +411,13 @@ func (m *Module) handlePool(c *gin.Context) {
 }
 
 func (m *Module) handleBoosterOrders(c *gin.Context) {
-	items, err := m.Service().BoosterOrders(c.Request.Context(), uid(c), c.Query("status"))
+	q, err := parseListQuery(c)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	pg, err := m.Service().BoosterOrders(c.Request.Context(), uid(c), q)
+	writePage(c, pg, err)
 }
 
 func (m *Module) handleBoosterOrder(c *gin.Context) {
@@ -466,12 +477,19 @@ func (m *Module) handleDeliver(c *gin.Context) {
 // ---------- 平台后台 ----------
 
 func (m *Module) handlePlatformOrders(c *gin.Context) {
-	items, err := m.Service().PlatformOrders(c.Request.Context(), c.Query("status"))
+	q, err := parseListQuery(c)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	if v := c.Query("tenant_id"); v != "" {
+		if q.TenantID, err = strconv.ParseUint(v, 10, 64); err != nil {
+			abort(c, http.StatusBadRequest, "tenant_id 不对")
+			return
+		}
+	}
+	pg, err := m.Service().PlatformOrders(c.Request.Context(), q)
+	writePage(c, pg, err)
 }
 
 func (m *Module) handlePlatformOrder(c *gin.Context) {

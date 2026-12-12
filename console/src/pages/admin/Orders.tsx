@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus } from '../../api'
 import { STATUS, errMsg, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
+import { LoadMore, usePaged } from '../../usePaged'
 
 const TABS: { key: string; label: string; status?: BoostStatus }[] = [
   { key: 'all', label: '全部' },
@@ -19,33 +20,24 @@ const TABS: { key: string; label: string; status?: BoostStatus }[] = [
 // disputes 为 true 时是“申诉处理”页：只看申诉中的订单，打开详情直接裁定
 export default function AdminOrders({ disputes = false }: { disputes?: boolean }) {
   const { message } = App.useApp()
-  const [orders, setOrders] = useState<BoostOrder[]>([])
-  const [loading, setLoading] = useState(true)
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  // 从运营看板的商家排行点进来时只看这个商家
+  const tenantId = disputes ? 0 : Number(params.get('tenant_id')) || 0
   const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [resolving, setResolving] = useState<BoostOrder | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      setOrders(await adminApi.orders(disputes ? 'disputed' : undefined))
-    } catch (e) {
-      message.error(errMsg(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [disputes, message])
-  useEffect(() => {
-    load()
-  }, [load])
-
-  const pick = (key: string) => {
-    const s = TABS.find((t) => t.key === key)?.status
-    return s ? orders.filter((o) => o.status === s) : orders
-  }
-  const shown = (disputes ? orders : pick(tab)).filter((o) => !keyword || o.order_no.includes(keyword.trim()) || o.shop_name.includes(keyword.trim()))
+  // 筛选和搜索在服务器上做，列表按页加载
+  const fetchPage = useCallback(
+    (before?: number) => {
+      const st = disputes ? 'disputed' : TABS.find((t) => t.key === tab)?.status
+      return adminApi.orders({ status: st ? [st] : undefined, keyword, tenant_id: tenantId }, before)
+    },
+    [disputes, tab, keyword, tenantId],
+  )
+  const list = usePaged(fetchPage)
+  const load = list.reload
 
   const open = async (id: number) => {
     try {
@@ -99,7 +91,13 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
       title={disputes ? '申诉处理' : '代练订单'}
       extra={
         <Space>
-          <Input.Search placeholder="搜订单号或店铺" allowClear onSearch={setKeyword} onChange={(e) => !e.target.value && setKeyword('')} style={{ width: 240 }} />
+          <Input.Search
+            placeholder="搜订单号或店铺"
+            allowClear
+            onSearch={setKeyword}
+            onChange={(e) => !e.target.value && setKeyword('')}
+            style={{ width: 240 }}
+          />
           <Button onClick={load}>刷新</Button>
         </Space>
       }
@@ -113,12 +111,26 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
           activeKey={tab}
           onChange={setTab}
           items={TABS.map((t) => {
-            const n = pick(t.key).length
+            const n = t.status ? list.counts[t.status] || 0 : 0
             return { key: t.key, label: t.key === 'all' || !n ? t.label : `${t.label} ${n}` }
           })}
         />
       )}
-      <Table rowKey="id" columns={columns} dataSource={shown} loading={loading} pagination={{ pageSize: 20, hideOnSinglePage: true }} />
+      {tenantId > 0 && (
+        <Tag
+          closable
+          onClose={() => {
+            params.delete('tenant_id')
+            params.delete('tenant')
+            setParams(params)
+          }}
+          style={{ marginBottom: 12 }}
+        >
+          只看商家：{params.get('tenant') || `#${tenantId}`}
+        </Tag>
+      )}
+      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} />
+      <LoadMore list={list} />
 
       <Drawer
         title={detail ? `订单 ${detail.order_no}` : ''}

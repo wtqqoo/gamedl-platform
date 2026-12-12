@@ -512,7 +512,8 @@ paths:
   /me/boost-orders:
     get:
       tags: [代练-买家]
-      summary: 我的代练订单
+      summary: 我的代练订单（倒序翻页）
+      parameters: [{$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /me/boost-orders/{id}:
@@ -556,8 +557,8 @@ paths:
   /booster/orders:
     get:
       tags: [代练-打手]
-      summary: 我接的订单
-      parameters: [{$ref: '#/components/parameters/OrderStatus'}]
+      summary: 我接的订单（倒序翻页）
+      parameters: [{$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /booster/orders/{id}:
@@ -961,8 +962,8 @@ paths:
   /console/tenants/{tid}/boost-orders:
     get:
       tags: [租户后台]
-      summary: 代练订单，不含未支付的（staff）
-      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/OrderStatus'}]
+      summary: 代练订单，不含未支付的（staff，倒序翻页）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /console/tenants/{tid}/boost-orders/{id}:
@@ -1042,8 +1043,8 @@ paths:
   /console/tenants/{tid}/withdrawals:
     get:
       tags: [租户后台]
-      summary: 提现记录（admin）
-      parameters: [{$ref: '#/components/parameters/TID'}]
+      summary: 提现记录（admin，倒序翻页）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/Withdrawals'}
     post:
@@ -1137,8 +1138,13 @@ paths:
   /admin/boost-orders:
     get:
       tags: [平台后台]
-      summary: 全平台代练订单（status=disputed 看待裁定的申诉）
-      parameters: [{$ref: '#/components/parameters/OrderStatus'}]
+      summary: 全平台代练订单（倒序翻页；status=disputed 看待裁定的申诉）
+      parameters:
+        - $ref: '#/components/parameters/OrderStatus'
+        - $ref: '#/components/parameters/OrderKeyword'
+        - {name: tenant_id, in: query, schema: {type: integer}, description: 只看这个商家}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /admin/boost-orders/{id}:
@@ -1184,9 +1190,11 @@ paths:
   /admin/withdrawals:
     get:
       tags: [平台后台]
-      summary: 提现申请
+      summary: 提现申请（倒序翻页）
       parameters:
         - {name: status, in: query, schema: {type: string, enum: [pending, paying, paid, rejected]}}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: 提现列表
@@ -1196,6 +1204,7 @@ paths:
                 type: object
                 properties:
                   items: {type: array, items: {$ref: '#/components/schemas/Withdrawal'}}
+                  has_more: {type: boolean}
                   payout_channels: {type: array, items: {type: string}, description: 能自动打款的收款方式，例如 alipay}
   /admin/withdrawals/{id}/approve:
     post:
@@ -1332,7 +1341,8 @@ components:
     GID: {name: gid, in: path, required: true, schema: {type: integer}, description: 游戏 ID}
     Slug: {name: slug, in: path, required: true, schema: {type: string}, description: 店铺地址名}
     OrderNo: {name: no, in: path, required: true, schema: {type: string}, description: 支付订单号}
-    OrderStatus: {name: status, in: query, schema: {$ref: '#/components/schemas/BoostStatus'}}
+    OrderStatus: {name: status, in: query, schema: {type: string}, description: 订单状态，多个用逗号分隔（例如 waiting,in_progress），不传表示全部}
+    OrderKeyword: {name: keyword, in: query, schema: {type: string, maxLength: 64}, description: 搜订单号或店铺名，包含即可}
     BeforeID: {name: before_id, in: query, schema: {type: integer}, description: 翻页：上一页最后一条的 id}
     Limit: {name: limit, in: query, schema: {type: integer}}
 
@@ -1455,13 +1465,15 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/BoostOrder'}
     BoostOrders:
-      description: 代练订单列表
+      description: 一页代练订单。默认每页 30 条，最多 100 条
       content:
         application/json:
           schema:
             type: object
             properties:
               items: {type: array, items: {$ref: '#/components/schemas/BoostOrder'}}
+              has_more: {type: boolean, description: 后面还有，用最后一条的 id 作 before_id 取下一页}
+              counts: {type: object, additionalProperties: {type: integer}, description: 各状态的订单数，不受状态筛选、搜索和翻页影响}
     BoostOrderDetail:
       description: 代练订单和操作记录
       content:
@@ -1498,6 +1510,7 @@ components:
             type: object
             properties:
               items: {type: array, items: {$ref: '#/components/schemas/Withdrawal'}}
+              has_more: {type: boolean}
 
   schemas:
     Dashboard:
