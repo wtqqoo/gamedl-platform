@@ -111,3 +111,62 @@ func TestDashboard(t *testing.T) {
 		t.Fatalf("order paid on %s missing from daily", oldDay)
 	}
 }
+
+func TestTenantDashboard(t *testing.T) {
+	h := setup(t, 0)
+	h.boosters()
+	item := h.item() // 白银到铂金 50 元，抽佣 5%
+	work := func() uint64 {
+		oid := h.paidOrder("buyer", item, "白银", "铂金")
+		h.must(200, "boosterA", "POST", bo(oid, "/accept"), nil)
+		h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))
+		return oid
+	}
+	// 完成一单：到手 47.5，抽佣 2.5；交付后退 20 元一单：实收 30，到手 28.5，抽佣 1.5；还有一单待接
+	o1 := work()
+	h.must(200, "buyer", "POST", me(o1, "/confirm"), nil)
+	o2 := work()
+	h.must(200, "ownerA", "POST", h.conA(fmt.Sprintf("/boost-orders/%d/refund", o2)), map[string]any{"amount_cents": 2000})
+	h.paidOrder("buyer2", item, "白银", "铂金")
+
+	// 只有管理员以上能看：客服 403，不是成员 404
+	h.must(404, "boosterA", "GET", h.conA("/dashboard"), nil)
+	h.must(204, "ownerA", "PUT", h.conA("/members"), map[string]any{"phone": phones["buyer2"], "role": "staff"})
+	h.must(403, "buyer2", "GET", h.conA("/dashboard"), nil)
+	h.must(400, "ownerA", "GET", h.conA("/dashboard?days=3"), nil)
+	d := h.must(200, "ownerA", "GET", h.conA("/dashboard?days=7"), nil)
+	totals := d["totals"].(map[string]any)
+	want := map[string]float64{"orders": 3, "gmv_cents": 15000, "refund_cents": 2000, "commission_cents": 400, "income_cents": 7600,
+		"buyers": 2, "completed": 2}
+	for k, v := range want {
+		if totals[k].(float64) != v {
+			t.Errorf("totals.%s = %v, want %v", k, totals[k], v)
+		}
+	}
+	today := d["daily"].([]any)[6].(map[string]any)
+	if today["income_cents"].(float64) != 7600 || today["commission_cents"].(float64) != 400 || today["refund_cents"].(float64) != 2000 {
+		t.Fatalf("today: %v", today)
+	}
+	if todo := d["todo"].(map[string]any); todo["waiting"].(float64) != 1 || todo["disputed"].(float64) != 0 {
+		t.Fatalf("todo: %v", todo)
+	}
+	boosters := d["top_boosters"].([]any)
+	if len(boosters) != 1 || boosters[0].(map[string]any)["nickname"] != "阿强" || boosters[0].(map[string]any)["completed"].(float64) != 2 ||
+		boosters[0].(map[string]any)["amount_cents"].(float64) != 8000 {
+		t.Fatalf("top boosters: %v", boosters)
+	}
+	if len(d["top_tenants"].([]any)) != 0 {
+		t.Fatalf("tenant dashboard leaks top tenants: %v", d["top_tenants"])
+	}
+
+	// 别的商家看不到
+	h.must(404, "ownerB", "GET", h.conA("/dashboard"), nil)
+	b := h.must(200, "ownerB", "GET", h.conB("/dashboard"), nil)["totals"].(map[string]any)
+	if b["orders"].(float64) != 0 || b["income_cents"].(float64) != 0 || b["commission_cents"].(float64) != 0 {
+		t.Fatalf("tenant B totals: %v", b)
+	}
+	// 平台看板不受影响：抽佣是平台收入
+	if p := h.must(200, "admin", "GET", "/admin/dashboard?days=7", nil)["totals"].(map[string]any); p["commission_cents"].(float64) != 400 || p["income_cents"].(float64) != 0 {
+		t.Fatalf("platform totals: %v", p)
+	}
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
@@ -24,7 +25,8 @@ export default function Orders() {
   const [orders, setOrders] = useState<BoostOrder[]>([])
   const [boosters, setBoosters] = useState<Booster[]>([])
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('all')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)

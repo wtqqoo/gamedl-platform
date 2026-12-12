@@ -32,7 +32,7 @@ export default function AdminLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Layout.Sider theme="dark" width={208}>
+      <Layout.Sider theme="dark" width={208} breakpoint="md" collapsedWidth={0} zeroWidthTriggerStyle={{ top: 12 }} style={{ zIndex: 10 }}>
         <Flex align="center" style={{ height: 64, padding: '0 24px' }}>
           <Typography.Text strong style={{ fontSize: 16, color: '#fff' }}>
             平台后台
@@ -41,12 +41,12 @@ export default function AdminLayout() {
         <Menu theme="dark" mode="inline" selectedKeys={[section]} items={MENU} onClick={(e) => nav(`/admin/${e.key}`)} />
       </Layout.Sider>
       <Layout>
-        <Layout.Header style={{ background: '#fff', padding: '0 24px', borderBottom: '1px solid #f0f0f0', height: 64 }}>
+        <Layout.Header className="shell-header" style={{ background: '#fff', padding: '0 24px', borderBottom: '1px solid #f0f0f0', height: 64 }}>
           <Flex align="center" justify="space-between" style={{ height: '100%' }}>
             <Flex align="center" gap={12}>
               <Tag color="blue">平台管理员</Tag>
               {memberships.length > 0 && (
-                <Button type="link" onClick={() => nav(`/t/${memberships[0].tenant.id}/orders`)}>
+                <Button type="link" onClick={() => nav(`/t/${memberships[0].tenant.id}`)}>
                   进入商家后台
                 </Button>
               )}
@@ -59,7 +59,7 @@ export default function AdminLayout() {
             </Dropdown>
           </Flex>
         </Layout.Header>
-        <Layout.Content style={{ padding: 24 }}>
+        <Layout.Content className="shell-content" style={{ padding: 24 }}>
           <Outlet />
         </Layout.Content>
       </Layout>

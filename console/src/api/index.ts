@@ -208,6 +208,7 @@ export function tenantApi(tid: number) {
   const t = `/console/tenants/${tid}`
   return {
     info: () => request<{ tenant: Tenant; my_role: Role; effective_commission_bps: number }>(t),
+    dashboard: (days: number) => request<Dashboard>(`${t}/dashboard?days=${days}`),
 
     orders: () => items(request<{ items: BoostOrder[] }>(`${t}/boost-orders`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
@@ -260,6 +261,7 @@ export interface DashboardDay {
   gmv_cents: number
   refund_cents: number
   commission_cents: number
+  income_cents: number
 }
 
 // 运营看板：最近 days 天（北京时间，含今天）。todo 是当前待办，不随天数变
@@ -272,6 +274,7 @@ export interface Dashboard {
     gmv_cents: number
     refund_cents: number
     commission_cents: number
+    income_cents: number
     buyers: number
     completed: number
     withdraw_paid_cents: number
@@ -279,6 +282,7 @@ export interface Dashboard {
   }
   daily: DashboardDay[]
   top_tenants: { tenant_id: number; name: string; orders: number; gmv_cents: number }[]
+  top_boosters: { booster_id: number; nickname: string; completed: number; amount_cents: number }[]
   todo: { disputed: number; waiting: number; overdue: number; withdrawals_pending: number; withdrawals_paying: number }
 }
 
