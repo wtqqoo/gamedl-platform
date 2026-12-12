@@ -1,6 +1,14 @@
 // 后台用到的接口，字段说明见 server/docs/openapi.yaml。金额一律是分。
 import { request, type Tokens } from './client'
 
+// 登录第二步：验证码已发到 phone（打码），用 mfa_token 调 login2fa
+export interface SecondFactor {
+  second_factor: 'sms'
+  mfa_token: string
+  phone: string
+  sent: boolean
+}
+
 export type Role = 'owner' | 'admin' | 'staff'
 
 export interface User {
@@ -182,7 +190,13 @@ export const api = {
   sendCode: (phone: string, captchaToken: string) =>
     request<void>('/auth/sms/send', { method: 'POST', body: { phone, purpose: 'login', captcha_token: captchaToken }, auth: false }),
   smsLogin: (phone: string, code: string) => request<Tokens>('/auth/sms/login', { method: 'POST', body: { phone, code }, auth: false }),
-  login: (username: string, password: string) => request<Tokens>('/auth/login', { method: 'POST', body: { username, password }, auth: false }),
+  // 平台管理员密码正确时返回 202 和 mfa_token，要再走 login2fa
+  login: (username: string, password: string) =>
+    request<Tokens | SecondFactor>('/auth/login', { method: 'POST', body: { username, password }, auth: false }),
+  login2fa: (mfaToken: string, code: string) => request<Tokens>('/auth/login/2fa', { method: 'POST', body: { mfa_token: mfaToken, code }, auth: false }),
+  login2faResend: (mfaToken: string) => request<void>('/auth/login/2fa/resend', { method: 'POST', body: { mfa_token: mfaToken }, auth: false }),
+  // 给自己手机发确认验证码（申请提现前）
+  sendVerify: () => request<{ phone: string }>('/auth/sms/send-verify', { method: 'POST', body: {} }),
   logout: (refresh_token: string) => request<void>('/auth/logout', { method: 'POST', body: { refresh_token }, auth: false }),
   me: () => request<User>('/me'),
   myTenants: () => request<{ memberships: Membership[] | null }>('/me/tenants').then((r) => r.memberships || []),
@@ -224,7 +238,7 @@ export function tenantApi(tid: number) {
     wallet: () => request<Wallet>(`${t}/wallet`),
     entries: (before?: number) => items(request<{ items: LedgerEntry[] }>(`${t}/wallet/entries?limit=50${before ? '&before_id=' + before : ''}`)),
     withdrawals: () => items(request<{ items: Withdrawal[] }>(`${t}/withdrawals`)),
-    withdraw: (body: { amount_cents: number; payee_channel: string; payee_name: string; payee_account: string; note?: string }) =>
+    withdraw: (body: { amount_cents: number; payee_channel: string; payee_name: string; payee_account: string; note?: string; sms_code: string }) =>
       request<Withdrawal>(`${t}/withdrawals`, { method: 'POST', body }),
   }
 }

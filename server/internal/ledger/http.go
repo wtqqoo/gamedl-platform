@@ -123,8 +123,33 @@ func (m *Module) handleRequestWithdrawal(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "提现要由店主本人申请，平台管理员不能代申请"})
 		return
 	}
-	var in WithdrawInput
-	if !bind(c, &in) {
+	var req struct {
+		WithdrawInput
+		SMSCode string `json:"sms_code"`
+	}
+	if !bind(c, &req) {
+		return
+	}
+	in := req.WithdrawInput
+	// 先检查填写的内容，免得验证码被用掉后才提示金额不对
+	if err := in.validate(m.cfg.MinWithdrawCents); err != nil {
+		writeErr(c, err)
+		return
+	}
+	// 收款账号由申请人填写，店主账号被盗时钱可能被提走：要用发到店主本人手机的验证码确认
+	if strings.TrimSpace(req.SMSCode) == "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "请输入发到你手机上的验证码"})
+		return
+	}
+	switch err := m.cfg.Identity.VerifyOwnCode(c.Request.Context(), identity.PrincipalFrom(c).UserID, req.SMSCode); {
+	case errors.Is(err, identity.ErrCodeInvalid):
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	case errors.Is(err, identity.ErrNoPhone):
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "请先绑定手机号再申请提现"})
+		return
+	case err != nil:
+		writeErr(c, err)
 		return
 	}
 	w, err := m.Service().RequestWithdrawal(c.Request.Context(), market.TenantFrom(c), identity.PrincipalFrom(c).UserID, in)

@@ -94,6 +94,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	accounts, err := identity.New(identity.Config{
 		DB: db, JWTSecret: "test-secret-test-secret-test-secret!!", Roles: []identity.Role{"user", market.PlatformAdmin}, DisableRateLimit: true,
 		SMS: h.sms, AllowSignup: true, SignupRole: "user",
+		SecondFactor: func(u identity.User) bool { return u.Role == market.PlatformAdmin }, // 和 main.go 一致
 		DeleteAccountCheck: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
 			if err := mk.AccountDeletionCheck(ctx, tx, u); err != nil {
 				return err
@@ -188,7 +189,14 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		if _, err := accounts.Service().CreateUser(ctx, identity.NewUser{Role: role, Username: user, Password: "password123", Phone: phone}); err != nil {
 			t.Fatal(err)
 		}
-		_, m := h.call("", "POST", "/auth/login", map[string]string{"username": phone, "password": "password123"})
+		code, m := h.call("", "POST", "/auth/login", map[string]string{"username": phone, "password": "password123"})
+		if user == "admin" {
+			// 平台管理员要第二步短信验证
+			if code != 202 {
+				t.Fatalf("admin password step = %d %v", code, m)
+			}
+			_, m = h.call("", "POST", "/auth/login/2fa", map[string]string{"mfa_token": m["mfa_token"].(string), "code": h.sms.LastCode(phone, identity.PurposeLogin2FA)})
+		}
 		h.tok[user] = m["access_token"].(string)
 	}
 
@@ -429,4 +437,15 @@ func (h *harness) upload(user string) string {
 // shot 是带一张本人上传截图的说明。
 func (h *harness) shot(user string) map[string]any {
 	return map[string]any{"note": "打到铂金了", "images": []string{h.upload(user)}}
+}
+
+// withdraw 申请提现：先让 user 给自己手机发确认验证码，再带上验证码提交。
+func (h *harness) withdraw(want int, user, path string, body map[string]any) map[string]any {
+	h.t.Helper()
+	h.must(200, user, "POST", "/auth/sms/send-verify", nil)
+	b := map[string]any{"sms_code": h.sms.LastCode(phones[user], identity.PurposeVerify)}
+	for k, v := range body {
+		b[k] = v
+	}
+	return h.must(want, user, "POST", path, b)
 }

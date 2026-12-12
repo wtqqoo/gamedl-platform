@@ -93,6 +93,8 @@ func run() error {
 		Roles:       []identity.Role{"user", market.PlatformAdmin},
 		AllowSignup: true,
 		SignupRole:  "user",
+		// 平台管理员能批准打款、裁定纠纷：密码登录后还要输入发到本人手机的验证码
+		SecondFactor: func(u identity.User) bool { return u.Role == market.PlatformAdmin },
 		// 注销账号：店主、平台管理员、还有进行中代练的不能注销；注销后清理商家成员、打手身份和游戏账号密码
 		DeleteAccountCheck: func(ctx context.Context, tx *sql.Tx, u identity.User) error {
 			if err := mk.AccountDeletionCheck(ctx, tx, u); err != nil {
@@ -115,6 +117,7 @@ func run() error {
 	if idCfg.SMS, err = newSMS(dev); err != nil {
 		return err
 	}
+	devSMS, _ := idCfg.SMS.(*identity.MockSMS) // 开发模式的模拟短信，端到端测试从这里读验证码
 	// 发短信前要先过图形验证码，防止被脚本刷短信。开发模式下也开着，和线上行为一致。
 	capCfg := captcha.Config{Limit: ratelimit.New(3*time.Second, 20).Allow}
 	var uploadLimit ratelimit.Limiter // 为 nil 时 media 用进程内的默认限流
@@ -241,6 +244,9 @@ func run() error {
 	imgCaptcha.RegisterRoutes(api)
 	if localUploads != nil {
 		localUploads.RegisterRoutes(api)
+	}
+	if dev && devSMS != nil {
+		registerDevRoutes(api, devSMS)
 	}
 	med.RegisterRoutes(api)
 	ntf.RegisterRoutes(api)

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { App, Button, Flex, Form, Input, Modal, Segmented, Typography } from 'antd'
-import { api } from '../api'
-import { setTokens } from '../api/client'
+import { api, type SecondFactor } from '../api'
+import { ApiError, setTokens } from '../api/client'
 import { useSession } from '../session'
 import { errMsg } from '../format'
 
@@ -19,6 +19,9 @@ export default function Login() {
   const [capOpen, setCapOpen] = useState(false)
   const [capAnswer, setCapAnswer] = useState('')
   const [sending, setSending] = useState(false)
+  // 平台管理员：密码对了以后的第二步短信验证
+  const [mfa, setMfa] = useState<SecondFactor | null>(null)
+  const [mfaCode, setMfaCode] = useState('')
 
   useEffect(() => {
     if (!count) return
@@ -64,13 +67,78 @@ export default function Login() {
   const submit = async (v: { phone: string; password?: string; code?: string }) => {
     setBusy(true)
     try {
-      setTokens(mode === 'password' ? await api.login(v.phone, v.password!) : await api.smsLogin(v.phone, v.code!))
+      if (mode === 'sms') {
+        setTokens(await api.smsLogin(v.phone, v.code!))
+        return
+      }
+      const r = await api.login(v.phone, v.password!)
+      if ('mfa_token' in r) {
+        setMfa(r)
+        setMfaCode('')
+        setCount(r.sent ? 60 : 0)
+        return
+      }
+      setTokens(r)
     } catch (e) {
       message.error(errMsg(e))
     } finally {
       setBusy(false)
     }
   }
+
+  const submitMfa = async () => {
+    if (!mfa || mfaCode.length < 6) return
+    setBusy(true)
+    try {
+      setTokens(await api.login2fa(mfa.mfa_token, mfaCode))
+    } catch (e) {
+      message.error(errMsg(e))
+      // 过期了就回到输入密码
+      if (e instanceof ApiError && e.status === 401) setMfa(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resendMfa = async () => {
+    if (!mfa) return
+    try {
+      await api.login2faResend(mfa.mfa_token)
+      message.success('验证码已发送')
+      setCount(60)
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
+  const mfaStep = mfa && (
+    <>
+      <Typography.Title level={3}>手机验证</Typography.Title>
+      <Typography.Paragraph type="secondary">平台管理员登录需要短信验证，验证码已发到 {mfa.phone}。</Typography.Paragraph>
+      <Flex vertical gap={16}>
+        <Flex gap={8}>
+          <Input
+            size="large"
+            autoFocus
+            placeholder="6 位验证码"
+            maxLength={6}
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))}
+            onPressEnter={submitMfa}
+          />
+          <Button size="large" onClick={resendMfa} disabled={count > 0} style={{ width: 128, flex: 'none' }}>
+            {count ? `${count} 秒后重发` : '重新发送'}
+          </Button>
+        </Flex>
+        <Button type="primary" size="large" block loading={busy} disabled={mfaCode.length < 6} onClick={submitMfa}>
+          验证并登录
+        </Button>
+        <Button type="link" onClick={() => setMfa(null)}>
+          返回重新输入密码
+        </Button>
+      </Flex>
+    </>
+  )
 
   return (
     <Flex style={{ minHeight: '100vh' }}>
@@ -86,7 +154,10 @@ export default function Login() {
       >
         <Typography.Paragraph type="secondary">防止有人冒用手机号刷短信。看不清可以点图片换一张。</Typography.Paragraph>
         <Flex gap={12} align="center">
-          <div onClick={loadCaptcha} style={{ width: 120, height: 44, flex: 'none', cursor: 'pointer', borderRadius: 6, overflow: 'hidden', background: '#f5f5f5' }}>
+          <div
+            onClick={loadCaptcha}
+            style={{ width: 120, height: 44, flex: 'none', cursor: 'pointer', borderRadius: 6, overflow: 'hidden', background: '#f5f5f5' }}
+          >
             {cap && <img src={cap.image} alt="图形验证码" width={120} height={44} />}
           </div>
           <Input
@@ -108,41 +179,45 @@ export default function Login() {
       </Flex>
       <Flex align="center" justify="center" style={{ width: 480, background: '#fff' }}>
         <div style={{ width: 360 }}>
-          <Typography.Title level={3}>登录</Typography.Title>
-          <Segmented
-            block
-            value={mode}
-            onChange={(v) => setMode(v as 'password' | 'sms')}
-            options={[
-              { label: '密码登录', value: 'password' },
-              { label: '验证码登录', value: 'sms' },
-            ]}
-            style={{ marginBottom: 24 }}
-          />
-          <Form form={form} layout="vertical" size="large" onFinish={submit} requiredMark={false}>
-            <Form.Item name="phone" label="手机号" rules={[{ required: true, pattern: /^1\d{10}$/, message: '请输入正确的手机号' }]}>
-              <Input placeholder="手机号" maxLength={11} />
-            </Form.Item>
-            {mode === 'password' ? (
-              <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
-                <Input.Password placeholder="密码" />
-              </Form.Item>
-            ) : (
-              <Form.Item label="验证码" required>
-                <Flex gap={8}>
-                  <Form.Item name="code" noStyle rules={[{ required: true, message: '请输入验证码' }]}>
-                    <Input placeholder="验证码" maxLength={6} />
+          {mfaStep || (
+            <>
+              <Typography.Title level={3}>登录</Typography.Title>
+              <Segmented
+                block
+                value={mode}
+                onChange={(v) => setMode(v as 'password' | 'sms')}
+                options={[
+                  { label: '密码登录', value: 'password' },
+                  { label: '验证码登录', value: 'sms' },
+                ]}
+                style={{ marginBottom: 24 }}
+              />
+              <Form form={form} layout="vertical" size="large" onFinish={submit} requiredMark={false}>
+                <Form.Item name="phone" label="手机号" rules={[{ required: true, pattern: /^1\d{10}$/, message: '请输入正确的手机号' }]}>
+                  <Input placeholder="手机号" maxLength={11} />
+                </Form.Item>
+                {mode === 'password' ? (
+                  <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
+                    <Input.Password placeholder="密码" />
                   </Form.Item>
-                  <Button onClick={send} disabled={count > 0} style={{ width: 128 }}>
-                    {count ? `${count} 秒后重发` : '获取验证码'}
-                  </Button>
-                </Flex>
-              </Form.Item>
-            )}
-            <Button type="primary" htmlType="submit" block loading={busy}>
-              登录
-            </Button>
-          </Form>
+                ) : (
+                  <Form.Item label="验证码" required>
+                    <Flex gap={8}>
+                      <Form.Item name="code" noStyle rules={[{ required: true, message: '请输入验证码' }]}>
+                        <Input placeholder="验证码" maxLength={6} />
+                      </Form.Item>
+                      <Button onClick={send} disabled={count > 0} style={{ width: 128 }}>
+                        {count ? `${count} 秒后重发` : '获取验证码'}
+                      </Button>
+                    </Flex>
+                  </Form.Item>
+                )}
+                <Button type="primary" htmlType="submit" block loading={busy}>
+                  登录
+                </Button>
+              </Form>
+            </>
+          )}
         </div>
       </Flex>
     </Flex>

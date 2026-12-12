@@ -139,6 +139,10 @@ func (m *Module) handleSMSLogin(c *gin.Context) {
 	case u.Disabled:
 		abort(c, http.StatusForbidden, "账号已停用")
 		return
+	case m.needsSecondFactor(u):
+		// 只凭手机验证码只有一重验证，这类账号必须用密码加验证码登录
+		abort(c, http.StatusForbidden, "这个账号请用密码登录")
+		return
 	}
 	resp, err := m.newTokens(ctx, svc, u)
 	if err != nil {

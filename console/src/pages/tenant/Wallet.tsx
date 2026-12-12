@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Col, Form, Input, InputNumber, Modal, Radio, Row, Statistic, Table, Tabs, Tag, Typography } from 'antd'
+import { App, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Radio, Row, Statistic, Table, Tabs, Tag, Typography } from 'antd'
 import { useTenant } from '../../layouts/TenantLayout'
-import type { LedgerEntry, Wallet, Withdrawal } from '../../api'
+import { api as rootApi, type LedgerEntry, type Wallet, type Withdrawal } from '../../api'
 import { BUCKET, LEDGER_KIND, errMsg, fullTime, yuan } from '../../format'
 
 const MIN_WITHDRAW = 100
@@ -18,6 +18,30 @@ export default function WalletPage() {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
+  // 提现要用发到店主本人手机的验证码确认
+  const [count, setCount] = useState(0)
+  const [codePhone, setCodePhone] = useState('')
+  const [sending, setSending] = useState(false)
+
+  useEffect(() => {
+    if (!count) return
+    const t = setTimeout(() => setCount(count - 1), 1000)
+    return () => clearTimeout(t)
+  }, [count])
+
+  const sendCode = async () => {
+    setSending(true)
+    try {
+      const r = await rootApi.sendVerify()
+      setCodePhone(r.phone)
+      setCount(60)
+      message.success(`验证码已发到 ${r.phone}`)
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setSending(false)
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -42,7 +66,14 @@ export default function WalletPage() {
     const v = await form.validateFields()
     setBusy(true)
     try {
-      await api.withdraw({ amount_cents: Math.round(v.amount * 100), payee_channel: v.channel, payee_name: v.name, payee_account: v.account, note: v.note })
+      await api.withdraw({
+        amount_cents: Math.round(v.amount * 100),
+        payee_channel: v.channel,
+        payee_name: v.name,
+        payee_account: v.account,
+        note: v.note,
+        sms_code: v.sms_code,
+      })
       message.success('提现申请已提交，平台审核后转账')
       setOpen(false)
       form.resetFields()
@@ -167,6 +198,16 @@ export default function WalletPage() {
           </Form.Item>
           <Form.Item name="note" label="备注">
             <Input maxLength={100} placeholder="选填，例如开户行" />
+          </Form.Item>
+          <Form.Item label="短信验证码" required extra={codePhone ? `验证码已发到 ${codePhone}，5 分钟内有效` : '为了资金安全，验证码发到你登录账号绑定的手机'}>
+            <Flex gap={8}>
+              <Form.Item name="sms_code" noStyle rules={[{ required: true, message: '请输入验证码' }]}>
+                <Input maxLength={6} placeholder="6 位验证码" aria-label="短信验证码" />
+              </Form.Item>
+              <Button onClick={sendCode} loading={sending} disabled={count > 0} style={{ width: 128, flex: 'none' }}>
+                {count ? `${count} 秒后重发` : '获取验证码'}
+              </Button>
+            </Flex>
           </Form.Item>
         </Form>
       </Modal>
