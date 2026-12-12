@@ -31,18 +31,20 @@ import (
 	"gameplatform/internal/market"
 	"gameplatform/internal/media"
 	"gameplatform/internal/notify"
+	"gameplatform/internal/tenantpush"
 )
 
 func init() { gin.SetMode(gin.ReleaseMode) }
 
 type harness struct {
-	t   *testing.T
-	db  *sql.DB
-	ts  *httptest.Server
-	r   *gin.Engine
-	tok map[string]string
-	bst *boost.Module
-	led *ledger.Module
+	t    *testing.T
+	db   *sql.DB
+	ts   *httptest.Server
+	r    *gin.Engine
+	tok  map[string]string
+	bst  *boost.Module
+	led  *ledger.Module
+	push *tenantpush.Module
 	// skew 是加到代练模块时钟上的偏移（纳秒），用来测超时。
 	skew atomic.Int64
 	// paySkew 是加到支付模块时钟上的偏移，用来测异步退款的定时查询。
@@ -83,7 +85,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, ledger.Migrate, boost.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			t.Fatal(err)
 		}
@@ -164,7 +166,11 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.bst, err = boost.New(boost.Config{DB: db, Identity: accounts, Payment: pay, Market: mk, Ledger: led, Media: med, Notify: ntf, CredentialKey: bytes.Repeat([]byte{1}, 32),
+	// 测试里的机器人是本地 httptest 地址，放行
+	if h.push, err = tenantpush.New(tenantpush.Config{DB: db, Market: mk, CheckURL: func(string) error { return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	if h.bst, err = boost.New(boost.Config{DB: db, Identity: accounts, Payment: pay, Market: mk, Ledger: led, Media: med, Notify: ntf, Push: h.push, CredentialKey: bytes.Repeat([]byte{1}, 32),
 		Now: func() time.Time { return time.Now().Add(time.Duration(h.skew.Load())) }}); err != nil {
 		t.Fatal(err)
 	}
@@ -179,6 +185,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	mk.RegisterRoutes(api)
 	led.RegisterRoutes(api)
 	h.bst.RegisterRoutes(api)
+	h.push.RegisterRoutes(api)
 
 	ctx := context.Background()
 	for user, phone := range phones {

@@ -56,6 +56,7 @@ import (
 	"gameplatform/internal/media"
 	"gameplatform/internal/notify"
 	"gameplatform/internal/ops"
+	"gameplatform/internal/tenantpush"
 )
 
 func main() {
@@ -75,7 +76,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, ledger.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, ledger.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			return err
 		}
@@ -211,11 +212,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	push, err := tenantpush.New(tenantpush.Config{DB: db, Market: mk})
+	if err != nil {
+		return err
+	}
 	led, err := ledger.New(ledger.Config{DB: db, Identity: accounts, Market: mk, Notify: ntf, Payouts: payouts})
 	if err != nil {
 		return err
 	}
-	if bst, err = boost.New(boost.Config{DB: db, Identity: accounts, Payment: pay, Market: mk, Ledger: led, Media: med, Notify: ntf, CredentialKey: credKey}); err != nil {
+	if bst, err = boost.New(boost.Config{DB: db, Identity: accounts, Payment: pay, Market: mk, Ledger: led, Media: med, Notify: ntf, Push: push, CredentialKey: credKey}); err != nil {
 		return err
 	}
 
@@ -257,6 +262,7 @@ func run() error {
 	mk.RegisterRoutes(api)
 	led.RegisterRoutes(api)
 	bst.RegisterRoutes(api)
+	push.RegisterRoutes(api)
 
 	addr := os.Getenv("ADDR")
 	if addr == "" {
@@ -270,6 +276,7 @@ func run() error {
 	go bst.Service().RunSweeper(ctx, time.Minute)
 	go runPaymentSync(ctx, pay, led, time.Minute)
 	go monitor.Run(ctx, alertEvery)
+	go push.Run(ctx, 5*time.Second)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

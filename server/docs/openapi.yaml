@@ -1040,6 +1040,55 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Dashboard'}
+  /console/tenants/{tid}/webhook:
+    get:
+      tags: [租户后台]
+      summary: 群机器人推送设置（admin）。是否已设置、哪家平台、打码后的地址、最近 20 条推送记录
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 当前设置
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookSettings'}
+    put:
+      tags: [租户后台]
+      summary: 设置群机器人地址（admin）。只接受企业微信、钉钉、飞书的机器人地址；先发一条测试消息，发成功才保存
+      description: >-
+        之后新订单、买家申诉、退款、订单完成会推送到这个群。钉钉、飞书机器人要在安全设置里加自定义关键词（见返回的 keyword）。
+        测试消息发不出去时返回 400，error 里有渠道的错误和排查提示。
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: {type: string, maxLength: 512}
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookSettings'}
+        '400': {description: 地址不对，或测试消息没发出去}
+    delete:
+      tags: [租户后台]
+      summary: 关闭群推送（admin）。还没发出的消息不再发送
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '204': {description: 已关闭}
+  /console/tenants/{tid}/webhook/test:
+    post:
+      tags: [租户后台]
+      summary: 给已保存的群机器人发一条测试消息（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '204': {description: 已发送}
+        '400': {description: 没发出去，error 里有原因}
+        '404': {description: 还没有设置群机器人}
   /console/tenants/{tid}/withdrawals:
     get:
       tags: [租户后台]
@@ -1513,6 +1562,27 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    WebhookSettings:
+      type: object
+      properties:
+        configured: {type: boolean}
+        platform: {type: string, enum: [wecom, dingtalk, feishu]}
+        url_masked: {type: string, description: 只露出域名和密钥最后 4 位}
+        updated_at: {type: string, format: date-time}
+        keyword: {type: string, description: 钉钉、飞书机器人要加的自定义关键词，每条消息都带着它}
+        recent:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              kind: {type: string, description: 例如 boost.paid、boost.disputed}
+              text: {type: string}
+              status: {type: string, enum: [pending, sent, failed]}
+              attempts: {type: integer}
+              last_error: {type: string}
+              created_at: {type: string, format: date-time}
+              sent_at: {type: string, format: date-time}
     Dashboard:
       type: object
       properties:

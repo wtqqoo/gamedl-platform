@@ -6,6 +6,7 @@
 package boost
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
@@ -23,6 +24,7 @@ import (
 	"gameplatform/internal/market"
 	"gameplatform/internal/media"
 	"gameplatform/internal/notify"
+	"gameplatform/internal/tenantpush"
 )
 
 // 代练订单状态
@@ -59,6 +61,8 @@ type Config struct {
 	Media *media.Module
 	// Notify 在订单关键节点发站内通知。
 	Notify *notify.Module
+	// Push 可选：新订单、申诉、退款、完成时推到商家自己的群机器人。
+	Push *tenantpush.Module
 	// CredentialKey 是加密买家游戏账号的 AES-256 密钥（32 字节），只从环境变量读取。
 	CredentialKey []byte
 	// AcceptTimeout：付款后这么久没人接单，自动全额退款。默认 24 小时。
@@ -111,14 +115,22 @@ func Migrate(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	drv, err := migratemysql.WithInstance(db, &migratemysql.Config{MigrationsTable: MigrationsTable})
+	// 用一个单独的连接迁移，做完关掉；WithInstance 会一直占着一个连接不还
+	conn, err := db.Conn(context.Background())
 	if err != nil {
+		return err
+	}
+	drv, err := migratemysql.WithConnection(context.Background(), conn, &migratemysql.Config{MigrationsTable: MigrationsTable})
+	if err != nil {
+		conn.Close()
 		return err
 	}
 	mg, err := migrate.NewWithInstance("iofs", src, "mysql", drv)
 	if err != nil {
+		drv.Close()
 		return err
 	}
+	defer mg.Close()
 	if err := mg.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("boost: migrate: %w", err)
 	}

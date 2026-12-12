@@ -31,16 +31,42 @@ var noticeText = map[string]struct{ title, body string }{
 	"resolved_release": {"申诉已处理", "%s，平台判定代练已完成"},
 }
 
+// pushHead 是推到商家群机器人的事件和第一行文字（见 tenantpush）。
+var pushHead = map[string]string{
+	"paid":             "有新的代练订单，等待接单",
+	"disputed":         "买家发起申诉，请尽快处理",
+	"refunded":         "订单已退款",
+	"resolved_release": "申诉已处理，平台判定代练已完成",
+	"confirmed":        "买家已验收，订单完成",
+	"auto_confirmed":   "订单已自动验收，订单完成",
+}
+
+// yuan 把分写成“¥240”或“¥240.50”。
+func yuan(cents int64) string {
+	if cents%100 == 0 {
+		return fmt.Sprintf("¥%d", cents/100)
+	}
+	return fmt.Sprintf("¥%d.%02d", cents/100, cents%100)
+}
+
 func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a Actor, typ string) error {
 	text, ok := noticeText[typ]
 	if !ok {
 		return nil
 	}
 	var buyer, tenant, boosterUser uint64
-	var title string
-	if err := tx.QueryRowContext(ctx, `SELECT b.buyer_id, b.tenant_id, IFNULL(u.user_id, 0), b.title
- FROM boost_orders b LEFT JOIN boosters u ON u.id = b.booster_id WHERE b.id = ?`, orderID).Scan(&buyer, &tenant, &boosterUser, &title); err != nil {
+	var title, orderNo, shop string
+	var amount int64
+	if err := tx.QueryRowContext(ctx, `SELECT b.buyer_id, b.tenant_id, IFNULL(u.user_id, 0), b.title, b.order_no, b.amount_cents, s.name
+ FROM boost_orders b JOIN shops s ON s.id = b.shop_id LEFT JOIN boosters u ON u.id = b.booster_id WHERE b.id = ?`, orderID).
+		Scan(&buyer, &tenant, &boosterUser, &title, &orderNo, &amount, &shop); err != nil {
 		return err
+	}
+	if head, ok := pushHead[typ]; ok && m.cfg.Push != nil {
+		text := fmt.Sprintf("%s\n店铺：%s\n订单：%s\n金额：%s\n订单号：%s", head, shop, title, yuan(amount), orderNo)
+		if err := m.cfg.Push.Enqueue(ctx, tx, tenant, "boost."+typ, text); err != nil {
+			return err
+		}
 	}
 	ms := m.cfg.Market.Service()
 	staff := func() ([]uint64, error) {
