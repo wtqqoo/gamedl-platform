@@ -55,9 +55,10 @@ export function usePaged<T extends { id: number }>(fetchPage: (beforeId?: number
 }
 
 // 订单列表的查询参数
-export function orderQuery(status?: readonly string[], beforeId?: number) {
+export function orderQuery(status?: readonly string[], beforeId?: number, keyword?: string) {
   const q: string[] = []
   if (status?.length) q.push('status=' + status.join(','))
+  if (keyword?.trim()) q.push('keyword=' + encodeURIComponent(keyword.trim()))
   if (beforeId) q.push('before_id=' + beforeId)
   return q.length ? '?' + q.join('&') : ''
 }

@@ -66,13 +66,16 @@ func TestOrderListPaging(t *testing.T) {
 	h.must(400, "buyer", "GET", "/me/boost-orders?status=bogus", nil)
 	h.must(400, "buyer", "GET", "/me/boost-orders?before_id=x", nil)
 
-	// 搜索：订单号、店铺名；% 按字面匹配
+	// 搜索：订单号、店铺名、商品标题；% 按字面匹配
 	no := h.must(200, "buyer", "GET", fmt.Sprintf("/me/boost-orders/%d", paid[1]), nil)["order_no"].(string)
 	if items := h.must(200, "buyer", "GET", "/me/boost-orders?keyword="+no[len(no)-8:], nil)["items"].([]any); len(items) != 1 || id(items[0].(map[string]any)) != paid[1] {
 		t.Fatalf("search by order no: %v", items)
 	}
 	if items := h.must(200, "buyer", "GET", "/me/boost-orders?keyword=A%20%E4%BB%A3%E7%BB%83", nil)["items"].([]any); len(items) != 6 {
 		t.Fatalf("search by shop: %d", len(items))
+	}
+	if items := h.must(200, "buyer", "GET", "/me/boost-orders?keyword=%E7%8E%8B%E8%80%85%E8%8D%A3%E8%80%80", nil)["items"].([]any); len(items) != 6 { // 订单标题里的游戏名“王者荣耀”
+		t.Fatalf("search by title: %d", len(items))
 	}
 	if items := h.must(200, "buyer", "GET", "/me/boost-orders?keyword=%25", nil)["items"].([]any); len(items) != 0 {
 		t.Fatalf("%% should match literally: %d", len(items))

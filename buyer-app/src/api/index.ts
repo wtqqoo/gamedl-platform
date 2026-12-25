@@ -347,7 +347,8 @@ export const api = {
   shopCompanions: (slug: string) =>
     request<{ items: Companion[] }>(`/market/shops/${encodeURIComponent(slug)}/companions`, { auth: false }),
   // 倒序翻页，status 可以传多个；counts 是各状态的订单数
-  myOrders: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before)),
+  myOrders: (status?: readonly BoostStatus[], before?: number, keyword?: string) =>
+    request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before, keyword)),
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
   review: (id: number, rating: number, content: string) =>
