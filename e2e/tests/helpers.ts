@@ -72,3 +72,37 @@ export const modalConfirm = (page: Page) => page.locator('.uni-modal:visible .un
 
 // uni-app 的 input 外面包了一层，占位文字不在 input 上
 export const uniInput = (page: Page, placeholder: string) => page.locator('uni-input', { hasText: placeholder }).locator('input')
+
+// 平台管理员要密码 + 短信两步登录：用接口登好，把令牌放进平台后台的 localStorage。
+// 同一个手机号 60 秒内不会再发新验证码（沿用上一条，而上一条已经用掉了），所以几个测试文件共用一次登录：
+// 主流程在页面上登录后调 rememberAdmin 记下令牌，后面的测试直接用。
+let adminTokens: Promise<{ access_token: string; refresh_token: string }> | undefined
+export async function rememberAdmin(page: Page) {
+  const raw = await page.evaluate(() => localStorage.getItem('console.auth'))
+  const a = JSON.parse(raw || '{}') as { access?: string; refresh?: string }
+  if (a.access && a.refresh) adminTokens = Promise.resolve({ access_token: a.access, refresh_token: a.refresh })
+}
+export async function adminConsole(browser: Browser): Promise<BrowserContext> {
+  adminTokens ??= (async () => {
+    const r = await fetch(`${API}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: ADMIN.phone, password: ADMIN.password }),
+    })
+    expect(r.status, 'admin login step 1').toBe(202)
+    const { mfa_token } = (await r.json()) as { mfa_token: string }
+    const r2 = await fetch(`${API}/auth/login/2fa`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mfa_token, code: await lastSMS(ADMIN.phone, 'login_2fa') }),
+    })
+    expect(r2.status, 'admin login step 2').toBe(200)
+    return (await r2.json()) as { access_token: string; refresh_token: string }
+  })()
+  const t = await adminTokens
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await ctx.addInitScript((t) => {
+    localStorage.setItem('console.auth', JSON.stringify({ access: t.access_token, refresh: t.refresh_token }))
+  }, t)
+  return ctx
+}

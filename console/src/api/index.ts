@@ -380,6 +380,7 @@ export function tenantApi(tid: number) {
   const t = `/console/tenants/${tid}`
   return {
     info: () => request<{ tenant: Tenant; my_role: Role; effective_commission_bps: number }>(t),
+    announcements: () => request<{ notices: Announcement[] }>(`${t}/announcements`).then((r) => r.notices),
     dashboard: (days: number) => request<Dashboard>(`${t}/dashboard?days=${days}`),
 
     orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
@@ -511,7 +512,31 @@ export const adminApi = {
   payout: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/payout`, { method: 'POST', body: { note } }),
   approve: (id: number, external_ref: string, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/approve`, { method: 'POST', body: { external_ref, note } }),
   reject: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/reject`, { method: 'POST', body: { note } }),
+  announcements: () => items(request<{ items: Announcement[] }>('/admin/announcements')),
+  saveAnnouncement: (id: number, body: AnnouncementInput) =>
+    id
+      ? request<Announcement>(`/admin/announcements/${id}`, { method: 'PUT', body })
+      : request<Announcement>('/admin/announcements', { method: 'POST', body }),
+  deleteAnnouncement: (id: number) => request<void>(`/admin/announcements/${id}`, { method: 'DELETE' }),
 
   summary: () => request<LedgerSummary>('/admin/ledger/summary'),
   entries: (before?: number) => entryPage(request(`/admin/ledger/entries${qs({ limit: ENTRY_PAGE, before_id: before })}`)),
+}
+
+// 平台公告和首页横幅。横幅只在买家 App 首页；公告按 audience 给买家、商家或都显示
+export interface AnnouncementInput {
+  kind: 'banner' | 'notice'
+  audience: 'buyer' | 'tenant' | 'all'
+  title: string
+  body: string
+  image_url: string
+  link: string
+  sort: number
+  active: boolean
+  starts_at: string | null
+  ends_at: string | null
+}
+export interface Announcement extends AnnouncementInput {
+  id: number
+  created_at: string
 }

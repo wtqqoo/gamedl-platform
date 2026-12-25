@@ -20,6 +20,7 @@ import (
 //	GET  /market/games                       上架的游戏
 //	GET  /market/games/:code/shops           提供该游戏代练、陪玩、租号或卖号的店铺
 //	GET  /market/shops/:slug                 店铺首页：店铺信息 + 游戏
+//	GET  /market/announcements               首页横幅和买家公告（见 announcements.go）
 //
 // 当前用户（需登录）：
 //
@@ -41,6 +42,7 @@ import (
 //	PUT    /console/tenants/:tid/shops/:sid/games/:gid   上架游戏或修改展示设置        admin
 //	DELETE /console/tenants/:tid/shops/:sid/games/:gid   下架游戏                      admin
 //	GET    /console/tenants/:tid/orders                  本租户的支付订单              staff
+//	GET    /console/tenants/:tid/announcements           平台给商家的公告              staff
 //
 // 平台后台（需登录，角色 platform_admin）：
 //
@@ -50,6 +52,7 @@ import (
 //	GET   /admin/games                                   游戏字典（含下架）
 //	POST  /admin/games                                   新增游戏
 //	PUT   /admin/games/:gid                              修改游戏
+//	GET / POST /admin/announcements, PUT / DELETE /admin/announcements/:aid  公告和横幅
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 
@@ -57,6 +60,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	pub.GET("/games", m.handlePublicGames)
 	pub.GET("/games/:code/shops", m.handleShopsForGame)
 	pub.GET("/shops/:slug", m.handlePublicShop)
+	pub.GET("/announcements", m.handlePublicAnnouncements)
 
 	r.GET("/me/tenants", auth, m.handleMyTenants)
 
@@ -76,6 +80,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.PUT("/shops/:sid/games/:gid", admin, m.handleSetShopGame)
 	con.DELETE("/shops/:sid/games/:gid", admin, m.handleRemoveShopGame)
 	con.GET("/orders", staff, m.handleTenantOrders)
+	con.GET("/announcements", staff, m.handleTenantAnnouncements)
 
 	adm := r.Group("/admin", auth, identity.RequireRole(PlatformAdmin))
 	adm.GET("/tenants", m.handleListTenants)
@@ -84,6 +89,10 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/games", m.handleAdminGames)
 	adm.POST("/games", m.handleCreateGame)
 	adm.PUT("/games/:gid", m.handleUpdateGame)
+	adm.GET("/announcements", m.handleAdminAnnouncements)
+	adm.POST("/announcements", m.handleSaveAnnouncement)
+	adm.PUT("/announcements/:aid", m.handleSaveAnnouncement)
+	adm.DELETE("/announcements/:aid", m.handleDeleteAnnouncement)
 }
 
 // ---------- 权限 ----------

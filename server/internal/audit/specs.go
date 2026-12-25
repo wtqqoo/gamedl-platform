@@ -65,6 +65,15 @@ func yuan(c int64) string {
 	return fmt.Sprintf("¥%d.%02d", c/100, c%100)
 }
 
+const annLookup = `SELECT 0, title FROM announcements WHERE id = ?`
+
+func annKind(d Detail) string {
+	if d.str("kind") == "banner" {
+		return "发布首页横幅"
+	}
+	return "发布公告"
+}
+
 func withNote(s, note string) string {
 	if note = strings.TrimSpace(note); note != "" {
 		return s + "，备注：" + note
@@ -136,6 +145,19 @@ var Specs = []Spec{
 		IDParam: "id", Fields: []string{"note"}, Lookup: withdrawalLookup,
 		Summary: func(d Detail) string { return withNote(d.Ref+" 驳回", d.str("note")) }},
 
+	{Method: "POST", Path: "/admin/announcements", Action: "announcement.create", Label: "发布公告", Target: "announcement",
+		IDFromResponse: true, Fields: []string{"kind", "audience", "title", "active"}, Lookup: annLookup,
+		Summary: func(d Detail) string { return annKind(d) + "「" + d.str("title") + "」" }},
+	{Method: "PUT", Path: "/admin/announcements/:aid", Action: "announcement.update", Label: "修改公告", Target: "announcement",
+		IDParam: "aid", Fields: []string{"kind", "audience", "title", "active"}, Lookup: annLookup,
+		Summary: func(d Detail) string {
+			if d.Fields["active"] == false {
+				return "下线「" + d.str("title") + "」"
+			}
+			return "修改「" + d.str("title") + "」"
+		}},
+	{Method: "DELETE", Path: "/admin/announcements/:aid", Action: "announcement.delete", Label: "删除公告", Target: "announcement",
+		IDParam: "aid", Summary: func(d Detail) string { return "删除公告 #" + d.ID }},
 	{Method: "POST", Path: "/admin/tenants", Action: "tenant.create", Label: "开通商家", Target: "tenant",
 		IDFromResponse: true, Fields: []string{"code", "name"}, Mask: []string{"owner_phone"},
 		Summary: func(d Detail) string {

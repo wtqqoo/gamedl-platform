@@ -157,6 +157,16 @@ export interface ReviewSummary {
   good_rate: number
 }
 
+// 平台公告和首页横幅
+export interface Announcement {
+  id: number
+  kind: 'banner' | 'notice'
+  title: string
+  body: string
+  image_url: string
+  link: string // /pages/ 开头的页面或 https 网址
+}
+
 export interface Notification {
   id: number
   kind: string
@@ -310,6 +320,7 @@ export const api = {
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
   review: (id: number, rating: number, content: string) =>
     request<Review>(`/me/boost-orders/${id}/review`, { method: 'POST', data: { rating, content } }),
+  announcements: () => request<{ banners: Announcement[]; notices: Announcement[] }>('/market/announcements', { auth: false }),
   shopReviews: (slug: string, before = 0) =>
     request<{ summary?: ReviewSummary; items: Review[]; has_more: boolean }>(
       `/market/shops/${encodeURIComponent(slug)}/reviews?limit=10` + (before ? `&before_id=${before}` : ''),
