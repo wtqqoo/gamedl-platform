@@ -19,6 +19,7 @@ import (
 //	验收、自动验收 打手、店铺成员
 //	申诉           店铺成员、打手
 //	退款、裁定     买家、店铺成员、打手
+//	超过承诺时间   店铺成员、打手（不打扰买家）
 var noticeText = map[string]struct{ title, body string }{
 	"paid":             {"有新的代练订单", "%s，等待接单"},
 	"assigned":         {"订单已安排打手", "%s，打手开始代练"},
@@ -30,6 +31,7 @@ var noticeText = map[string]struct{ title, body string }{
 	"disputed":         {"买家发起申诉", "%s，等待平台处理"},
 	"refunded":         {"订单已退款", "%s，退款已原路退回"},
 	"resolved_release": {"申诉已处理", "%s，平台判定代练已完成"},
+	"overdue":          {"代练已超过承诺时间", "%s，还没提交验收，请尽快跟进"},
 }
 
 // companionText 是陪玩订单和代练说法不同的通知，其余沿用 noticeText。
@@ -40,6 +42,7 @@ var companionText = map[string]struct{ title, body string }{
 	"started":          {"陪玩已开始", "%s，陪玩师已开始计时"},
 	"delivered":        {"陪玩已结束，请确认", "%s，确认无误后点击验收；超时未处理将自动验收"},
 	"resolved_release": {"申诉已处理", "%s，平台判定陪玩已完成"},
+	"overdue":          {"陪玩已超过约定时长", "%s，还没提交验收，请尽快跟进"},
 }
 
 // rentalText 是租号订单的通知。租号没有打手，付款即发货，结束后由商家验号。
@@ -72,6 +75,7 @@ var pushHead = map[string]string{
 	"auto_confirmed":   "订单已自动验收，订单完成",
 	"returned":         "买家已归还账号，请尽快验号并改密码",
 	"expired":          "租期已到，请尽快验号并改密码",
+	"overdue":          "代练已超过承诺时间，还没提交验收，请尽快跟进",
 }
 
 // yuan 把分写成“¥240”或“¥240.50”。
@@ -161,6 +165,13 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 			return err
 		}
 		add(ids...)
+	case "overdue":
+		ids, err := staff()
+		if err != nil {
+			return err
+		}
+		add(ids...)
+		add(boosterUser)
 	case "deposit_claimed":
 		add(buyer)
 	case "confirmed", "auto_confirmed", "disputed", "refunded", "resolved_release":

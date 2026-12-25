@@ -91,6 +91,7 @@ const EVENT: Record<string, string> = {
   delivered: '提交验收',
   confirmed: '确认完成',
   auto_confirmed: '超时自动确认完成',
+  overdue: '已超过承诺时间',
   disputed: '发起申诉',
   refund_requested: '发起退款',
   refund_processing: '退款处理中',
