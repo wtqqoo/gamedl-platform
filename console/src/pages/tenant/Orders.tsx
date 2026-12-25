@@ -6,6 +6,7 @@ import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
 import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
+import OrderNoteBox from '../../components/OrderNoteBox'
 import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
 import { ImagesUpload } from '../../components/ImageUpload'
@@ -254,6 +255,7 @@ export default function Orders() {
             title={`买家已归还，请尽快登录检查账号并修改密码。${detail.auto_accept_at ? time(detail.auto_accept_at) + ' 前' : ''}不处理会自动退还押金。`}
           />
         )}
+        {detail && <OrderNoteBox orderId={detail.id} />}
         {detail && (
           <OrderInfo
             order={detail}
