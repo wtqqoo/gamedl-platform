@@ -1,9 +1,11 @@
 package boost
 
 import (
+	"bytes"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,6 +49,7 @@ import (
 //	POST /boost-orders/:id/assign {booster_id}       派单              admin
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
 //	GET  /dashboard?days=7|30|90                     经营看板：本店的成交、到手收入、抽佣、退款，打手排行，待办  admin
+//	GET  /export?from=2026-12-01&to=2026-12-31       对账表 Excel（汇总、订单、资金流水、提现），日期是北京时间，都含  admin
 //
 // 平台后台（platform_admin）：
 //
@@ -54,6 +57,7 @@ import (
 //	GET  /admin/boost-orders/:id                     订单详情
 //	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
+//	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
@@ -83,6 +87,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.GET("/boost-orders", staff, m.handleTenantOrders)
 	con.GET("/boost-orders/:id", staff, m.handleTenantOrder)
 	con.GET("/dashboard", admin, m.handleTenantDashboard)
+	con.GET("/export", admin, m.handleTenantExport)
 	con.POST("/boost-orders/:id/assign", admin, m.handleAssign)
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
 
@@ -91,6 +96,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/boost-orders/:id", m.handlePlatformOrder)
 	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
 	adm.GET("/dashboard", m.handleDashboard)
+	adm.GET("/export", m.handleExport)
 }
 
 func abort(c *gin.Context, status int, msg string) {
@@ -538,4 +544,47 @@ func (m *Module) handleResolve(c *gin.Context) {
 	o, err := m.Service().Resolve(c.Request.Context(), id, req.RefundCents, actor(c, "platform"),
 		Evidence{Note: req.Note, Images: req.Images})
 	writeOrder(c, o, err)
+}
+
+func (m *Module) handleTenantExport(c *gin.Context) { m.export(c, market.TenantFrom(c)) }
+
+// handleExport 是平台对账表；带 tenant_id 时只导出这个商家（格式和商家自己导出的一样）。
+func (m *Module) handleExport(c *gin.Context) {
+	var tid uint64
+	if v := c.Query("tenant_id"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil || n == 0 {
+			abort(c, http.StatusBadRequest, "tenant_id 不正确")
+			return
+		}
+		tid = n
+	}
+	m.export(c, tid)
+}
+
+// export 生成 Excel 对账表下载。先在内存里写完再发，出错时还能返回 JSON 错误。
+func (m *Module) export(c *gin.Context, tenantID uint64) {
+	r, err := ParseExportRange(c.Query("from"), c.Query("to"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	ctx := c.Request.Context()
+	if tenantID != 0 {
+		t, err := m.cfg.Market.Service().GetTenant(ctx, tenantID)
+		if err != nil {
+			abort(c, http.StatusNotFound, "商家不存在")
+			return
+		}
+		r.TenantID, r.TenantName = tenantID, t.Name
+	}
+	var buf bytes.Buffer
+	if err := m.Service().Export(ctx, r, &buf); err != nil {
+		writeErr(c, err)
+		return
+	}
+	slog.Info("boost: export", "user", identity.PrincipalFrom(c).UserID, "tenant", tenantID, "from", r.FromDay, "to", r.ToDay, "bytes", buf.Len())
+	c.Header("Content-Disposition", "attachment; filename=\"export.xlsx\"; filename*=UTF-8''"+url.PathEscape(r.Filename()))
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf.Bytes())
 }

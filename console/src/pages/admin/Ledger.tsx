@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, App, Card, Col, Row, Statistic, Table } from 'antd'
-import { adminApi, type LedgerEntry, type LedgerSummary } from '../../api'
+import { adminApi, type LedgerEntry, type LedgerSummary, type Tenant } from '../../api'
+import ExportButton from '../../components/ExportButton'
 import { LEDGER_KIND, errMsg, fullTime, yuan } from '../../format'
 import { LoadMore, usePaged } from '../../usePaged'
 
@@ -14,6 +15,13 @@ export default function Ledger() {
   const [sum, setSum] = useState<LedgerSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const entries = usePaged(adminApi.entries)
+  const [tenants, setTenants] = useState<Tenant[]>([])
+  useEffect(() => {
+    adminApi
+      .tenants()
+      .then((r) => setTenants(r.items))
+      .catch(() => {})
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -54,7 +62,7 @@ export default function Ledger() {
         {stat('商家提现中', sum?.tenant_withdrawing_cents)}
         {stat('抽佣收入', sum?.commission_cents)}
       </Row>
-      <Card title="平台账户流水">
+      <Card title="平台账户流水" extra={<ExportButton onExport={adminApi.exportBook} tenants={tenants} />}>
         <Table
           rowKey="id"
           loading={entries.loading}

@@ -1,5 +1,5 @@
 // 后台用到的接口，字段说明见 server/docs/openapi.yaml。金额一律是分。
-import { request, type Tokens } from './client'
+import { download, request, type Tokens } from './client'
 
 // 登录第二步：验证码已发到 phone（打码），用 mfa_token 调 login2fa
 export interface SecondFactor {
@@ -301,6 +301,9 @@ export function tenantApi(tid: number) {
     removeWebhook: () => request<void>(`${t}/webhook`, { method: 'DELETE' }),
     testWebhook: () => request<void>(`${t}/webhook/test`, { method: 'POST' }),
 
+    // from、to 是北京时间的日期（YYYY-MM-DD），都含
+    exportBook: (from: string, to: string) => download(`${t}/export${qs({ from, to })}`, `对账表_${from}至${to}.xlsx`),
+
     wallet: () => request<Wallet>(`${t}/wallet`),
     entries: (before?: number) => entryPage(request(`${t}/wallet/entries${qs({ limit: ENTRY_PAGE, before_id: before })}`)),
     withdrawals: (before?: number) => withdrawalPage(request(`${t}/withdrawals${qs({ before_id: before })}`)),
@@ -354,6 +357,7 @@ export interface Dashboard {
 // 平台后台：/admin，需要平台管理员
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
+  exportBook: (from: string, to: string, tenant_id?: number) => download(`/admin/export${qs({ from, to, tenant_id })}`, `对账表_${from}至${to}.xlsx`),
   tenants: () => request<{ items: Tenant[] | null; default_commission_bps: number }>('/admin/tenants').then((r) => ({ items: r.items || [], defaultBps: r.default_commission_bps })),
   createTenant: (body: { code: string; name: string; owner_phone: string }) => request<Tenant>('/admin/tenants', { method: 'POST', body }),
   patchTenant: (tid: number, body: { status?: Tenant['status']; commission_bps?: number }) => request<Tenant>(`/admin/tenants/${tid}`, { method: 'PATCH', body }),

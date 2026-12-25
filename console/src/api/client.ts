@@ -111,3 +111,35 @@ export async function request<T = any>(path: string, opts: { method?: string; bo
   if (r.status === 401 && useAuth) clearTokens()
   throw new ApiError(r.status, r.data?.error ? String(r.data.error) : '出错了，请稍后再试')
 }
+
+// download 取一个文件（例如 Excel 对账表）并让浏览器保存。出错时服务器返回 JSON，抛出里面的错误。
+export async function download(path: string, fallbackName: string) {
+  const get = () =>
+    fetch(BASE + path, { headers: saved.access ? { Authorization: 'Bearer ' + saved.access } : {} }).catch(() => {
+      throw new ApiError(0, '网络连接失败，请稍后再试')
+    })
+  let res = await get()
+  if (res.status === 401 && saved.refresh && (await refresh())) res = await get()
+  if (!res.ok) {
+    let msg = '出错了，请稍后再试'
+    try {
+      const data = await res.json()
+      if (data?.error) msg = String(data.error)
+    } catch {
+      // 不是 JSON
+    }
+    if (res.status === 401) clearTokens()
+    throw new ApiError(res.status, msg)
+  }
+  const m = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') || '')
+  const name = m ? decodeURIComponent(m[1]) : fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return name
+}
