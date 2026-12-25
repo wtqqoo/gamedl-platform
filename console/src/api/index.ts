@@ -48,6 +48,40 @@ export interface Booster {
   nickname: string
   status: 'active' | 'suspended'
   credit_score: number
+  share_bps: number // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
+  created_at: string
+}
+
+// 打手收入：店铺到手（实收 - 平台抽佣）× 接单时的分成比例。只是店铺和打手之间的记账
+export interface BoosterEarning {
+  booster_id: number
+  nickname: string
+  status: Booster['status']
+  share_bps: number
+  unsettled_orders: number
+  unsettled_cents: number
+  settled_cents: number
+  last_settled_at: string | null
+}
+export interface EarningOrder {
+  id: number
+  order_no: string
+  kind: ItemKind
+  title: string
+  amount_cents: number // 实收（扣掉退款）
+  income_cents: number // 店铺到手
+  share_bps: number
+  earning_cents: number
+  settlement_id: number
+  finished_at: string | null
+}
+export interface Settlement {
+  id: number
+  booster_id: number
+  nickname: string
+  order_count: number
+  amount_cents: number
+  note: string
   created_at: string
 }
 
@@ -362,6 +396,13 @@ export function tenantApi(tid: number) {
     boosters: () => items(request<{ items: Booster[] }>(`${t}/boosters`)),
     addBooster: (phone: string, nickname: string) => request<Booster>(`${t}/boosters`, { method: 'POST', body: { phone, nickname } }),
     setBooster: (bid: number, status: Booster['status']) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { status } }),
+    setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
+    earnings: () => items(request<{ items: BoosterEarning[] }>(`${t}/booster-earnings`)),
+    unsettled: (bid: number) => items(request<{ items: EarningOrder[] }>(`${t}/booster-earnings/${bid}/orders`)),
+    settle: (booster_id: number, expected_cents: number, note: string) =>
+      request<Settlement>(`${t}/booster-settlements`, { method: 'POST', body: { booster_id, expected_cents, note } }),
+    settlements: (before?: number) =>
+      request<{ items: Settlement[] | null; has_more: boolean }>(`${t}/booster-settlements${qs({ before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
 
     members: () => items(request<{ items: Member[] }>(`${t}/members`)),
     putMember: (phone: string, role: Role) => request<void>(`${t}/members`, { method: 'PUT', body: { phone, role } }),

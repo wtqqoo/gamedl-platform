@@ -161,11 +161,12 @@ func inStatus(o locked, allowed ...string) error {
 
 // ---------- 接单 ----------
 
-// startWork 把订单交给打手：记录接单时间和截止时间（接单时间 + 承诺时长）。
+// startWork 把订单交给打手：记录接单时间、截止时间（接单时间 + 承诺时长）和打手此时的分成比例。
 func startWork(ctx context.Context, tx *sql.Tx, o locked, boosterID uint64, now time.Time) error {
 	_, err := tx.ExecContext(ctx,
-		`UPDATE boost_orders SET status = 'in_progress', booster_id = ?, accepted_at = ?, deadline_at = ?, updated_at = ? WHERE id = ?`,
-		boosterID, now, now.Add(time.Duration(o.PromisedHours)*time.Hour), now, o.ID)
+		`UPDATE boost_orders SET status = 'in_progress', booster_id = ?, booster_share_bps = (SELECT share_bps FROM boosters WHERE id = ?),
+ accepted_at = ?, deadline_at = ?, updated_at = ? WHERE id = ?`,
+		boosterID, boosterID, now, now.Add(time.Duration(o.PromisedHours)*time.Hour), now, o.ID)
 	return err
 }
 

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { Avatar, Button, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
 import {
+  AccountBookOutlined,
   AuditOutlined,
   DashboardOutlined,
   NotificationOutlined,
@@ -46,6 +47,7 @@ const MENU = [
   { key: 'reviews', icon: <StarOutlined />, label: '评价' },
   { key: 'shops', icon: <ShopOutlined />, label: '店铺和游戏' },
   { key: 'boosters', icon: <ThunderboltOutlined />, label: '打手' },
+  { key: 'payouts', icon: <AccountBookOutlined />, label: '打手结算', min: 'admin' as Role },
   { key: 'members', icon: <TeamOutlined />, label: '成员' },
   { key: 'wallet', icon: <WalletOutlined />, label: '钱包和提现', min: 'admin' as Role },
   { key: 'notify', icon: <NotificationOutlined />, label: '消息提醒', min: 'admin' as Role },

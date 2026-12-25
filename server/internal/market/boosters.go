@@ -16,14 +16,15 @@ type Booster struct {
 	Status       string    `json:"status"`
 	CreditScore  int       `json:"credit_score"`
 	DepositCents int64     `json:"deposit_cents"`
+	ShareBps     int       `json:"share_bps"` // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-const boosterCols = `id, user_id, IFNULL(tenant_id, 0), nickname, status, credit_score, deposit_cents, created_at`
+const boosterCols = `id, user_id, IFNULL(tenant_id, 0), nickname, status, credit_score, deposit_cents, share_bps, created_at`
 
 func scanBooster(r interface{ Scan(...any) error }) (Booster, error) {
 	var b Booster
-	err := r.Scan(&b.ID, &b.UserID, &b.TenantID, &b.Nickname, &b.Status, &b.CreditScore, &b.DepositCents, &b.CreatedAt)
+	err := r.Scan(&b.ID, &b.UserID, &b.TenantID, &b.Nickname, &b.Status, &b.CreditScore, &b.DepositCents, &b.ShareBps, &b.CreatedAt)
 	return b, mapErr(err)
 }
 
@@ -87,6 +88,21 @@ func (s *Service) SetBoosterStatus(ctx context.Context, tenantID, boosterID uint
 		if _, err := s.boosterInTenant(ctx, tenantID, boosterID); err != nil {
 			return Booster{}, err
 		}
+	}
+	return s.GetBooster(ctx, boosterID)
+}
+
+// SetBoosterShare 修改打手的分成比例（0 到 100%）。只影响以后接的单，已接的单按接单时的比例算。
+func (s *Service) SetBoosterShare(ctx context.Context, tenantID, boosterID uint64, bps int) (Booster, error) {
+	if bps < 0 || bps > 10000 {
+		return Booster{}, invalid("分成比例要在 0 到 100% 之间")
+	}
+	if _, err := s.boosterInTenant(ctx, tenantID, boosterID); err != nil {
+		return Booster{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET share_bps = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+		bps, s.m.now(), boosterID, tenantID); err != nil {
+		return Booster{}, err
 	}
 	return s.GetBooster(ctx, boosterID)
 }

@@ -76,6 +76,7 @@ function open(n: Notification) {
     api.markRead([n.id]).catch(() => {})
   }
   if (n.ref_type === 'boost_order' && n.ref_id) go('/pages/orders/detail?id=' + n.ref_id)
+  else if (n.ref_type === 'booster_settlement') go('/pages/booster/earnings')
 }
 </script>
 

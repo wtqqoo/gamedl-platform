@@ -711,6 +711,24 @@ paths:
       parameters: [{$ref: '#/components/parameters/ID'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/earnings:
+    get:
+      tags: [代练-打手]
+      summary: 我的收入：分成比例、待结算、已结算，最近完成的 50 单和最近 20 笔结算。打手收入 = (实收 - 平台抽佣) × 接单时的分成比例
+      responses:
+        '200':
+          description: 收入
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  share_bps: {type: integer}
+                  unsettled_orders: {type: integer}
+                  unsettled_cents: {type: integer}
+                  settled_cents: {type: integer}
+                  orders: {type: array, items: {$ref: '#/components/schemas/EarningOrder'}}
+                  settlements: {type: array, items: {$ref: '#/components/schemas/BoosterSettlement'}}
   /booster/orders/{id}/deliver:
     post:
       tags: [代练-打手]
@@ -956,7 +974,7 @@ paths:
   /console/tenants/{tid}/boosters/{bid}:
     patch:
       tags: [租户后台]
-      summary: 暂停或恢复打手（admin）
+      summary: 暂停或恢复打手、修改分成比例（admin）。两个字段至少传一个；分成只影响以后接的单
       parameters:
         - $ref: '#/components/parameters/TID'
         - {name: bid, in: path, required: true, schema: {type: integer}}
@@ -966,9 +984,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [status]
               properties:
                 status: {type: string, enum: [active, suspended]}
+                share_bps: {type: integer, minimum: 0, maximum: 10000, description: 分成比例（万分比）}
       responses:
         '200':
           description: 打手
@@ -1150,6 +1168,89 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/booster-earnings:
+    get:
+      tags: [租户后台]
+      summary: 每个打手的分成比例、待结算和已结算收入（admin）。只是店铺和打手之间的记账，平台不经手
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 打手收入
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        booster_id: {type: integer}
+                        nickname: {type: string}
+                        status: {type: string}
+                        share_bps: {type: integer}
+                        unsettled_orders: {type: integer}
+                        unsettled_cents: {type: integer}
+                        settled_cents: {type: integer}
+                        last_settled_at: {type: string, format: date-time, nullable: true}
+  /console/tenants/{tid}/booster-earnings/{bid}/orders:
+    get:
+      tags: [租户后台]
+      summary: 打手待结算的订单和每单收入，先完成的在前（admin）
+      parameters:
+        - $ref: '#/components/parameters/TID'
+        - {name: bid, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: 订单
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/EarningOrder'}}
+  /console/tenants/{tid}/booster-settlements:
+    get:
+      tags: [租户后台]
+      summary: 结算记录，新的在前（admin）
+      parameters:
+        - $ref: '#/components/parameters/TID'
+        - {name: booster_id, in: query, schema: {type: integer}}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 结算记录
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/BoosterSettlement'}}
+                  has_more: {type: boolean}
+    post:
+      tags: [租户后台]
+      summary: 线下给打手打款后登记结算（admin）：打手所有待结算的订单记为这一笔，打手会收到通知
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [booster_id, expected_cents]
+              properties:
+                booster_id: {type: integer}
+                expected_cents: {type: integer, description: 页面上看到的待结算金额，和实际不一致时返回 409}
+                note: {type: string, maxLength: 200, description: 例如打款方式和流水号}
+      responses:
+        '201':
+          description: 结算
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoosterSettlement'}
+        '409': {description: 待结算金额有变化，请刷新后再结算}
   /console/tenants/{tid}/reviews:
     get:
       tags: [租户后台]
@@ -1968,6 +2069,31 @@ components:
         status: {type: string, enum: [active, suspended]}
         credit_score: {type: integer}
         deposit_cents: {type: integer}
+        share_bps: {type: integer, description: 分成比例（万分比）：店铺到手收入里归打手的部分，默认 7000}
+        created_at: {type: string, format: date-time}
+    EarningOrder:
+      type: object
+      properties:
+        id: {type: integer}
+        order_no: {type: string}
+        kind: {type: string}
+        title: {type: string}
+        amount_cents: {type: integer, description: 实收（扣掉退款）}
+        income_cents: {type: integer, description: 店铺到手（再扣平台抽佣）}
+        share_bps: {type: integer, description: 接单时的分成比例}
+        earning_cents: {type: integer, description: 打手收入}
+        settlement_id: {type: integer, description: 0 表示还没结算}
+        finished_at: {type: string, format: date-time}
+        booster_id: {type: integer}
+    BoosterSettlement:
+      type: object
+      properties:
+        id: {type: integer}
+        booster_id: {type: integer}
+        nickname: {type: string}
+        order_count: {type: integer}
+        amount_cents: {type: integer}
+        note: {type: string}
         created_at: {type: string, format: date-time}
     GameAttrs:
       type: object

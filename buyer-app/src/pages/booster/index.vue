@@ -12,6 +12,16 @@
         <view v-if="booster.status !== 'active'" class="surface t14" style="padding: 12px 16px; color: var(--a11)">
           你的打手身份已被店铺暂停，暂时不能接新单。
         </view>
+        <view v-if="earn" class="surface earn press" @tap="go('/pages/booster/earnings')">
+          <view class="col" style="gap: 4px">
+            <text class="t12 muted">待结算收入</text>
+            <text class="tl b num">¥{{ yuan(earn.unsettled_cents) }}</text>
+          </view>
+          <view class="col" style="gap: 4px; align-items: flex-end">
+            <text class="t12 muted">{{ earn.unsettled_orders }} 单 · 分成 {{ earn.share_bps / 100 }}%</text>
+            <text class="t14 accent">我的收入 ›</text>
+          </view>
+        </view>
         <view class="seg-tabs">
           <view v-for="t in TABS" :key="t.key" class="seg-tab press" :class="{ on: tab === t.key }" @tap="switchTab(t.key)">
             <text>{{ t.text }}</text>
@@ -57,8 +67,8 @@ import { computed, ref } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Icon from '@/components/Icon.vue'
-import { api, type BoostOrder, type BoostStatus, type Booster } from '@/api'
-import { remain, statusText } from '@/utils/format'
+import { api, type BoostOrder, type BoostStatus, type Booster, type MyEarnings } from '@/api'
+import { remain, statusText, yuan } from '@/utils/format'
 import { go, requireLogin } from '@/utils/nav'
 import { toastError } from '@/utils/request'
 import { usePaged } from '@/utils/paged'
@@ -76,6 +86,7 @@ const checking = ref(true)
 const loading = ref(true)
 const tab = ref<Tab>('pool')
 const pool = ref<BoostOrder[]>([])
+const earn = ref<MyEarnings | null>(null)
 // 我接的单按标签在服务器上筛选、滑到底加载更多；数量来自 counts
 const statusOf = (key: Tab): readonly BoostStatus[] | undefined => {
   const t = TABS.find((x) => x.key === key)
@@ -116,8 +127,9 @@ async function load() {
   }
   if (!booster.value) return
   try {
-    const [p] = await Promise.all([api.pool(), mine.reload()])
+    const [p, e] = await Promise.all([api.pool(), api.myEarnings(), mine.reload()])
     pool.value = p.items || []
+    earn.value = e
   } catch (e) {
     toastError(e)
   } finally {
@@ -163,6 +175,13 @@ function accept(o: BoostOrder) {
 </script>
 
 <style lang="scss" scoped>
+.earn {
+  padding: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
 .page-title {
   display: none;
   align-items: baseline;

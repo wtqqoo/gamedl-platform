@@ -8,6 +8,7 @@ import TenantDashboard from './pages/tenant/Dashboard'
 import Items from './pages/tenant/Items'
 import Shops from './pages/tenant/Shops'
 import Boosters from './pages/tenant/Boosters'
+import Payouts from './pages/tenant/Payouts'
 import Members from './pages/tenant/Members'
 import WalletPage from './pages/tenant/Wallet'
 import NotifySettings from './pages/tenant/Notify'
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="reviews" element={<Reviews />} />
           <Route path="shops" element={<Shops />} />
           <Route path="boosters" element={<Boosters />} />
+          <Route path="payouts" element={<Payouts />} />
           <Route path="members" element={<Members />} />
           <Route path="wallet" element={<WalletPage />} />
           <Route path="notify" element={<NotifySettings />} />

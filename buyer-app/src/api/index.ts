@@ -174,6 +174,36 @@ export interface Booster {
   nickname: string
   status: 'active' | 'suspended'
   credit_score: number
+  share_bps: number
+}
+
+// 打手收入：店铺到手（实收扣掉平台抽佣）× 接单时的分成比例；店铺线下打款后登记结算
+export interface EarningOrder {
+  id: number
+  order_no: string
+  kind: ItemKind
+  title: string
+  amount_cents: number
+  income_cents: number
+  share_bps: number
+  earning_cents: number
+  settlement_id: number // 0 是还没结算
+  finished_at: string | null
+}
+export interface Settlement {
+  id: number
+  order_count: number
+  amount_cents: number
+  note: string
+  created_at: string
+}
+export interface MyEarnings {
+  share_bps: number
+  unsettled_orders: number
+  unsettled_cents: number
+  settled_cents: number
+  orders: EarningOrder[]
+  settlements: Settlement[]
 }
 
 export interface Membership {
@@ -286,6 +316,7 @@ export const api = {
   credential: (id: number) => request<Credential>(`/booster/orders/${id}/credential`),
   progress: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/progress`, { method: 'POST', data: { note, images } }),
+  myEarnings: () => request<MyEarnings>('/booster/earnings'),
   start: (id: number) => request<BoostOrder>(`/booster/orders/${id}/start`, { method: 'POST', data: {} }),
   deliver: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/deliver`, { method: 'POST', data: { note, images } }),
