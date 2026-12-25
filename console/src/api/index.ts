@@ -66,6 +66,19 @@ export interface BoosterEarning {
   settled_cents: number
   last_settled_at: string | null
 }
+// 打手最近几天的接单表现（商家后台打手页）
+export interface BoosterStat {
+  booster_id: number
+  nickname: string
+  active: number // 现在手上的单
+  completed: number
+  timed: number // 完成的单里有承诺时间的
+  on_time: number
+  reviews: number
+  avg_rating: number
+  bad_reviews: number
+  disputed: number
+}
 export interface EarningOrder {
   id: number
   order_no: string
@@ -420,6 +433,7 @@ export function tenantApi(tid: number) {
     setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
     hideBooster: (bid: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { listed: false } }),
     earnings: () => items(request<{ items: BoosterEarning[] }>(`${t}/booster-earnings`)),
+    boosterStats: (days: number) => items(request<{ items: BoosterStat[] }>(`${t}/booster-stats?days=${days}`)),
     unsettled: (bid: number) => items(request<{ items: EarningOrder[] }>(`${t}/booster-earnings/${bid}/orders`)),
     settle: (booster_id: number, expected_cents: number, note: string) =>
       request<Settlement>(`${t}/booster-settlements`, { method: 'POST', body: { booster_id, expected_cents, note } }),

@@ -72,6 +72,7 @@ import (
 //	GET  /reviews?before_id=&limit=                  买家评价（这个商家所有店铺）  staff
 //	GET  /booster-earnings                           每个打手的待结算和已结算收入  admin
 //	GET  /booster-earnings/:bid/orders               打手待结算的订单和每单收入    admin
+//	GET  /booster-stats?days=7|30|90                 打手接单表现：完成单数、准时率、评价、申诉  admin
 //	POST /booster-settlements {booster_id, expected_cents, note}  登记给打手的结算（线下打款后）  admin
 //	GET  /booster-settlements?booster_id=&before_id=&limit=  结算记录  admin
 //	POST /reviews/:id/reply {reply}                  回复评价，只能一次  admin
@@ -144,6 +145,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
 	con.GET("/reviews", staff, m.handleTenantReviews)
 	con.GET("/booster-earnings", admin, m.handleTenantEarnings)
+	con.GET("/booster-stats", admin, m.handleBoosterStats)
 	con.GET("/booster-earnings/:bid/orders", admin, m.handleUnsettled)
 	con.POST("/booster-settlements", admin, m.handleSettle)
 	con.GET("/booster-settlements", admin, m.handleSettlements)
