@@ -46,8 +46,8 @@ test('陪玩下单到完成', async ({ browser }) => {
   await card.locator('.btn', { hasText: '接单' }).click()
   await expect(booster.locator('.uni-modal:visible')).toContainText('按买家备注联系约时间')
   await modalConfirm(booster).click()
-
-  await booster.goto(`${BUYER_WEB}/pages/booster/task?id=${orderId}`)
+  // 接单成功后页面自己跳到任务页。不能马上 goto：接单请求还没回来时打开任务页会显示“订单不存在”
+  await expect(booster).toHaveURL(new RegExp(`booster/task\\?id=${orderId}`))
   await expect(booster.getByText('待开始').first()).toBeVisible()
   await expect(booster.getByText('联系买家')).toBeVisible()
   await shot(booster, 'task-before-start')
