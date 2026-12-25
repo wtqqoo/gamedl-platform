@@ -45,7 +45,7 @@ type Order struct {
 	HasAccount    bool       `json:"has_account"` // 买家是否交了游戏账号（账号内容不在这里返回）
 	PaidAt        *time.Time `json:"paid_at"`
 	AcceptedAt    *time.Time `json:"accepted_at"`
-	StartedAt     *time.Time `json:"started_at"` // 陪玩师点“开始陪玩”的时间
+	StartedAt     *time.Time `json:"started_at"`  // 陪玩师点“开始陪玩”的时间
 	DeadlineAt    *time.Time `json:"deadline_at"` // 接单时间 + 承诺时长
 	DeliveredAt   *time.Time `json:"delivered_at"`
 	AutoAcceptAt  *time.Time `json:"auto_accept_at"` // 到这个时间买家还没确认就自动验收
