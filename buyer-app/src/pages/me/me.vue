@@ -32,6 +32,12 @@
         <Icon name="chevron" :size="18" color="#8B8D98" />
       </view>
 
+      <view class="surface menu press" @tap="go('/pages/me/history')">
+        <Icon name="clock" />
+        <text class="t14 grow">最近浏览</text>
+        <Icon name="chevron" :size="18" color="#8B8D98" />
+      </view>
+
       <view class="surface col">
         <view v-for="(m, i) in MENU" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="switchTab(m.url)">
           <Icon :name="m.icon" />

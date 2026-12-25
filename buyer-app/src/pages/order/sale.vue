@@ -78,6 +78,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import { rememberItem } from '@/utils/history'
 import AppShell from '@/components/AppShell.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import { api, type BoostItem, type Game, type Shop } from '@/api'
@@ -101,6 +102,7 @@ onLoad(async (q) => {
     // 已卖出的账号店铺里不再列出
     item.value = (its.items || []).find((i) => i.id === itemId && i.kind === 'sale') || null
     game.value = s.games.find((g) => g.game.id === item.value?.game_id)?.game || null
+    if (item.value) rememberItem(item.value, s.shop)
   } catch (e) {
     toastError(e)
   } finally {

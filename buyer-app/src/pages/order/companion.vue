@@ -107,6 +107,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import { rememberItem } from '@/utils/history'
 import AppShell from '@/components/AppShell.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import CompanionCard from '@/components/CompanionCard.vue'
@@ -150,6 +151,7 @@ onLoad(async (q) => {
     shop.value = s.shop
     item.value = (its.items || []).find((i) => i.id === itemId && i.kind === 'companion') || null
     game.value = s.games.find((g) => g.game.id === item.value?.game_id)?.game || null
+    if (item.value) rememberItem(item.value, s.shop)
     if (servers.value.length) server.value = servers.value[0]
     if (item.value) hours.value = Math.min(Math.max(2, item.value.min_hours), item.value.max_hours)
   } catch (e) {
