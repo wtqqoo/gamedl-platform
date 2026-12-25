@@ -208,6 +208,21 @@ export interface Prepay {
 
 export type CodePurpose = 'login' | 'delete_account'
 
+// 订单消息
+export type MsgRole = 'buyer' | 'booster'
+export interface OrderMessage {
+  id: number
+  sender_role: 'buyer' | 'booster' | 'shop'
+  content: string
+  images: string[]
+  created_at: string
+}
+export interface MessagePage {
+  items: OrderMessage[]
+  open: boolean // 还能不能发（付款后到订单结束后 7 天）
+}
+const msgPath = (as: MsgRole, id: number) => (as === 'buyer' ? `/me/boost-orders/${id}/messages` : `/booster/orders/${id}/messages`)
+
 export const api = {
   // 账号
   captcha: () => request<{ id: string; image: string }>('/auth/captcha', { auth: false }),
@@ -277,6 +292,11 @@ export const api = {
   returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),
+
+  // 订单消息：as 是以谁的身份（买家或打手）；after 之后的用于轮询
+  messages: (as: MsgRole, id: number, after = 0) => request<MessagePage>(msgPath(as, id) + (after ? `?after=${after}` : '')),
+  sendMessage: (as: MsgRole, id: number, content: string, images: string[] = []) =>
+    request<OrderMessage>(msgPath(as, id), { method: 'POST', data: { content, images } }),
 
   // 打手
   pool: () => request<{ items: BoostOrder[] }>('/booster/pool'),

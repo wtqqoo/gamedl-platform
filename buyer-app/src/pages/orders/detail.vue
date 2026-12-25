@@ -54,6 +54,7 @@
             <ReviewItem :review="o.review" :show-title="false" />
           </view>
 
+          <OrderChat v-if="o.status !== 'pending_payment' && o.status !== 'closed'" :order-id="o.id" as="buyer" :kind="o.kind" :status="o.status" />
           <Timeline :events="o.events || []" />
         </view>
 
@@ -106,11 +107,12 @@ import Timeline from '@/components/Timeline.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
 import ReviewItem from '@/components/ReviewItem.vue'
 import ReviewSheet from '@/components/ReviewSheet.vue'
+import OrderChat from '@/components/OrderChat.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
 import { canReview as canReviewOrder, dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
-import { toastError } from '@/utils/request'
+import { ApiError, toastError } from '@/utils/request'
 import { cancelOrder, confirmOrder, returnRental } from '@/utils/actions'
 
 const id = ref(0)
@@ -269,6 +271,11 @@ async function load() {
     if (wantReview && canReview.value) reviewing.value = true
     wantReview = false
   } catch (e) {
+    // 打手点开的是自己接的单的通知（例如买家发来消息），转到打手工作台的订单页
+    if (e instanceof ApiError && e.status === 404 && (await api.task(id.value).then(() => true, () => false))) {
+      uni.redirectTo({ url: '/pages/booster/task?id=' + id.value })
+      return
+    }
     toastError(e)
   } finally {
     loading.value = false

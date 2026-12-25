@@ -39,7 +39,8 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   await booster.goto(`${BUYER_WEB}/pages/booster/index`)
   await visible(booster, '.btn', '接单').click()
   await modalConfirm(booster).click()
-  await booster.goto(`${BUYER_WEB}/pages/booster/task?id=${orderId}`)
+  // 接单成功后页面自己跳到任务页（马上 goto 可能赶在接单请求之前，会显示“订单不存在”）
+  await expect(booster).toHaveURL(new RegExp(`booster/task\\?id=${orderId}`))
   await expect(booster.getByText('代练中').first()).toBeVisible()
   // 打手能看到买家交的游戏账号
   await visible(booster, '.btn', '查看账号密码').click()

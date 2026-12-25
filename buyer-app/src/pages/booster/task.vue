@@ -55,10 +55,11 @@
               <view v-else-if="o.status === 'in_progress'" class="btn dark-btn press" style="height: 44px" @tap="showCredential">查看账号密码</view>
               <text v-else class="t12 muted">只有代练中可以查看账号，订单结束后账号会被删除。</text>
             </template>
-            <text v-else class="t12 muted">买家没有提供账号，请按备注联系买家。</text>
+            <text v-else class="t12 muted">买家没有提供账号，请按备注或在下面的消息里联系买家。</text>
             <text v-if="o.buyer_note" class="t14">备注：{{ o.buyer_note }}</text>
           </view>
 
+          <OrderChat :order-id="o.id" as="booster" :kind="o.kind" :status="o.status" />
           <Timeline :events="o.events || []" viewer="booster" />
         </view>
 
@@ -104,6 +105,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
 import Icon from '@/components/Icon.vue'
+import OrderChat from '@/components/OrderChat.vue'
 import Timeline from '@/components/Timeline.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
 import { dateTime, orderSpec, remain, statusText } from '@/utils/format'
