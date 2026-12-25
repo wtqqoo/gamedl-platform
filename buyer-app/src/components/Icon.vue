@@ -21,6 +21,7 @@ const PATHS: Record<string, string> = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   logo: '<path d="M4 17 10 11 14 15 20 7"/><path d="M15 7h5v5"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
+  shop: '<path d="M4 9 5.5 4h13L20 9"/><path d="M4 9c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 2 3s2-1.3 2-3c0 1.7 1.3 3 3 3s3-1.3 3-3"/><path d="M5 12v8h14v-8"/>',
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number; color?: string; width?: number }>(), {

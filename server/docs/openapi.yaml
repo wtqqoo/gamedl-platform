@@ -23,6 +23,7 @@ tags:
   - name: 大市场
   - name: 代练-买家
   - name: 代练-打手
+  - name: 商家入驻
   - name: 支付
   - name: 租户后台
   - name: 平台后台
@@ -618,6 +619,43 @@ paths:
         '200': {$ref: '#/components/responses/BoostOrder'}
 
   # ---------- 代练-打手 ----------
+  /me/merchant-application:
+    get:
+      tags: [商家入驻]
+      summary: 我最近的一份入驻申请；没有申请时 application 为 null
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  application: {allOf: [{$ref: '#/components/schemas/MerchantApplication'}], nullable: true}
+    post:
+      tags: [商家入驻]
+      summary: 提交入驻申请。同时只能有一份待审核；被拒绝后可以再交；已经是店主的不能申请
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shop_name, contact_name, game_ids, kinds]
+              properties:
+                shop_name: {type: string, maxLength: 64}
+                contact_name: {type: string, maxLength: 32}
+                game_ids: {type: array, items: {type: integer}}
+                kinds: {type: array, items: {type: string, enum: [boost, companion, rental, sale]}}
+                intro: {type: string, maxLength: 1000}
+                images: {type: array, items: {type: string}, description: 资质图片，最多 6 张，用途 evidence 上传}
+      responses:
+        '201':
+          description: 申请
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantApplication'}
+        '409': {description: 已经有一份待审核的申请}
   /booster/pool:
     get:
       tags: [代练-打手]
@@ -1596,6 +1634,67 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
       responses:
         '200': {$ref: '#/components/responses/AuditLogs'}
+  /admin/merchant-applications:
+    get:
+      tags: [平台后台]
+      summary: 入驻申请，新的在前（带申请人手机号）
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, approved, rejected]}}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/MerchantApplication'}}
+                  has_more: {type: boolean}
+  /admin/merchant-applications/{id}/approve:
+    post:
+      tags: [平台后台]
+      summary: 通过入驻申请：开通商家（申请人是店主），用商家代码建第一个店铺，开通申请的游戏和业务，通知申请人
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: 商家代码，也是第一个店铺的地址}
+                name: {type: string, description: 商家名称，不填用申请的店铺名}
+                commission_bps: {type: integer, description: 不填用平台默认抽佣}
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantApplication'}
+        '409': {description: 商家代码已被占用，或申请已经审核过}
+  /admin/merchant-applications/{id}/reject:
+    post:
+      tags: [平台后台]
+      summary: 拒绝入驻申请，理由会通知申请人
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantApplication'}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -2168,6 +2267,23 @@ components:
         settlement_id: {type: integer, description: 0 表示还没结算}
         finished_at: {type: string, format: date-time}
         booster_id: {type: integer}
+    MerchantApplication:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        phone: {type: string, description: 申请人手机号，只在平台后台返回}
+        shop_name: {type: string}
+        contact_name: {type: string}
+        game_ids: {type: array, items: {type: integer}}
+        kinds: {type: array, items: {type: string}}
+        intro: {type: string}
+        images: {type: array, items: {type: string}}
+        status: {type: string, enum: [pending, approved, rejected]}
+        reject_reason: {type: string}
+        tenant_id: {type: integer, description: 通过后开通的商家}
+        reviewed_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
     BoosterSettlement:
       type: object
       properties:

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { ADMIN, BUYER_WEB, CONSOLE, PASSWORD, PNG, USERS, buyerAppAs, consoleAs, lastSMS, mobile, modalConfirm, uniInput, visible } from './helpers'
+import { ADMIN, BUYER_WEB, CONSOLE, PASSWORD, PNG, USERS, buyerAppAs, consoleAs, lastSMS, mobile, modalConfirm, rememberAdmin, uniInput, visible } from './helpers'
 
 // 主流程：买家登录下单付款 → 打手接单、交付截图 → 买家确认完成 → 店主申请提现 → 平台自动打款。
 // 用的是 DEV_SEED 的演示数据（server/cmd/server/seed.go）和开发模式的模拟支付、模拟打款。
@@ -90,6 +90,7 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   await admin.getByPlaceholder('6 位验证码').fill(await lastSMS(ADMIN.phone, 'login_2fa'))
   await admin.getByRole('button', { name: '验证并登录' }).click()
   await expect(admin).toHaveURL(/admin\/withdrawals/)
+  await rememberAdmin(admin) // 后面的测试共用这次登录
   await admin.getByRole('button', { name: '支付宝自动打款' }).click()
   await admin.locator('.ant-modal').getByRole('button', { name: '确认打款' }).click()
   await expect(admin.locator('.ant-message')).toContainText('已到账')

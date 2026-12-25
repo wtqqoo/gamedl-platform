@@ -93,6 +93,12 @@
       }
     },
     {
+      "path": "pages/merchant/apply",
+      "style": {
+        "navigationBarTitleText": "商家入驻"
+      }
+    },
+    {
       "path": "pages/legal/legal",
       "style": {
         "navigationBarTitleText": "用户协议"

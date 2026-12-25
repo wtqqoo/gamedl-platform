@@ -253,6 +253,29 @@ export interface MessagePage {
 }
 const msgPath = (as: MsgRole, id: number) => (as === 'buyer' ? `/me/boost-orders/${id}/messages` : `/booster/orders/${id}/messages`)
 
+// 商家入驻申请
+export interface MerchantApplication {
+  id: number
+  shop_name: string
+  contact_name: string
+  game_ids: number[]
+  kinds: ItemKind[]
+  intro: string
+  images: string[]
+  status: 'pending' | 'approved' | 'rejected'
+  reject_reason: string
+  reviewed_at: string | null
+  created_at: string
+}
+export interface ApplyInput {
+  shop_name: string
+  contact_name: string
+  game_ids: number[]
+  kinds: ItemKind[]
+  intro: string
+  images: string[]
+}
+
 export const api = {
   // 账号
   captcha: () => request<{ id: string; image: string }>('/auth/captcha', { auth: false }),
@@ -336,6 +359,8 @@ export const api = {
   credential: (id: number) => request<Credential>(`/booster/orders/${id}/credential`),
   progress: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/progress`, { method: 'POST', data: { note, images } }),
+  myApplication: () => request<{ application: MerchantApplication | null }>('/me/merchant-application').then((r) => r.application),
+  apply: (data: ApplyInput) => request<MerchantApplication>('/me/merchant-application', { method: 'POST', data }),
   myEarnings: () => request<MyEarnings>('/booster/earnings'),
   start: (id: number) => request<BoostOrder>(`/booster/orders/${id}/start`, { method: 'POST', data: {} }),
   deliver: (id: number, note: string, images: string[]) =>
