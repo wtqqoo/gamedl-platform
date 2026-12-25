@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { App, Button, Card, Flex, Input, Modal, Rate, Table, Tag, Typography } from 'antd'
+import { App, Button, Card, Flex, Input, Modal, Rate, Segmented, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { Review } from '../../api'
@@ -9,7 +9,9 @@ import { LoadMore, usePaged } from '../../usePaged'
 // 买家评价：订单完成后买家打 1 到 5 星，可以写一段话。店铺管理员可以回复一次，买家会收到通知，回复公开显示在店铺页。
 export default function Reviews() {
   const { api, can } = useTenant()
-  const fetchPage = useCallback((before?: number) => api.reviews(before), [api])
+  // 筛选：全部、差评（3 星及以下）、未回复，方便先处理差评
+  const [filter, setFilter] = useState<'' | 'bad' | 'unreplied'>('')
+  const fetchPage = useCallback((before?: number) => api.reviews(before, filter), [api, filter])
   const list = usePaged(fetchPage)
   const [replying, setReplying] = useState<Review | null>(null)
 
@@ -64,11 +66,31 @@ export default function Reviews() {
   ]
 
   return (
-    <Card title="买家评价">
+    <Card
+      title="买家评价"
+      extra={
+        <Segmented
+          value={filter}
+          onChange={(v) => setFilter(v as typeof filter)}
+          options={[
+            { label: '全部', value: '' },
+            { label: '差评', value: 'bad' },
+            { label: '未回复', value: 'unreplied' },
+          ]}
+        />
+      }
+    >
       <Typography.Paragraph type="secondary">
         订单完成后 30 天内买家可以评价，评价和你的回复都会公开显示在店铺页，影响买家选店。每条评价只能回复一次。
       </Typography.Paragraph>
-      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} />
+      <Table
+        rowKey="id"
+        columns={columns}
+        dataSource={list.items}
+        loading={list.loading}
+        pagination={false}
+        locale={{ emptyText: filter === 'bad' ? '没有差评' : filter === 'unreplied' ? '评价都回复过了' : '还没有评价' }}
+      />
       <LoadMore list={list} />
       <ReplyModal review={replying} onClose={() => setReplying(null)} onDone={list.reload} />
     </Card>
