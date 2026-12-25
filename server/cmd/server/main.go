@@ -19,6 +19,7 @@
 //	OSS_PUBLIC_BASE_URL       可选；配了 CDN 时填 CDN 地址
 //	UPLOAD_DIR                本地存储目录，默认 ./data/uploads
 //	PUBLIC_BASE_URL           本服务对外地址，本地存储用来拼图片地址，默认 http://localhost:8080
+//	BUYER_BASE_URL            可选；买家网页地址，后台的店铺分享链接和二维码用，默认同 PUBLIC_BASE_URL（部署时就是买家域名）
 //
 // 支付渠道（微信支付、支付宝）和短信（阿里云）的环境变量见 channels.go，告警的见 ops.go。
 // `server healthcheck` 请求本机 /healthz，给容器健康检查用。
@@ -205,7 +206,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	mk, err = market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
+	mk, err = market.New(market.Config{DB: db, Identity: accounts, Payment: pay,
+		BuyerBaseURL: strings.TrimSuffix(cmp.Or(os.Getenv("BUYER_BASE_URL"), os.Getenv("PUBLIC_BASE_URL")), "/")})
 	if err != nil {
 		return err
 	}

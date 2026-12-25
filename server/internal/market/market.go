@@ -72,7 +72,9 @@ type Config struct {
 	Payment  *payment.Module
 	// DefaultCommissionBps 是平台默认抽佣（万分之一），租户可以单独覆盖。默认 500（5%）。
 	DefaultCommissionBps int
-	Now                  func() time.Time
+	// BuyerBaseURL 是买家网页的地址（不带结尾的 /），后台用它拼店铺分享链接；空表示没配置
+	BuyerBaseURL string
+	Now          func() time.Time
 }
 
 type Module struct {

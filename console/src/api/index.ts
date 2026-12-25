@@ -407,6 +407,8 @@ export function tenantApi(tid: number) {
     updateItem: (id: number, body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items/${id}`, { method: 'PUT', body }),
 
     shops: () => items(request<{ items: Shop[] }>(`${t}/shops`)),
+    // 带上买家网页地址，用来拼店铺分享链接
+    shopList: () => request<{ items: Shop[]; buyer_base_url?: string }>(`${t}/shops`),
     createShop: (body: Partial<Shop>) => request<Shop>(`${t}/shops`, { method: 'POST', body }),
     updateShop: (sid: number, body: Partial<Shop>) => request<Shop>(`${t}/shops/${sid}`, { method: 'PUT', body }),
     shopGames: (sid: number) => items(request<{ items: ShopGame[] }>(`${t}/shops/${sid}/games`)),

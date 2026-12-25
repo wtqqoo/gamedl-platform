@@ -83,7 +83,7 @@ func setup(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk, err := market.New(market.Config{DB: db, Identity: accounts, Payment: pay})
+	mk, err := market.New(market.Config{DB: db, Identity: accounts, Payment: pay, BuyerBaseURL: "https://m.example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,9 @@ func TestTenantIsolationAndRoles(t *testing.T) {
 
 	// 店主加客服；客服只读
 	h.must(204, "ownerA", "PUT", conA+"/members", map[string]any{"phone": phones["staffA"], "role": "staff"})
-	h.must(200, "staffA", "GET", conA+"/shops", nil)
+	if m := h.must(200, "staffA", "GET", conA+"/shops", nil); m["buyer_base_url"] != "https://m.example.com" {
+		t.Fatalf("buyer_base_url: %v", m["buyer_base_url"])
+	}
 	h.must(403, "staffA", "POST", conA+"/shops", map[string]any{"slug": "staff-shop", "name": "x"})
 	h.must(403, "staffA", "PUT", conA+"/members", map[string]any{"phone": phones["buyer"], "role": "admin"})
 	// 升为管理员后可以开店，但不能管成员

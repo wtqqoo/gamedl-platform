@@ -1116,6 +1116,7 @@ paths:
                 type: object
                 properties:
                   items: {type: array, items: {$ref: '#/components/schemas/Shop'}}
+                  buyer_base_url: {type: string, description: '买家网页地址，店铺分享链接是 ${buyer_base_url}/pages/shop/shop?slug=店铺地址名；没配置时为空'}
     post:
       tags: [租户后台]
       summary: 开店（admin）
