@@ -89,6 +89,9 @@ import (
 //	GET  /admin/merchant-applications?status=pending&before_id=&limit=  入驻申请
 //	POST /admin/merchant-applications/:id/approve {code, name, commission_bps}  通过：开通商家和第一个店铺
 //	POST /admin/merchant-applications/:id/reject {reason}  不通过
+//	GET  /admin/boost-items?keyword=&kind=&status=active|blocked&tenant_id=&before_id=&limit=  全平台商品（倒序翻页，见 moderation.go）
+//	POST /admin/boost-items/:id/block {reason}       下架违规商品，商家不能自己重新上架
+//	POST /admin/boost-items/:id/unblock              恢复商品（仍是未上架，商家自己打开）
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
 func (m *Module) RegisterRoutes(r gin.IRouter) {
@@ -159,6 +162,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/merchant-applications", m.handleApplications)
 	adm.POST("/merchant-applications/:id/approve", m.handleApprove)
 	adm.POST("/merchant-applications/:id/reject", m.handleReject)
+	adm.GET("/boost-items", m.handleAdminItems)
+	adm.POST("/boost-items/:id/block", m.handleBlockItem)
+	adm.POST("/boost-items/:id/unblock", m.handleUnblockItem)
 	adm.GET("/dashboard", m.handleDashboard)
 	adm.GET("/export", m.handleExport)
 }
@@ -914,4 +920,49 @@ func (m *Module) handleReject(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, a)
+}
+
+func (m *Module) handleAdminItems(c *gin.Context) {
+	q := AdminItemQuery{Keyword: c.Query("keyword"), Kind: c.Query("kind"), Status: c.Query("status")}
+	q.TenantID, _ = strconv.ParseUint(c.Query("tenant_id"), 10, 64)
+	q.BeforeID, _ = strconv.ParseUint(c.Query("before_id"), 10, 64)
+	q.Limit, _ = strconv.Atoi(c.Query("limit"))
+	items, more, err := m.Service().AdminItems(c.Request.Context(), q)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "has_more": more})
+}
+
+func (m *Module) handleBlockItem(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	it, err := m.Service().BlockItem(c.Request.Context(), id, in.Reason)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, it)
+}
+
+func (m *Module) handleUnblockItem(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	it, err := m.Service().UnblockItem(c.Request.Context(), id)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, it)
 }

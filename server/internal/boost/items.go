@@ -35,6 +35,8 @@ type Item struct {
 	HoursPerStep   int              `json:"hours_per_step"`
 	RequireAccount bool             `json:"require_account"`
 	Active         bool             `json:"active"`
+	Blocked        bool             `json:"blocked"`                  // 被平台下架（见 moderation.go），商家不能自己重新上架
+	BlockedReason  string           `json:"blocked_reason,omitempty"` // 平台下架的原因
 	CreatedAt      time.Time        `json:"created_at"`
 }
 
@@ -112,7 +114,7 @@ const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_h
  EXISTS (SELECT 1 FROM rental_accounts ra WHERE ra.item_id = boost_items.id),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding')),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status = 'completed'),
- title, description, step_prices, hours_per_step, require_account, active, created_at`
+ title, description, step_prices, hours_per_step, require_account, active, blocked_at IS NOT NULL, blocked_reason, created_at`
 
 func scanItem(r interface{ Scan(...any) error }) (Item, error) { return scanItemWith(r) }
 
@@ -123,7 +125,7 @@ func scanItemWith(r interface{ Scan(...any) error }, extra ...any) (Item, error)
 	var busy, done bool
 	err := r.Scan(append([]any{&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents,
 		&it.PriceCents, &it.HasAccount, &busy, &done,
-		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt}, extra...)...)
+		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.Blocked, &it.BlockedReason, &it.CreatedAt}, extra...)...)
 	if err == nil {
 		err = json.Unmarshal(prices, &it.StepPrices)
 	}
@@ -200,6 +202,9 @@ func (s *Service) UpdateItem(ctx context.Context, tenantID, itemID uint64, in It
 	}
 	if it.Sold {
 		return Item{}, invalid("账号已经卖出，不能再修改")
+	}
+	if it.Blocked && in.Active {
+		return Item{}, invalid("这个商品被平台下架了（" + it.BlockedReason + "），可以先修改，改好后联系平台恢复，恢复后再上架")
 	}
 	prices, _ := json.Marshal(in.StepPrices)
 	err = s.inTx(ctx, func(tx *sql.Tx) error {

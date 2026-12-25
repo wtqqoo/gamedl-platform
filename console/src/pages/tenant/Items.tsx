@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Radio, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
@@ -88,13 +88,19 @@ export default function Items() {
     {
       title: '账号',
       render: (_, it) => {
+        if (it.blocked)
+          return (
+            <Tooltip title={`原因：${it.blocked_reason}。可以先修改，改好后联系平台恢复。`}>
+              <Tag color="red">平台已下架</Tag>
+            </Tooltip>
+          )
         if (it.kind === 'rental') return it.rented ? <Tag color="orange">出租中</Tag> : <Tag color="green">空闲</Tag>
         if (it.kind === 'sale') return it.sold ? <Tag color="orange">已售出</Tag> : <Tag color="green">在售</Tag>
         if (it.kind === 'companion') return ''
         return it.require_account ? <Tag>需要买家账号</Tag> : <Tag>不需要</Tag>
       },
     },
-    { title: '上架', render: (_, it) => <Switch checked={it.active} disabled={!can('admin') || it.sold} onChange={(v) => toggle(it, v)} /> },
+    { title: '上架', render: (_, it) => <Switch checked={it.active} disabled={!can('admin') || it.sold || it.blocked} onChange={(v) => toggle(it, v)} /> },
     {
       title: '操作',
       render: (_, it) =>
@@ -132,6 +138,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
   const [busy, setBusy] = useState(false)
   const [shopGames, setShopGames] = useState<number[]>([])
   const isNew = item === 'new'
+  const blocked = !isNew && !!item?.blocked
   const shopId = Form.useWatch('shop_id', form)
   const gameId = Form.useWatch('game_id', form)
   const watchedKind = Form.useWatch('kind', form) as ItemKind | undefined
@@ -248,6 +255,15 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
         </Space>
       }
     >
+      {blocked && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="这个商品被平台下架了"
+          description={`原因：${(item as BoostItem).blocked_reason}。可以先修改，改好后联系平台恢复，恢复后再自己上架。`}
+        />
+      )}
       <Form form={form} layout="vertical" requiredMark={false}>
         {isNew && (
           <Form.Item name="kind" label="类型">
@@ -295,7 +311,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
                 <InputNumber min={1} max={maxHours} precision={0} style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name="active" label="上架" valuePropName="checked">
-                <Switch />
+                <Switch disabled={blocked} />
               </Form.Item>
             </Flex>
             {rental && (
@@ -319,7 +335,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
               <InputNumber min={0.01} max={100000} precision={2} prefix="¥" style={{ width: '100%' }} />
             </Form.Item>
             <Form.Item name="active" label="上架" valuePropName="checked">
-              <Switch />
+              <Switch disabled={blocked} />
             </Form.Item>
           </Flex>
         )}
@@ -360,7 +376,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
               <Switch />
             </Form.Item>
             <Form.Item name="active" label="上架" valuePropName="checked" style={{ flex: 1 }}>
-              <Switch />
+              <Switch disabled={blocked} />
             </Form.Item>
           </Flex>
         )}

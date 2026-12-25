@@ -9,6 +9,7 @@ import {
   DashboardOutlined,
   ProfileOutlined,
   ShopOutlined,
+  StopOutlined,
   SolutionOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -21,6 +22,7 @@ const MENU = [
   { key: 'withdrawals', icon: <BankOutlined />, label: '提现审核' },
   { key: 'applications', icon: <SolutionOutlined />, label: '入驻申请' },
   { key: 'tenants', icon: <ShopOutlined />, label: '商家' },
+  { key: 'items', icon: <StopOutlined />, label: '商品巡查' },
   { key: 'games', icon: <AppstoreOutlined />, label: '游戏目录' },
   { key: 'ledger', icon: <AccountBookOutlined />, label: '总账' },
   { key: 'audit', icon: <AuditOutlined />, label: '操作日志' },
