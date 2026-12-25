@@ -6,6 +6,7 @@
         <text class="t14 b">{{ c.nickname }}</text>
         <text class="t12 muted num">{{ stats }}</text>
       </view>
+      <text v-if="sub" class="t12 accent ellipsis">{{ sub }}</text>
       <text class="t12 muted intro">{{ c.intro || '这位陪玩师还没写介绍' }}</text>
     </view>
     <text v-if="action" class="t12 b accent" style="flex: none">{{ action }}</text>
@@ -16,8 +17,8 @@
 import { computed } from 'vue'
 import type { Companion } from '@/api'
 
-// 陪玩师卡片：店铺页的陪玩师列表和下单页的选人都用
-const props = defineProps<{ c: Companion; selected?: boolean; action?: string }>()
+// 陪玩师卡片：店铺页的陪玩师列表、下单页的选人和首页跨店铺列表都用；sub 是昵称下的一行（首页显示店铺和价格）
+const props = defineProps<{ c: Companion; selected?: boolean; action?: string; sub?: string }>()
 const emit = defineEmits<{ pick: [c: Companion] }>()
 const stats = computed(() => {
   const parts = [`完成 ${props.c.completed} 单`]

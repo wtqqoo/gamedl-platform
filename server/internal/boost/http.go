@@ -34,6 +34,7 @@ import (
 //	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
 //	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
 //	GET  /market/shops/:slug/companions              店铺公开了主页的陪玩师（见 companions.go）
+//	GET  /market/games/:code/companions?sort=&offset=&limit=  跨店铺找这个游戏的陪玩师，带可直接下单的陪玩商品
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
@@ -95,6 +96,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
 	r.GET("/market/games/:code/boost-items", m.handleBrowse)
+	r.GET("/market/games/:code/companions", m.handleGameCompanions)
 	r.POST("/market/boost/quote", m.handleQuote)
 	r.POST("/market/boost/orders", auth, m.handlePlaceOrder)
 	r.GET("/me/boost-orders", auth, m.handleMyOrders)

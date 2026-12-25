@@ -490,6 +490,46 @@ paths:
                 properties:
                   items: {type: array, items: {$ref: '#/components/schemas/Companion'}}
         '404': {$ref: '#/components/responses/Error'}
+  /market/games/{code}/companions:
+    get:
+      tags: [大市场]
+      summary: 跨店铺找这个游戏的陪玩师（所在店铺开通了这个游戏的陪玩并有上架的陪玩商品）。每位带上所在商家这个游戏最便宜的陪玩商品，用它点名下单
+      security: []
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string}, description: 游戏代码}
+        - {name: sort, in: query, schema: {type: string, enum: [rating, price_asc]}, description: 不传时完成单多的在前；rating 按评分，没评价的排后面}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 20, maximum: 50}}
+      responses:
+        '200':
+          description: 一页陪玩师
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  has_more: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/Companion'}
+                        - type: object
+                          properties:
+                            item:
+                              allOf:
+                                - {$ref: '#/components/schemas/BoostItem'}
+                                - type: object
+                                  properties:
+                                    shop:
+                                      type: object
+                                      properties:
+                                        slug: {type: string}
+                                        name: {type: string}
+                                        logo_url: {type: string}
+                                        rating: {$ref: '#/components/schemas/ReviewSummary'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
   /market/shop-ratings:
     get:
       tags: [大市场]
