@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { App, Button, Card, Flex, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
+import { App, Button, Card, Flex, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Space, Table, Tag, Tooltip, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
-import { adminApi, type Tenant } from '../../api'
-import { errMsg, fullTime } from '../../format'
+import { adminApi, type Tenant, type TenantStats } from '../../api'
+import { errMsg, fullTime, time, yuan } from '../../format'
 
 export default function Tenants() {
   const { message } = App.useApp()
@@ -16,6 +16,16 @@ export default function Tenants() {
   const [busy, setBusy] = useState(false)
   const [form] = Form.useForm()
   const [bpsForm] = Form.useForm()
+  // 经营概况：最近 days 天
+  const [days, setDays] = useState(30)
+  const [stats, setStats] = useState<Record<number, TenantStats>>({})
+  useEffect(() => {
+    adminApi
+      .tenantStats(days)
+      .then((list) => setStats(Object.fromEntries(list.map((s) => [s.tenant_id, s]))))
+      .catch((e) => message.error(errMsg(e)))
+  }, [days, message])
+  const st = (t: Tenant) => stats[t.id]
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -71,9 +81,20 @@ export default function Tenants() {
     <Card
       title="商家"
       extra={
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-          开通商家
-        </Button>
+        <Space>
+          <Segmented
+            value={days}
+            onChange={(v) => setDays(Number(v))}
+            options={[
+              { label: '近 7 天', value: 7 },
+              { label: '近 30 天', value: 30 },
+              { label: '近 90 天', value: 90 },
+            ]}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+            开通商家
+          </Button>
+        </Space>
       }
     >
       <Typography.Paragraph type="secondary">平台默认抽佣 {defaultBps / 100}%，可以给单个商家单独设置。暂停后商家的店铺对买家不可见，已有订单照常处理。</Typography.Paragraph>
@@ -82,16 +103,61 @@ export default function Tenants() {
         loading={loading}
         dataSource={list}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        scroll={{ x: 'max-content' }}
         columns={[
           { title: '商家', render: (_, t) => <Flex vertical><span>{t.name}</span><Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.code}</Typography.Text></Flex> },
           { title: '状态', render: (_, t) => (t.status === 'active' ? <Tag color="success">正常</Tag> : <Tag color="red">已暂停</Tag>) },
           {
+            title: `近 ${days} 天成交`,
+            align: 'right',
+            sorter: (a, b) => (st(a)?.gmv_cents || 0) - (st(b)?.gmv_cents || 0),
+            render: (_, t) => (
+              <Flex vertical align="flex-end" className="tenant-gmv">
+                <span className="num">{yuan(st(t)?.gmv_cents || 0)}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {st(t)?.orders || 0} 单{st(t)?.refunded ? `，退款 ${st(t)!.refunded}` : ''}
+                </Typography.Text>
+              </Flex>
+            ),
+          },
+          {
+            title: '申诉中',
+            align: 'right',
+            render: (_, t) => (st(t)?.disputed ? <Tag color="orange">{st(t)!.disputed}</Tag> : <Typography.Text type="secondary">0</Typography.Text>),
+          },
+          { title: '在售商品', align: 'right', render: (_, t) => <span className="num">{st(t)?.active_items || 0}</span> },
+          {
+            title: '评分',
+            render: (_, t) =>
+              st(t)?.rating_count ? (
+                <span className="num">
+                  ★ {st(t)!.rating_avg.toFixed(1)}
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {' '}
+                    · {st(t)!.rating_count} 条
+                  </Typography.Text>
+                </span>
+              ) : (
+                <Typography.Text type="secondary">暂无</Typography.Text>
+              ),
+          },
+          {
+            title: '最近成交',
+            render: (_, t) =>
+              st(t)?.last_order_at ? (
+                <Tooltip title={fullTime(st(t)!.last_order_at)}>{time(st(t)!.last_order_at)}</Tooltip>
+              ) : (
+                <Typography.Text type="secondary">—</Typography.Text>
+              ),
+          },
+          {
             title: '抽佣',
             render: (_, t) => (t.commission_bps === null ? <Typography.Text type="secondary">默认 {defaultBps / 100}%</Typography.Text> : `${t.commission_bps / 100}%`),
           },
-          { title: '开通时间', render: (_, t) => fullTime(t.created_at) },
+          { title: '开通时间', render: (_, t) => fullTime(t.created_at).slice(0, 10) },
           {
             title: '操作',
+            fixed: 'right',
             render: (_, t) => (
               <Space size={4}>
                 <Button type="link" size="small" onClick={() => nav(`/t/${t.id}/orders`)}>

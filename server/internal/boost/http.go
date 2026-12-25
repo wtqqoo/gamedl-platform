@@ -89,6 +89,7 @@ import (
 //	GET  /admin/merchant-applications?status=pending&before_id=&limit=  入驻申请
 //	POST /admin/merchant-applications/:id/approve {code, name, commission_bps}  通过：开通商家和第一个店铺
 //	POST /admin/merchant-applications/:id/reject {reason}  不通过
+//	GET  /admin/tenant-stats?days=7|30|90            每个商家的经营概况（见 tenant_stats.go）
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
 func (m *Module) RegisterRoutes(r gin.IRouter) {
@@ -159,6 +160,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/merchant-applications", m.handleApplications)
 	adm.POST("/merchant-applications/:id/approve", m.handleApprove)
 	adm.POST("/merchant-applications/:id/reject", m.handleReject)
+	adm.GET("/tenant-stats", m.handleTenantStats)
 	adm.GET("/dashboard", m.handleDashboard)
 	adm.GET("/export", m.handleExport)
 }

@@ -1736,6 +1736,36 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MerchantApplication'}
+  /admin/tenant-stats:
+    get:
+      tags: [平台后台]
+      summary: 每个商家的经营概况，只返回有数据的商家
+      description: orders、gmv_cents、refunded 按最近 days 天的付款时间算；disputed 是当前申诉中的；active_items 是上架中的商品；评分是全部评价。
+      parameters:
+        - {name: days, in: query, schema: {type: integer, enum: [7, 30, 90], default: 30}}
+      responses:
+        '200':
+          description: 概况
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        tenant_id: {type: integer}
+                        orders: {type: integer}
+                        gmv_cents: {type: integer}
+                        refunded: {type: integer}
+                        disputed: {type: integer}
+                        active_items: {type: integer}
+                        rating_avg: {type: number}
+                        rating_count: {type: integer}
+                        last_order_at: {type: string, format: date-time, nullable: true}
   /admin/dashboard:
     get:
       tags: [平台后台]
