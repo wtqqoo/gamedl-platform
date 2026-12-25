@@ -93,6 +93,14 @@ var Specs = []Spec{
 	{Method: "POST", Path: "/console/tenants/:tid/boost-orders/:id/refund", Action: "boost.refund", Label: "订单退款", Target: "boost_order",
 		IDParam: "id", Fields: []string{"amount_cents", "note"}, Lookup: orderLookup,
 		Summary: func(d Detail) string { return withNote(orderRef(d)+" 退款 "+d.money("amount_cents"), d.str("note")) }},
+	{Method: "POST", Path: "/console/tenants/:tid/boost-orders/:id/release-deposit", Action: "boost.release_deposit", Label: "退还押金",
+		Target: "boost_order", IDParam: "id", Lookup: orderLookup,
+		Summary: func(d Detail) string { return orderRef(d) + " 验号通过，退还押金" }},
+	{Method: "POST", Path: "/console/tenants/:tid/boost-orders/:id/claim-deposit", Action: "boost.claim_deposit", Label: "申请扣押金",
+		Target: "boost_order", IDParam: "id", Fields: []string{"amount_cents", "note"}, Lookup: orderLookup,
+		Summary: func(d Detail) string {
+			return withNote(orderRef(d)+" 申请扣押金 "+d.money("amount_cents"), d.str("note"))
+		}},
 	{Method: "POST", Path: "/admin/boost-orders/:id/resolve", Action: "boost.resolve", Label: "裁定申诉", Target: "boost_order",
 		IDParam: "id", Fields: []string{"refund_cents", "note"}, Lookup: orderLookup,
 		Summary: func(d Detail) string {

@@ -14,7 +14,7 @@
       </view>
 
       <view class="desk-title row between">
-        <text class="tx b">找代练、陪玩</text>
+        <text class="tx b">代练 · 陪玩 · 租号</text>
         <view class="search" style="width: 320px; height: 40px">
           <Icon name="search" :size="18" color="#8B8D98" />
           <input v-model="keyword" class="input" placeholder="搜店铺" placeholder-class="placeholder" />

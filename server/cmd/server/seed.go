@@ -19,7 +19,7 @@ var demoUsers = []struct{ key, phone, name string }{
 	{"buyer", "13800000003", "买家小李"},
 }
 
-// seedDemo 准备一套能直接点的演示数据：两款游戏、一个租户和店铺、一个打手、一个代练商品和一个陪玩商品。
+// seedDemo 准备一套能直接点的演示数据：两款游戏、一个租户和店铺、一个打手、代练、陪玩和租号商品各一个。
 // 已经有游戏时跳过，所以重复启动不会重复创建。
 func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module, bst *boost.Module) error {
 	ms := mk.Service()
@@ -59,7 +59,7 @@ func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module,
 	if err != nil {
 		return err
 	}
-	if _, err := ms.SetShopGame(ctx, t.ID, shop.ID, wzry.ID, market.ShopGameInput{BoostEnabled: true, CompanionEnabled: true}); err != nil {
+	if _, err := ms.SetShopGame(ctx, t.ID, shop.ID, wzry.ID, market.ShopGameInput{BoostEnabled: true, CompanionEnabled: true, RentalEnabled: true}); err != nil {
 		return err
 	}
 	if _, err := ms.AddBooster(ctx, t.ID, ids["booster"], "阿强"); err != nil {
@@ -75,6 +75,13 @@ func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module,
 	if _, err := bst.Service().CreateItem(ctx, t.ID, boost.ItemInput{
 		ShopID: shop.ID, GameID: wzry.ID, Kind: boost.KindCompanion, Title: "王者荣耀陪玩开黑", Description: "技术陪玩，语音开黑，带你上分",
 		HourPriceCents: 3000, MinHours: 1, MaxHours: 6, Active: true,
+	}); err != nil {
+		return err
+	}
+	if _, err := bst.Service().CreateItem(ctx, t.ID, boost.ItemInput{
+		ShopID: shop.ID, GameID: wzry.ID, Kind: boost.KindRental, Title: "王者荣耀星耀号出租", Description: "微信区星耀二，全英雄，50 个皮肤",
+		HourPriceCents: 500, MinHours: 1, MaxHours: 72, DepositCents: 5000, Active: true,
+		Account: &boost.Credential{Account: "wx_demo_rental", Password: "rent-pass-123", Note: "请勿修改密码和绑定"},
 	}); err != nil {
 		return err
 	}

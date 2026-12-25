@@ -42,6 +42,18 @@ var companionText = map[string]struct{ title, body string }{
 	"resolved_release": {"申诉已处理", "%s，平台判定陪玩已完成"},
 }
 
+// rentalText 是租号订单的通知。租号没有打手，付款即发货，结束后由商家验号。
+var rentalText = map[string]struct{ title, body string }{
+	"paid":             {"有新的租号订单", "%s，账号已自动发给买家"},
+	"returned":         {"买家已归还账号，请验号", "%s，请尽快登录检查并修改密码；超时未处理将自动退还押金"},
+	"expired":          {"租期已到，请验号", "%s，账号已收回，请尽快登录检查并修改密码；超时未处理将自动退还押金"},
+	"deposit_claimed":  {"商家申请扣押金", "%s，等待平台裁定"},
+	"resolved_release": {"申诉已处理", "%s，平台判定押金归商家"},
+}
+
+// kindText 按业务取通知文案，没有的沿用 noticeText。
+var kindText = map[string]map[string]struct{ title, body string }{KindCompanion: companionText, KindRental: rentalText}
+
 // pushHead 是推到商家群机器人的事件和第一行文字（见 tenantpush）。
 var pushHead = map[string]string{
 	"paid":             "有新的代练订单，等待接单",
@@ -50,6 +62,8 @@ var pushHead = map[string]string{
 	"resolved_release": "申诉已处理，平台判定代练已完成",
 	"confirmed":        "买家已验收，订单完成",
 	"auto_confirmed":   "订单已自动验收，订单完成",
+	"returned":         "买家已归还账号，请尽快验号并改密码",
+	"expired":          "租期已到，请尽快验号并改密码",
 }
 
 // yuan 把分写成“¥240”或“¥240.50”。
@@ -62,7 +76,9 @@ func yuan(cents int64) string {
 
 func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a Actor, typ string) error {
 	_, ok := noticeText[typ]
-	if _, ok2 := companionText[typ]; !ok && !ok2 {
+	_, ok2 := companionText[typ]
+	_, ok3 := rentalText[typ]
+	if !ok && !ok2 && !ok3 {
 		return nil
 	}
 	var buyer, tenant, boosterUser uint64
@@ -74,17 +90,15 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 		return err
 	}
 	text, ok := noticeText[typ]
-	if kind == KindCompanion {
-		if t, ok2 := companionText[typ]; ok2 {
-			text, ok = t, true
-		}
+	if t, ok2 := kindText[kind][typ]; ok2 {
+		text, ok = t, true
 	}
 	if !ok {
 		return nil
 	}
 	if head, ok := pushHead[typ]; ok && m.cfg.Push != nil {
-		if kind == KindCompanion {
-			head = strings.ReplaceAll(head, "代练", "陪玩")
+		if kind != KindBoost {
+			head = strings.ReplaceAll(head, "代练", KindName(kind))
 		}
 		text := fmt.Sprintf("%s\n店铺：%s\n订单：%s\n金额：%s\n订单号：%s", head, shop, title, yuan(amount), orderNo)
 		if err := m.cfg.Push.Enqueue(ctx, tx, tenant, "boost."+typ, text); err != nil {
@@ -109,6 +123,9 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 			return err
 		}
 		add(ids...)
+		if kind == KindRental {
+			break // 租号不用打手
+		}
 		bs, err := ms.ListBoosters(ctx, tenant)
 		if err != nil {
 			return err
@@ -121,6 +138,14 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 	case "assigned":
 		add(buyer, boosterUser)
 	case "accepted", "started", "progress", "delivered":
+		add(buyer)
+	case "returned", "expired":
+		ids, err := staff()
+		if err != nil {
+			return err
+		}
+		add(ids...)
+	case "deposit_claimed":
 		add(buyer)
 	case "confirmed", "auto_confirmed", "disputed", "refunded", "resolved_release":
 		ids, err := staff()

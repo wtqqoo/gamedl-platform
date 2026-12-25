@@ -78,10 +78,11 @@ export interface ShopGame {
   sort: number
   boost_enabled: boolean
   companion_enabled: boolean
+  rental_enabled: boolean
 }
 
-// boost 代练（按段位计价） / companion 陪玩（按小时计价）
-export type ItemKind = 'boost' | 'companion'
+// boost 代练（按段位计价） / companion 陪玩（按小时计价） / rental 租号（按小时计价加押金）
+export type ItemKind = 'boost' | 'companion' | 'rental'
 
 export interface BoostItem {
   id: number
@@ -91,6 +92,11 @@ export interface BoostItem {
   hour_price_cents: number
   min_hours: number
   max_hours: number
+  deposit_cents: number
+  has_account: boolean // 租号账号密码已保存（不返回内容）
+  rented: boolean
+  // 只在发布或修改租号时传：账号密码
+  account?: { account: string; password: string; note?: string }
   title: string
   description: string
   step_prices: Record<string, number>
@@ -126,6 +132,8 @@ export interface BoostOrder {
   to_rank: string
   steps: number
   amount_cents: number
+  deposit_cents: number // 租号押金，含在 amount_cents 里
+  deposit_claim_cents: number
   refunded_cents: number
   commission_bps: number
   promised_hours: number
@@ -310,6 +318,9 @@ export function tenantApi(tid: number) {
     orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
+    releaseDeposit: (id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/release-deposit`, { method: 'POST', body: {} }),
+    claimDeposit: (id: number, amount_cents: number, note: string) =>
+      request<BoostOrder>(`${t}/boost-orders/${id}/claim-deposit`, { method: 'POST', body: { amount_cents, note } }),
     refund: (id: number, amount_cents: number, note: string) =>
       request<BoostOrder>(`${t}/boost-orders/${id}/refund`, { method: 'POST', body: { amount_cents, note } }),
 

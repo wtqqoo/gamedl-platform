@@ -68,7 +68,7 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
   const byGame = Object.fromEntries(list.map((g) => [g.game.id, g]))
 
   // 接口是整条覆盖，所以带上这条游戏现有的设置，只改要开关的那一项
-  const setService = async (g: Game, change: Pick<ShopGame, 'boost_enabled'> | Pick<ShopGame, 'companion_enabled'>) => {
+  const setService = async (g: Game, change: Partial<Pick<ShopGame, 'boost_enabled' | 'companion_enabled' | 'rental_enabled'>>) => {
     const cur = byGame[g.id]
     try {
       await api.setShopGame(shop.id, g.id, {
@@ -77,6 +77,7 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
         sort: cur?.sort || 0,
         boost_enabled: !!cur?.boost_enabled,
         companion_enabled: !!cur?.companion_enabled,
+        rental_enabled: !!cur?.rental_enabled,
         ...change,
       })
       load()
@@ -138,11 +139,17 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
             ),
           },
           {
+            title: '租号',
+            render: (_, g) => (
+              <Switch checked={!!byGame[g.id]?.rental_enabled} disabled={!can('admin')} onChange={(v) => setService(g, { rental_enabled: v })} />
+            ),
+          },
+          {
             title: '操作',
             render: (_, g) =>
               can('admin') &&
               byGame[g.id] && (
-                <Popconfirm title="下架这个游戏？买家将看不到它的代练和陪玩商品。" onConfirm={() => remove(g)}>
+                <Popconfirm title="下架这个游戏？买家将看不到它的代练、陪玩和租号商品。" onConfirm={() => remove(g)}>
                   <Button type="link" size="small" danger>
                     下架
                   </Button>
