@@ -8,6 +8,8 @@ const METRICS: Metric[] = [
   { key: 'orders', label: '付款订单', money: false },
   { key: 'income_cents', label: '到手收入', money: true },
   { key: 'refund_cents', label: '退款', money: true },
+  { key: 'visitors', label: '店铺访客', money: false },
+  { key: 'views', label: '店铺浏览', money: false },
 ]
 
 // 商家自己的经营看板：只算本商家的订单和钱
@@ -31,12 +33,23 @@ function TenantDashboard() {
       <Row gutter={[16, 16]}>
         <Kpi
           loading={first}
+          title="店铺访客"
+          value={t ? count(t.visitors) : '-'}
+          sub={t && t.visitors ? `下单转化 ${percent(t.buyers, t.visitors)}` : '买家打开店铺页就算一位'}
+        />
+        <Kpi
+          loading={first}
           title="成交额"
           value={t ? money(t.gmv_cents) : '-'}
           sub={t && t.orders ? `客单价 ${money(Math.round(t.gmv_cents / t.orders))}` : undefined}
         />
         <Kpi loading={first} title="付款订单" value={t ? count(t.orders) : '-'} sub={t ? `${count(t.buyers)} 位买家` : undefined} />
-        <Kpi loading={first} title="到手收入" value={t ? money(t.income_cents) : '-'} sub="订单完成后进入可提现余额" />
+        <Kpi
+          loading={first}
+          title="到手收入"
+          value={t ? money(t.income_cents) : '-'}
+          sub={t && t.withdraw_paid_count ? `提现到账 ${money(t.withdraw_paid_cents)}（${t.withdraw_paid_count} 笔）` : '订单完成后进入可提现余额'}
+        />
         <Kpi
           loading={first}
           title="平台抽佣"
@@ -49,7 +62,6 @@ function TenantDashboard() {
           value={t ? money(t.refund_cents) : '-'}
           sub={t && t.gmv_cents ? `占成交额 ${percent(t.refund_cents, t.gmv_cents)}` : undefined}
         />
-        <Kpi loading={first} title="提现到账" value={t ? money(t.withdraw_paid_cents) : '-'} sub={t ? `${t.withdraw_paid_count} 笔` : undefined} />
       </Row>
 
       <TrendCard data={data} metrics={METRICS} loading={loading} />

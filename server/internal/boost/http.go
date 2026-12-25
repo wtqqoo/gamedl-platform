@@ -21,6 +21,7 @@ import (
 // 买家端：
 //
 //	GET  /market/shops/:slug/boost-items?game=wzry   店铺的商品（不需要登录；已卖出的卖号商品不列出）
+//	POST /market/shops/:slug/visit {visitor}        买家打开店铺页时上报，记店铺访客（见 visits.go）
 //	GET  /market/games/:code/boost-items?kind=sale&sort=price_asc&q=&offset=&limit=  跨店铺逛陪玩、租号、买号（不需要登录，见 browse.go）
 //	POST /market/boost/quote {item_id, from_rank, to_rank}  代练报价（不需要登录）
 //	POST /market/boost/quote {item_id, hours}        陪玩、租号报价（不需要登录）
@@ -94,6 +95,7 @@ import (
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
+	r.POST("/market/shops/:slug/visit", m.handleShopVisit)
 	r.GET("/market/games/:code/boost-items", m.handleBrowse)
 	r.POST("/market/boost/quote", m.handleQuote)
 	r.POST("/market/boost/orders", auth, m.handlePlaceOrder)

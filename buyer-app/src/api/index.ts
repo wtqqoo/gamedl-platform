@@ -323,6 +323,9 @@ export const api = {
       { auth: false },
     ),
   shop: (slug: string) => request<{ shop: Shop; games: ShopGame[] }>(`/market/shops/${encodeURIComponent(slug)}`, { auth: false }),
+  // 打开店铺页时上报一次，给商家的访客统计用
+  shopVisit: (slug: string, visitor: string) =>
+    request<void>(`/market/shops/${encodeURIComponent(slug)}/visit`, { method: 'POST', data: { visitor }, auth: false }),
   shopItems: (slug: string, game?: string) =>
     request<{ items: BoostItem[] }>(
       `/market/shops/${encodeURIComponent(slug)}/boost-items` + (game ? `?game=${encodeURIComponent(game)}` : ''),

@@ -465,6 +465,8 @@ export interface DashboardDay {
   refund_cents: number
   commission_cents: number
   income_cents: number
+  views: number // 店铺页浏览数
+  visitors: number // 店铺页访客数（同一访客同一店铺一天算一个）
 }
 
 // 运营看板：最近 days 天（北京时间，含今天）。todo 是当前待办，不随天数变
@@ -482,6 +484,8 @@ export interface Dashboard {
     completed: number
     withdraw_paid_cents: number
     withdraw_paid_count: number
+    views: number
+    visitors: number // 每天的访客数相加
   }
   daily: DashboardDay[]
   top_tenants: { tenant_id: number; name: string; orders: number; gmv_cents: number }[]
