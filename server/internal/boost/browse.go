@@ -147,6 +147,9 @@ func (m *Module) handleBrowse(c *gin.Context) {
 	page, err := m.Service().Browse(ctx, BrowseQuery{
 		GameID: g.ID, Kind: c.Query("kind"), Sort: c.Query("sort"), Keyword: c.Query("q"), Offset: offset, Limit: limit,
 	})
+	if err == nil {
+		err = m.Service().attachSoldCounts(ctx, len(page.Items), func(i int) *Item { return &page.Items[i].Item })
+	}
 	if err != nil {
 		writeErr(c, err)
 		return

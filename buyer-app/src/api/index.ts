@@ -53,6 +53,7 @@ export interface BoostItem {
   rented: boolean // 租号正在出租中
   price_cents: number // 卖号一口价
   sold: boolean
+  sold_count?: number // 已完成的订单数（店铺页和市场列表才有）
   title: string
   description: string
   step_prices: Record<string, number>

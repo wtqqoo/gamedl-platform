@@ -240,6 +240,9 @@ func (m *Module) handleShopItems(c *gin.Context) {
 		gameID = g.ID
 	}
 	items, err := m.Service().ListShopItems(ctx, shop.ID, gameID)
+	if err == nil {
+		err = m.Service().attachSoldCounts(ctx, len(items), func(i int) *Item { return &items[i] })
+	}
 	if err != nil {
 		writeErr(c, err)
 		return
