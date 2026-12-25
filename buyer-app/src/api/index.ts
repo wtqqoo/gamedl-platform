@@ -362,6 +362,7 @@ export const api = {
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
   rentalAccount: (id: number) => request<Credential>(`/me/boost-orders/${id}/account`),
   returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),
+  urge: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/urge`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),
 

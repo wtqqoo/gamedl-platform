@@ -19,6 +19,7 @@ import (
 //	验收、自动验收 打手、店铺成员
 //	申诉           店铺成员、打手
 //	退款、裁定     买家、店铺成员、打手
+//	催单           店铺成员、已接单的打手
 var noticeText = map[string]struct{ title, body string }{
 	"paid":             {"有新的代练订单", "%s，等待接单"},
 	"assigned":         {"订单已安排打手", "%s，打手开始代练"},
@@ -30,6 +31,7 @@ var noticeText = map[string]struct{ title, body string }{
 	"disputed":         {"买家发起申诉", "%s，等待平台处理"},
 	"refunded":         {"订单已退款", "%s，退款已原路退回"},
 	"resolved_release": {"申诉已处理", "%s，平台判定代练已完成"},
+	"urged":            {"买家催单了", "%s，请尽快处理"},
 }
 
 // companionText 是陪玩订单和代练说法不同的通知，其余沿用 noticeText。
@@ -72,6 +74,7 @@ var pushHead = map[string]string{
 	"auto_confirmed":   "订单已自动验收，订单完成",
 	"returned":         "买家已归还账号，请尽快验号并改密码",
 	"expired":          "租期已到，请尽快验号并改密码",
+	"urged":            "买家催单，请尽快处理",
 }
 
 // yuan 把分写成“¥240”或“¥240.50”。
@@ -161,6 +164,13 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 			return err
 		}
 		add(ids...)
+	case "urged": // 待接单的提醒商家；已接单的提醒打手和商家
+		ids, err := staff()
+		if err != nil {
+			return err
+		}
+		add(ids...)
+		add(boosterUser)
 	case "deposit_claimed":
 		add(buyer)
 	case "confirmed", "auto_confirmed", "disputed", "refunded", "resolved_release":

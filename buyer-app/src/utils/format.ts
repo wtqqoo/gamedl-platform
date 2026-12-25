@@ -92,6 +92,7 @@ const EVENT: Record<string, string> = {
   confirmed: '确认完成',
   auto_confirmed: '超时自动确认完成',
   disputed: '发起申诉',
+  urged: '催单',
   refund_requested: '发起退款',
   refund_processing: '退款处理中',
   refunded: '退款成功',

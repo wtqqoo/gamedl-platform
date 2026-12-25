@@ -30,6 +30,7 @@ import (
 //	GET  /me/boost-orders/:id                        订单详情（含操作记录）
 //	POST /me/boost-orders/:id/confirm                验收，订单完成
 //	POST /me/boost-orders/:id/dispute {note, images} 申诉，等平台裁定
+//	POST /me/boost-orders/:id/urge                   催单：待接单的提醒商家，已接单的提醒打手；付款 10 分钟后可催，一小时一次
 //	POST /me/boost-orders/:id/review {rating, content}  评价已完成的订单（1 到 5 星，30 天内，只能一次，见 reviews.go）
 //	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
 //	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
@@ -101,6 +102,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.GET("/me/boost-orders/:id", auth, m.handleMyOrder)
 	r.POST("/me/boost-orders/:id/confirm", auth, m.handleConfirm)
 	r.POST("/me/boost-orders/:id/dispute", auth, m.handleDispute)
+	r.POST("/me/boost-orders/:id/urge", auth, m.handleUrge)
 	r.POST("/me/boost-orders/:id/cancel", auth, m.handleCancel)
 	r.GET("/me/boost-orders/:id/account", auth, m.handleRentalAccount)
 	r.POST("/me/boost-orders/:id/return", auth, m.handleReturn)
@@ -520,6 +522,13 @@ func (m *Module) handleRentalAccount(c *gin.Context) {
 func (m *Module) handleReturn(c *gin.Context) {
 	if id, ok := idParam(c); ok {
 		o, err := m.Service().ReturnRental(c.Request.Context(), uid(c), id)
+		writeOrder(c, o, err)
+	}
+}
+
+func (m *Module) handleUrge(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().Urge(c.Request.Context(), uid(c), id)
 		writeOrder(c, o, err)
 	}
 }

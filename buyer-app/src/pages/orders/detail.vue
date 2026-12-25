@@ -246,14 +246,21 @@ const actions = computed(() => {
     case 'pending_payment':
       return [{ key: 'pay', text: '去付款', primary: true }]
     case 'waiting':
-      return [{ key: 'cancel', text: '取消订单', primary: false }]
+      if (o.value?.kind === 'rental' || o.value?.kind === 'sale') return [{ key: 'cancel', text: '取消订单', primary: false }]
+      return [
+        { key: 'cancel', text: '取消订单', primary: false },
+        { key: 'urge', text: '催一下', primary: true },
+      ]
     case 'in_progress':
       if (o.value?.kind === 'rental')
         return [
           { key: 'dispute', text: '申请平台介入', primary: false },
           { key: 'return', text: '提前归还', primary: true },
         ]
-      return [{ key: 'dispute', text: '申请平台介入', primary: false }]
+      return [
+        { key: 'dispute', text: '申请平台介入', primary: false },
+        { key: 'urge', text: '催一下', primary: true },
+      ]
     case 'completed':
       return canReview.value ? [{ key: 'review', text: '评价', primary: true }] : []
     case 'delivered':
@@ -344,6 +351,14 @@ async function run(key: string) {
   } else if (key === 'dispute') {
     disputing.value = true
     return
+  } else if (key === 'urge') {
+    try {
+      await api.urge(v.id)
+      uni.showToast({ title: v.status === 'waiting' ? '已提醒商家尽快安排' : '已提醒打手和商家', icon: 'none' })
+    } catch (e) {
+      toastError(e)
+      return
+    }
   }
   load()
 }
