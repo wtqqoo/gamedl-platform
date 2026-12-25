@@ -535,12 +535,14 @@ func (m *Module) OnRefundFinished(ctx context.Context, tx *sql.Tx, po payment.Or
 
 // SweepResult 是一次自动处理的结果。
 type SweepResult struct {
-	AutoRefunded   int
-	AutoConfirmed  int // 含租号自动退押金
-	RentalsExpired int
+	AutoRefunded    int
+	AutoConfirmed   int // 含租号自动退押金
+	RentalsExpired  int
+	OverdueNotified int // 超过承诺时间、已提醒商家和打手的
 }
 
-// Sweep 处理超时订单：付款后 AcceptTimeout 内无人接单的自动全额退款；交付后到点没确认的自动验收。
+// Sweep 处理超时订单：付款后 AcceptTimeout 内无人接单的自动全额退款；交付后到点没确认的自动验收；
+// 代练、陪玩过了承诺时间的提醒商家和打手一次。
 // 每笔订单的处理都带状态条件，多个实例同时跑也不会重复处理。由后台定时调用。
 func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	var res SweepResult
@@ -575,6 +577,9 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 			slog.Error("boost: auto confirm", "order", id, "err", err)
 		}
 	}
+	if err := s.sweepOverdue(ctx, now, &res); err != nil {
+		return res, err
+	}
 	return res, s.sweepRentals(ctx, now, &res)
 }
 
@@ -589,8 +594,8 @@ func (s *Service) RunSweeper(ctx context.Context, every time.Duration) {
 		case <-t.C:
 			if r, err := s.Sweep(ctx); err != nil {
 				slog.Error("boost: sweep", "err", err)
-			} else if r.AutoRefunded+r.AutoConfirmed > 0 {
-				slog.Info("boost: sweep", "auto_refunded", r.AutoRefunded, "auto_confirmed", r.AutoConfirmed)
+			} else if r.AutoRefunded+r.AutoConfirmed+r.OverdueNotified > 0 {
+				slog.Info("boost: sweep", "auto_refunded", r.AutoRefunded, "auto_confirmed", r.AutoConfirmed, "overdue_notified", r.OverdueNotified)
 			}
 		}
 	}
