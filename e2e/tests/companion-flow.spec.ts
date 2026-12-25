@@ -65,6 +65,12 @@ test('陪玩下单到完成', async ({ browser }) => {
   await chat(buyer).locator('.btn', { hasText: '发送' }).click()
   await expect(chat(buyer)).toContainText('我游戏 ID 是 小李')
   await expect(uniInput(buyer, '输入消息')).toHaveValue('') // 发出后清空输入框
+  // 手机号、微信号、QQ 号会被隐藏
+  await uniInput(buyer, '输入消息').fill('方便的话加我微信 xiaoli_2026')
+  await chat(buyer).locator('.btn', { hasText: '发送' }).click()
+  await expect(buyer.getByText('联系方式已隐藏，请在平台内沟通')).toBeVisible()
+  await expect(chat(buyer)).toContainText('方便的话加我[联系方式已隐藏]')
+  await expect(chat(buyer)).not.toContainText('xiaoli_2026')
   await chat(buyer).scrollIntoViewIfNeeded()
   await shot(buyer, 'chat-buyer')
   // 陪玩师这边不用刷新，几秒内自动收到

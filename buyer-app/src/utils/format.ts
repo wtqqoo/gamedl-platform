@@ -119,3 +119,6 @@ export function canReview(o: Pick<BoostOrder, 'status' | 'reviewed' | 'finished_
   if (o.status !== 'completed' || o.reviewed || !o.finished_at) return false
   return Date.now() - new Date(o.finished_at).getTime() < 30 * 24 * 3600 * 1000
 }
+
+// 服务端把手机号、微信号、QQ 号换成的文字（防止私下交易）
+export const CONTACT_HIDDEN = '[联系方式已隐藏]'

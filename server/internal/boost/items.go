@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gameplatform/internal/contact"
 	"gameplatform/internal/market"
 )
 
@@ -67,6 +68,8 @@ func (in *ItemInput) validate(g market.Game, kind string) error {
 		return invalid("商品标题不能为空，最多 64 个字")
 	case utf8.RuneCountInString(in.Description) > 2000:
 		return invalid("商品介绍最多 2000 个字")
+	case contact.Has(in.Title) || contact.Has(in.Description):
+		return invalid("商品标题和介绍里不能留手机号、微信号或 QQ 号，买家付款后可以在订单消息里沟通")
 	}
 	in.DepositCents = max(in.DepositCents, 0)
 	if kind != KindSale {

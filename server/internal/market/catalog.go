@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"gameplatform/internal/contact"
 )
 
 // ---------- 游戏字典（平台维护） ----------
@@ -172,6 +174,8 @@ func (in *ShopInput) validate(creating bool) error {
 		return invalid("店铺名称不能为空，最多 64 个字")
 	case utf8.RuneCountInString(in.Intro) > 1000:
 		return invalid("店铺介绍最多 1000 个字")
+	case contact.Has(in.Name) || contact.Has(in.Intro):
+		return invalid("店铺名称和介绍里不能留手机号、微信号或 QQ 号，买家付款后可以在订单消息里沟通")
 	case len(in.LogoURL) > 512:
 		return invalid("Logo 地址太长")
 	case in.Status != ShopOpen && in.Status != ShopClosed:

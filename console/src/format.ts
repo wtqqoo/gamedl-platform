@@ -77,3 +77,6 @@ export const LEDGER_KIND: Record<string, string> = {
 }
 export const BUCKET: Record<string, string> = { pending: '冻结中', available: '可提现', withdrawing: '提现中' }
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : '出错了，请稍后再试')
+
+// 服务端把手机号、微信号、QQ 号换成的文字（防止私下交易）
+export const CONTACT_HIDDEN = '[联系方式已隐藏]'
