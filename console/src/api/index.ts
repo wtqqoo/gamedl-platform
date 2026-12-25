@@ -508,6 +508,20 @@ export interface MerchantApplication {
   created_at: string
 }
 
+// 平台后台用户列表的一行
+export interface AdminUser {
+  id: number
+  phone: string
+  display_name: string
+  role: string
+  disabled: boolean
+  deleted: boolean
+  created_at: string
+  orders: number
+  members: string[]
+  boosters: string[]
+}
+
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
@@ -525,6 +539,10 @@ export const adminApi = {
   approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
     request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
   rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
+  users: (q: string, before?: number) =>
+    request<{ items: AdminUser[] | null; has_more: boolean }>(`/admin/users${qs({ q, before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
+  disableUser: (id: number, reason: string) => request<void>(`/admin/users/${id}/disable`, { method: 'POST', body: { reason } }),
+  enableUser: (id: number) => request<void>(`/admin/users/${id}/enable`, { method: 'POST' }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 

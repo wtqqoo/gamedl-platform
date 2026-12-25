@@ -67,11 +67,12 @@ export async function request<T = any>(path: string, opts: Options = {}): Promis
     if (await refresh()) r = await raw(path, method, opts.data, auth.access)
   }
   if (r.status >= 200 && r.status < 300) return r.body as T
+  const body = r.body && typeof r.body === 'object' ? r.body : {}
   if (r.status === 401) {
     clearAuth()
-    throw new ApiError(401, '请先登录')
+    // 被平台停用的账号：说清楚，免得一直以为是没登录
+    throw new ApiError(401, body.code === 'account_disabled' ? '账号已被平台停用' : '请先登录', body.code ? String(body.code) : '')
   }
-  const body = r.body && typeof r.body === 'object' ? r.body : {}
   const msg = body.error ? String(body.error) : '出错了，请稍后再试'
   throw new ApiError(r.status, msg, body.code ? String(body.code) : '')
 }

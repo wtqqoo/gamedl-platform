@@ -167,6 +167,15 @@ var Specs = []Spec{
 		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
 		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
 
+	{Method: "POST", Path: "/admin/users/:id/disable", Action: "user.disable", Label: "停用账号", Target: "user",
+		IDParam: "id", Fields: []string{"reason"},
+		Lookup:  `SELECT 0, CONCAT(IFNULL(NULLIF(display_name, ''), CONCAT('用户 ', id)), IFNULL(CONCAT('（', phone, '）'), '')) FROM users WHERE id = ?`,
+		Summary: func(d Detail) string { return "停用账号 " + d.Ref + "：" + d.str("reason") }},
+	{Method: "POST", Path: "/admin/users/:id/enable", Action: "user.enable", Label: "恢复账号", Target: "user",
+		IDParam: "id",
+		Lookup:  `SELECT 0, CONCAT(IFNULL(NULLIF(display_name, ''), CONCAT('用户 ', id)), IFNULL(CONCAT('（', phone, '）'), '')) FROM users WHERE id = ?`,
+		Summary: func(d Detail) string { return "恢复账号 " + d.Ref }},
+
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},

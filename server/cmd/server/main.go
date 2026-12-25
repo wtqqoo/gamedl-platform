@@ -250,8 +250,8 @@ func run() error {
 		return err
 	}
 	api := r.Group("/api/v1")
-	// 操作日志要在各模块挂路由之前加上
-	api.Use(au.Middleware())
+	// 操作日志要在各模块挂路由之前加上；被平台停用的账号手上的令牌马上失效
+	api.Use(au.Middleware(), bst.BlockDisabled())
 	accounts.RegisterRoutes(api)
 	imgCaptcha.RegisterRoutes(api)
 	if localUploads != nil {

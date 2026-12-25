@@ -1736,6 +1736,47 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MerchantApplication'}
+  /admin/users:
+    get:
+      tags: [平台后台]
+      summary: 用户，新的在前。q 是数字时按手机号前缀找，否则按昵称找
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 用户
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AdminUser'}}
+                  has_more: {type: boolean}
+  /admin/users/{id}/disable:
+    post:
+      tags: [平台后台]
+      summary: 停用账号：马上退出所有设备，不能再登录。原因记在操作日志里。平台管理员和已注销的账号不能停用
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 2, maxLength: 200}
+      responses:
+        '204': {description: 已停用}
+  /admin/users/{id}/enable:
+    post:
+      tags: [平台后台]
+      summary: 恢复被停用的账号
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '204': {description: 已恢复}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -2416,6 +2457,19 @@ components:
         require_account: {type: boolean}
         active: {type: boolean}
         created_at: {type: string, format: date-time}
+    AdminUser:
+      type: object
+      properties:
+        id: {type: integer}
+        phone: {type: string}
+        display_name: {type: string}
+        role: {type: string}
+        disabled: {type: boolean}
+        deleted: {type: boolean, description: 用户自己注销了}
+        created_at: {type: string, format: date-time}
+        orders: {type: integer, description: 作为买家付款过的订单数}
+        members: {type: array, items: {type: string}, description: 在哪些商家当店主、管理员或客服}
+        boosters: {type: array, items: {type: string}, description: 在哪些商家当打手}
     Quote:
       type: object
       properties:
