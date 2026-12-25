@@ -20,6 +20,7 @@ import AdminDashboard from './pages/admin/Dashboard'
 import AdminOrders from './pages/admin/Orders'
 import Withdrawals from './pages/admin/Withdrawals'
 import Tenants from './pages/admin/Tenants'
+import Applications from './pages/admin/Applications'
 import Games from './pages/admin/Games'
 import Ledger from './pages/admin/Ledger'
 import Reports from './pages/admin/Reports'
@@ -96,6 +97,7 @@ export default function App() {
           <Route path="reports" element={<Reports />} />
           <Route path="orders" element={<AdminOrders key="orders" />} />
           <Route path="withdrawals" element={<Withdrawals />} />
+          <Route path="applications" element={<Applications />} />
           <Route path="tenants" element={<Tenants />} />
           <Route path="games" element={<Games />} />
           <Route path="ledger" element={<Ledger />} />

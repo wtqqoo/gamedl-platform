@@ -23,6 +23,15 @@
         <Icon name="chevron" :size="18" color="#8B8D98" />
       </view>
 
+      <view v-if="!isOwner" class="surface menu press" @tap="go('/pages/merchant/apply')">
+        <Icon name="shop" />
+        <view class="col grow">
+          <text class="t14 b">商家入驻</text>
+          <text class="t12 muted">开店接代练、陪玩、租号、卖号的单</text>
+        </view>
+        <Icon name="chevron" :size="18" color="#8B8D98" />
+      </view>
+
       <view class="surface col">
         <view v-for="(m, i) in MENU" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="switchTab(m.url)">
           <Icon :name="m.icon" />
@@ -72,15 +81,20 @@ const LEGAL = [
 
 const name = computed(() => displayName(auth.user))
 const isBooster = ref(false)
+const isOwner = ref(false) // 已经是店主就不显示“商家入驻”
 
 onShow(() => {
   if (!auth.refresh) {
     isBooster.value = false
+    isOwner.value = false
     return
   }
   api
     .myTenants()
-    .then((r) => (isBooster.value = !!r.booster))
+    .then((r) => {
+      isBooster.value = !!r.booster
+      isOwner.value = r.memberships.some((m) => m.role === 'owner')
+    })
     .catch(() => {})
 })
 

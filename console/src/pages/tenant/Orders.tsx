@@ -285,7 +285,7 @@ function AssignModal({
   const { message } = App.useApp()
   const [bid, setBid] = useState<number>()
   const [busy, setBusy] = useState(false)
-  useEffect(() => setBid(undefined), [order])
+  useEffect(() => setBid(order?.designated_booster_id || undefined), [order])
 
   const ok = async () => {
     if (!order || !bid) return
@@ -309,11 +309,14 @@ function AssignModal({
           <Typography.Text>
             {order.game_name} {orderSpec(order)}，接单后 {order.promised_hours} 小时内完成
           </Typography.Text>
+          {order.designated_booster_id > 0 && (
+            <Typography.Text type="warning">买家点名要 {order.designated_nickname}，只能派给 Ta。Ta 接不了的话请在订单消息里和买家商量，买家可以取消重下。</Typography.Text>
+          )}
           <Select
             placeholder="选择打手"
             value={bid}
             onChange={setBid}
-            options={boosters.filter((b) => b.status === 'active').map((b) => ({ value: b.id, label: `${b.nickname}（信用分 ${b.credit_score}）` }))}
+            options={boosters.filter((b) => b.status === 'active' && (!order.designated_booster_id || b.id === order.designated_booster_id)).map((b) => ({ value: b.id, label: `${b.nickname}（信用分 ${b.credit_score}）` }))}
             notFoundContent="没有可用的打手，先在“打手”里添加"
           />
         </Flex>

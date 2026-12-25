@@ -2,29 +2,36 @@ package market
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"gameplatform/internal/contact"
 )
 
 // Booster 是打手。TenantID 为 0 表示平台公共打手（一期不开放）。
 type Booster struct {
-	ID           uint64    `json:"id"`
-	UserID       uint64    `json:"user_id"`
-	TenantID     uint64    `json:"tenant_id"`
-	Nickname     string    `json:"nickname"`
-	Status       string    `json:"status"`
-	CreditScore  int       `json:"credit_score"`
-	DepositCents int64     `json:"deposit_cents"`
-	ShareBps     int       `json:"share_bps"` // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
-	CreatedAt    time.Time `json:"created_at"`
+	ID           uint64 `json:"id"`
+	UserID       uint64 `json:"user_id"`
+	TenantID     uint64 `json:"tenant_id"`
+	Nickname     string `json:"nickname"`
+	Status       string `json:"status"`
+	CreditScore  int    `json:"credit_score"`
+	DepositCents int64  `json:"deposit_cents"`
+	ShareBps     int    `json:"share_bps"` // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
+	// 陪玩师主页：Listed 时出现在店铺页的陪玩师列表里，买家下陪玩单可以点名要 Ta
+	AvatarURL string    `json:"avatar_url"`
+	Intro     string    `json:"intro"`
+	Listed    bool      `json:"listed"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
-const boosterCols = `id, user_id, IFNULL(tenant_id, 0), nickname, status, credit_score, deposit_cents, share_bps, created_at`
+const boosterCols = `id, user_id, IFNULL(tenant_id, 0), nickname, status, credit_score, deposit_cents, share_bps, avatar_url, intro, listed, created_at`
 
 func scanBooster(r interface{ Scan(...any) error }) (Booster, error) {
 	var b Booster
-	err := r.Scan(&b.ID, &b.UserID, &b.TenantID, &b.Nickname, &b.Status, &b.CreditScore, &b.DepositCents, &b.ShareBps, &b.CreatedAt)
+	err := r.Scan(&b.ID, &b.UserID, &b.TenantID, &b.Nickname, &b.Status, &b.CreditScore, &b.DepositCents, &b.ShareBps, &b.AvatarURL, &b.Intro, &b.Listed, &b.CreatedAt)
 	return b, mapErr(err)
 }
 
@@ -102,6 +109,41 @@ func (s *Service) SetBoosterShare(ctx context.Context, tenantID, boosterID uint6
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET share_bps = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
 		bps, s.m.now(), boosterID, tenantID); err != nil {
+		return Booster{}, err
+	}
+	return s.GetBooster(ctx, boosterID)
+}
+
+// MaxBoosterIntro 是陪玩师自我介绍的字数上限。
+const MaxBoosterIntro = 200
+
+// SetBoosterProfile 打手修改自己的主页。头像由调用方校验是本人上传的；介绍里不能留联系方式。
+func (s *Service) SetBoosterProfile(ctx context.Context, boosterID uint64, avatarURL, intro string, listed bool) (Booster, error) {
+	intro = strings.TrimSpace(intro)
+	switch {
+	case utf8.RuneCountInString(intro) > MaxBoosterIntro:
+		return Booster{}, invalid(fmt.Sprintf("自我介绍最多 %d 个字", MaxBoosterIntro))
+	case contact.Has(intro):
+		return Booster{}, invalid("自我介绍里不能留手机号、微信、QQ 等联系方式")
+	case len(avatarURL) > 512:
+		return Booster{}, invalid("头像地址太长")
+	case listed && avatarURL == "":
+		return Booster{}, invalid("公开主页前请先上传头像")
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET avatar_url = ?, intro = ?, listed = ?, updated_at = ? WHERE id = ?`,
+		avatarURL, intro, listed, s.m.now(), boosterID); err != nil {
+		return Booster{}, err
+	}
+	return s.GetBooster(ctx, boosterID)
+}
+
+// HideBooster 店铺把打手的主页从店铺页撤下（不影响接单）。打手可以改好介绍后自己重新公开。
+func (s *Service) HideBooster(ctx context.Context, tenantID, boosterID uint64) (Booster, error) {
+	if _, err := s.boosterInTenant(ctx, tenantID, boosterID); err != nil {
+		return Booster{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET listed = FALSE, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+		s.m.now(), boosterID, tenantID); err != nil {
 		return Booster{}, err
 	}
 	return s.GetBooster(ctx, boosterID)

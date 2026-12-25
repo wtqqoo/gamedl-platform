@@ -49,6 +49,9 @@ export interface Booster {
   status: 'active' | 'suspended'
   credit_score: number
   share_bps: number // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
+  avatar_url: string
+  intro: string
+  listed: boolean // 陪玩师主页公开在店铺页，买家可以点名。由打手自己在 App 里设置，店铺只能撤下
   created_at: string
 }
 
@@ -180,6 +183,8 @@ export interface BoostOrder {
   kind: ItemKind
   buyer_id: number
   booster_id: number
+  designated_booster_id: number // 买家点名的陪玩师，只能派给 Ta
+  designated_nickname: string
   title: string
   server: string
   from_rank: string
@@ -414,6 +419,7 @@ export function tenantApi(tid: number) {
     addBooster: (phone: string, nickname: string) => request<Booster>(`${t}/boosters`, { method: 'POST', body: { phone, nickname } }),
     setBooster: (bid: number, status: Booster['status']) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { status } }),
     setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
+    hideBooster: (bid: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { listed: false } }),
     earnings: () => items(request<{ items: BoosterEarning[] }>(`${t}/booster-earnings`)),
     unsettled: (bid: number) => items(request<{ items: EarningOrder[] }>(`${t}/booster-earnings/${bid}/orders`)),
     settle: (booster_id: number, expected_cents: number, note: string) =>
@@ -485,6 +491,24 @@ export interface Dashboard {
 }
 
 // 平台后台：/admin，需要平台管理员
+// 商家入驻申请（平台后台带申请人手机号）
+export interface MerchantApplication {
+  id: number
+  user_id: number
+  phone: string
+  shop_name: string
+  contact_name: string
+  game_ids: number[]
+  kinds: ItemKind[]
+  intro: string
+  images: string[]
+  status: 'pending' | 'approved' | 'rejected'
+  reject_reason: string
+  tenant_id: number
+  reviewed_at: string | null
+  created_at: string
+}
+
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
@@ -494,6 +518,14 @@ export const adminApi = {
   patchTenant: (tid: number, body: { status?: Tenant['status']; commission_bps?: number }) => request<Tenant>(`/admin/tenants/${tid}`, { method: 'PATCH', body }),
 
   games: () => items(request<{ items: (Game & { icon_url: string; active: boolean; sort: number })[] }>('/admin/games')),
+  applications: (status: MerchantApplication['status'] | '', before?: number) =>
+    request<{ items: MerchantApplication[] | null; has_more: boolean }>(`/admin/merchant-applications${qs({ status, before_id: before })}`).then((r) => ({
+      items: r.items || [],
+      hasMore: r.has_more,
+    })),
+  approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
+    request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
+  rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 
