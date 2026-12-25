@@ -1277,6 +1277,34 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/boost-orders/{id}/note:
+    get:
+      tags: [租户后台]
+      summary: 订单内部备注，只有本店成员看得到；没写过的 content 为空（staff）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      responses:
+        '200':
+          description: 内部备注
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderNote'}
+    put:
+      tags: [租户后台]
+      summary: 写订单内部备注，最多 500 字，空字符串删除（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: {type: string}
+      responses:
+        '200':
+          description: 保存后的备注
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderNote'}
   /console/tenants/{tid}/booster-earnings:
     get:
       tags: [租户后台]
@@ -2153,6 +2181,12 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    OrderNote:
+      type: object
+      properties:
+        content: {type: string}
+        updated_by_name: {type: string}
+        updated_at: {type: string, format: date-time, nullable: true}
     BoostMessage:
       type: object
       properties:

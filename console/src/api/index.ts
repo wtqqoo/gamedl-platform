@@ -41,6 +41,13 @@ export interface Member {
   created_at: string
 }
 
+// 订单内部备注：只有本店成员看得到
+export interface OrderNote {
+  content: string
+  updated_by_name: string
+  updated_at: string | null
+}
+
 export interface Booster {
   id: number
   user_id: number
@@ -389,6 +396,8 @@ export function tenantApi(tid: number) {
 
     orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
+    orderNote: (id: number) => request<OrderNote>(`${t}/boost-orders/${id}/note`),
+    setOrderNote: (id: number, content: string) => request<OrderNote>(`${t}/boost-orders/${id}/note`, { method: 'PUT', body: { content } }),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
     reviews: (before?: number) =>
       request<{ items: Review[] | null; has_more: boolean }>(`${t}/reviews${qs({ before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
