@@ -3,6 +3,7 @@ import { App, Button, Flex, Image, Input, Typography } from 'antd'
 import type { ItemKind, MessagePage, OrderMessage } from '../api'
 import { CONTACT_HIDDEN, errMsg, time } from '../format'
 import { ImagesUpload } from './ImageUpload'
+import QuickReplies from './QuickReplies'
 
 // 订单消息。店铺后台传 send 可以回复（店铺成员发的都显示为“店铺”）；平台后台不传，只读。
 // 抽屉打开期间每 5 秒拉一次新消息。
@@ -103,6 +104,7 @@ export default function OrderChat({
         })}
         {send && open && (
           <Flex vertical gap={8}>
+            <QuickReplies onPick={(r) => setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${r}` : r).slice(0, 500))} />
             <Input.TextArea
               value={text}
               onChange={(e) => setText(e.target.value)}
