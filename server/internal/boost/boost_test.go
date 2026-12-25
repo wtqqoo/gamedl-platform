@@ -182,7 +182,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	}
 	h.audit = au
 	api := r.Group("/api")
-	api.Use(au.Middleware())
+	api.Use(au.Middleware(), h.bst.BlockDisabled())
 	up.RegisterRoutes(api)
 	med.RegisterRoutes(api)
 	ntf.RegisterRoutes(api)

@@ -10,6 +10,7 @@ import {
   ProfileOutlined,
   ShopOutlined,
   SolutionOutlined,
+  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons'
 import { useSession } from '../session'
@@ -21,6 +22,7 @@ const MENU = [
   { key: 'withdrawals', icon: <BankOutlined />, label: '提现审核' },
   { key: 'applications', icon: <SolutionOutlined />, label: '入驻申请' },
   { key: 'tenants', icon: <ShopOutlined />, label: '商家' },
+  { key: 'users', icon: <TeamOutlined />, label: '用户' },
   { key: 'games', icon: <AppstoreOutlined />, label: '游戏目录' },
   { key: 'ledger', icon: <AccountBookOutlined />, label: '总账' },
   { key: 'audit', icon: <AuditOutlined />, label: '操作日志' },

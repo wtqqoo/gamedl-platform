@@ -82,6 +82,8 @@ type Config struct {
 
 type Module struct {
 	cfg Config
+	// disabled 缓存被平台停用的用户（见 users.go）
+	disabled disabledUsers
 }
 
 func New(cfg Config) (*Module, error) {

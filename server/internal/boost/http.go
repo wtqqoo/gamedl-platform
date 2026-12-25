@@ -89,6 +89,9 @@ import (
 //	GET  /admin/merchant-applications?status=pending&before_id=&limit=  入驻申请
 //	POST /admin/merchant-applications/:id/approve {code, name, commission_bps}  通过：开通商家和第一个店铺
 //	POST /admin/merchant-applications/:id/reject {reason}  不通过
+//	GET  /admin/users?q=&before_id=&limit=           用户（手机号前缀或昵称，见 users.go）
+//	POST /admin/users/:id/disable {reason}           停用账号：马上退出所有设备，不能再登录
+//	POST /admin/users/:id/enable                     恢复账号
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
 func (m *Module) RegisterRoutes(r gin.IRouter) {
@@ -159,6 +162,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/merchant-applications", m.handleApplications)
 	adm.POST("/merchant-applications/:id/approve", m.handleApprove)
 	adm.POST("/merchant-applications/:id/reject", m.handleReject)
+	adm.GET("/users", m.handleAdminUsers)
+	adm.POST("/users/:id/disable", m.handleDisableUser)
+	adm.POST("/users/:id/enable", m.handleEnableUser)
 	adm.GET("/dashboard", m.handleDashboard)
 	adm.GET("/export", m.handleExport)
 }
@@ -914,4 +920,45 @@ func (m *Module) handleReject(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, a)
+}
+
+func (m *Module) handleAdminUsers(c *gin.Context) {
+	before, _ := strconv.ParseUint(c.Query("before_id"), 10, 64)
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	users, more, err := m.Service().AdminUsers(c.Request.Context(), c.Query("q"), before, limit)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": users, "has_more": more})
+}
+
+func (m *Module) handleDisableUser(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	if err := m.Service().SetUserDisabled(c.Request.Context(), uid(c), id, true, in.Reason); err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (m *Module) handleEnableUser(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if err := m.Service().SetUserDisabled(c.Request.Context(), uid(c), id, false, ""); err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
