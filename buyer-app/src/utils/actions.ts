@@ -1,4 +1,5 @@
-import { api, type ItemKind } from '@/api'
+import { api, type BoostItem, type ItemKind } from '@/api'
+import { go } from './nav'
 import { kindName } from './format'
 import { toastError } from './request'
 
@@ -46,4 +47,12 @@ export async function cancelOrder(id: number) {
     toastError(e)
     return false
   }
+}
+
+// openItem 打开商品的下单页；租号出租中、卖号交易中只提示。
+export function openItem(it: BoostItem, shopSlug: string) {
+  if (it.kind === 'rental' && it.rented) return uni.showToast({ title: '这个号正在出租中，晚点再来', icon: 'none' })
+  if (it.kind === 'sale' && it.sold) return uni.showToast({ title: '这个号有人在买了', icon: 'none' })
+  const page = { boost: 'create', companion: 'companion', rental: 'rental', sale: 'sale' }[it.kind]
+  go(`/pages/order/${page}?slug=${encodeURIComponent(shopSlug)}&item=${it.id}`)
 }

@@ -61,6 +61,11 @@ export interface BoostItem {
   active: boolean
 }
 
+// 首页跨店铺列表里的商品，带上所属店铺
+export interface MarketItem extends BoostItem {
+  shop: { slug: string; name: string; logo_url: string }
+}
+
 export interface Quote {
   from_rank: string
   to_rank: string
@@ -200,6 +205,16 @@ export const api = {
   // 大市场
   games: () => request<{ items: Game[] }>('/market/games', { auth: false }),
   gameShops: (code: string) => request<{ game: Game; items: Shop[] }>(`/market/games/${encodeURIComponent(code)}/shops`, { auth: false }),
+  // 跨店铺逛某个游戏的陪玩、租号或买号；sort 为空时新发布的在前
+  browse: (code: string, q: { kind: ItemKind; sort?: string; q?: string; offset?: number; limit?: number }) =>
+    request<{ items: MarketItem[]; has_more: boolean }>(
+      `/market/games/${encodeURIComponent(code)}/boost-items?` +
+        Object.entries(q)
+          .filter(([, v]) => v !== undefined && v !== '')
+          .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+          .join('&'),
+      { auth: false },
+    ),
   shop: (slug: string) => request<{ shop: Shop; games: ShopGame[] }>(`/market/shops/${encodeURIComponent(slug)}`, { auth: false }),
   shopItems: (slug: string, game?: string) =>
     request<{ items: BoostItem[] }>(

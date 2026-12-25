@@ -398,6 +398,9 @@ func (s *Service) ListShopGames(ctx context.Context, shopID uint64, publicOnly b
 // ---------- 买家端（大市场） ----------
 
 // visibleShop 是买家能看到的店铺条件：店铺营业，且租户没有被平台暂停。
+// VisibleShopSQL 是买家可见店铺的 SQL 条件（s 是 shops 的别名），给别的模块拼查询用。
+const VisibleShopSQL = visibleShop
+
 const visibleShop = `s.status = 'open' AND EXISTS (SELECT 1 FROM tenant_profiles p WHERE p.tenant_id = s.tenant_id AND p.status = 'active')`
 
 // PublicShop 按 slug 取买家可见的店铺。
