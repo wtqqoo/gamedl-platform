@@ -129,6 +129,11 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	if err != nil {
 		return Order{}, mapErr(err)
 	}
+	if blocked, err := s.buyerBlocked(ctx, it.TenantID, in.BuyerID); err != nil {
+		return Order{}, err
+	} else if blocked {
+		return Order{}, errBlocked
+	}
 	if !hasAccount(kind) && len(game.Attrs.Servers) > 0 && !slices.Contains(game.Attrs.Servers, in.Server) {
 		return Order{}, invalid("请选择区服")
 	}

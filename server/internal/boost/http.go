@@ -69,6 +69,9 @@ import (
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
 //	POST /boost-orders/:id/release-deposit           租号验号通过，退还押金  admin
 //	POST /boost-orders/:id/claim-deposit {amount_cents, note, images}  租号申请扣押金，转平台裁定  admin
+//	POST /boost-orders/:id/block-buyer {note}         拉黑这笔订单的买家：以后不能在本商家下单  admin
+//	GET  /blocked-buyers                             拉黑的买家  admin
+//	DELETE /blocked-buyers/:uid                      取消拉黑  admin
 //	GET  /reviews?before_id=&limit=                  买家评价（这个商家所有店铺）  staff
 //	GET  /booster-earnings                           每个打手的待结算和已结算收入  admin
 //	GET  /booster-earnings/:bid/orders               打手待结算的订单和每单收入    admin
@@ -142,6 +145,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
+	con.POST("/boost-orders/:id/block-buyer", admin, m.handleBlockBuyer)
+	con.GET("/blocked-buyers", admin, m.handleBlockedBuyers)
+	con.DELETE("/blocked-buyers/:uid", admin, m.handleUnblockBuyer)
 	con.GET("/reviews", staff, m.handleTenantReviews)
 	con.GET("/booster-earnings", admin, m.handleTenantEarnings)
 	con.GET("/booster-earnings/:bid/orders", admin, m.handleUnsettled)

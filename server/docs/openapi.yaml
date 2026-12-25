@@ -1277,6 +1277,54 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/boost-orders/{id}/block-buyer:
+    post:
+      tags: [租户后台]
+      summary: 拉黑这笔订单的买家（admin）：以后不能在本商家的店铺下单，已有订单照常进行。已拉黑的只更新备注
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: {type: string, description: 备注，最多 200 字，可选}
+      responses:
+        '204': {description: 已拉黑}
+  /console/tenants/{tid}/blocked-buyers:
+    get:
+      tags: [租户后台]
+      summary: 拉黑的买家，新拉黑的在前（admin）。不含手机号，带拉黑时的订单方便认人
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 拉黑的买家
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        buyer_id: {type: integer}
+                        display_name: {type: string}
+                        order_id: {type: integer}
+                        order_no: {type: string}
+                        order_title: {type: string}
+                        note: {type: string}
+                        created_at: {type: string, format: date-time}
+  /console/tenants/{tid}/blocked-buyers/{uid}:
+    delete:
+      tags: [租户后台]
+      summary: 取消拉黑（admin）
+      parameters:
+        - {$ref: '#/components/parameters/TID'}
+        - {name: uid, in: path, required: true, schema: {type: integer}, description: 买家的用户 ID}
+      responses:
+        '204': {description: 已取消}
   /console/tenants/{tid}/booster-earnings:
     get:
       tags: [租户后台]

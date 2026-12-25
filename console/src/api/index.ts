@@ -41,6 +41,17 @@ export interface Member {
   created_at: string
 }
 
+// 商家拉黑的买家：不显示手机号，带拉黑时的订单方便认人
+export interface BlockedBuyer {
+  buyer_id: number
+  display_name: string
+  order_id: number
+  order_no: string
+  order_title: string
+  note: string
+  created_at: string
+}
+
 export interface Booster {
   id: number
   user_id: number
@@ -396,6 +407,9 @@ export function tenantApi(tid: number) {
     releaseDeposit: (id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/release-deposit`, { method: 'POST', body: {} }),
     claimDeposit: (id: number, amount_cents: number, note: string, images: string[] = []) =>
       request<BoostOrder>(`${t}/boost-orders/${id}/claim-deposit`, { method: 'POST', body: { amount_cents, note, images } }),
+    blockBuyer: (id: number, note: string) => request<void>(`${t}/boost-orders/${id}/block-buyer`, { method: 'POST', body: { note } }),
+    blockedBuyers: () => items(request<{ items: BlockedBuyer[] }>(`${t}/blocked-buyers`)),
+    unblockBuyer: (buyerId: number) => request<void>(`${t}/blocked-buyers/${buyerId}`, { method: 'DELETE' }),
     refund: (id: number, amount_cents: number, note: string, images: string[] = []) =>
       request<BoostOrder>(`${t}/boost-orders/${id}/refund`, { method: 'POST', body: { amount_cents, note, images } }),
     messages: (id: number, after = 0) => request<MessagePage>(`${t}/boost-orders/${id}/messages${qs({ after: after || undefined })}`),
