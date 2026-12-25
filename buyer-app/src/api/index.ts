@@ -32,12 +32,20 @@ export interface ShopGame {
   display_name: string
   cover_url: string
   boost_enabled: boolean
+  companion_enabled: boolean
 }
+
+// boost 代练（按段位计价） / companion 陪玩（按小时计价）
+export type ItemKind = 'boost' | 'companion'
 
 export interface BoostItem {
   id: number
   shop_id: number
   game_id: number
+  kind: ItemKind
+  hour_price_cents: number
+  min_hours: number
+  max_hours: number
   title: string
   description: string
   step_prices: Record<string, number>
@@ -73,6 +81,7 @@ export interface BoostOrder {
   shop_name: string
   game_name: string
   item_id: number
+  kind: ItemKind
   title: string
   server: string
   from_rank: string
@@ -88,6 +97,7 @@ export interface BoostOrder {
   has_account: boolean
   paid_at: string | null
   accepted_at: string | null
+  started_at: string | null
   deadline_at: string | null
   delivered_at: string | null
   auto_accept_at: string | null
@@ -188,13 +198,16 @@ export const api = {
     ),
   quote: (item_id: number, from_rank: string, to_rank: string) =>
     request<Quote>('/market/boost/quote', { method: 'POST', data: { item_id, from_rank, to_rank }, auth: false }),
+  quoteHours: (item_id: number, hours: number) =>
+    request<Quote>('/market/boost/quote', { method: 'POST', data: { item_id, hours }, auth: false }),
 
   // 代练订单
   createOrder: (data: {
     item_id: number
     server?: string
-    from_rank: string
-    to_rank: string
+    from_rank?: string
+    to_rank?: string
+    hours?: number
     account?: { account: string; password: string; note?: string }
     note?: string
   }) => request<BoostOrder>('/market/boost/orders', { method: 'POST', data }),
@@ -214,6 +227,7 @@ export const api = {
   credential: (id: number) => request<Credential>(`/booster/orders/${id}/credential`),
   progress: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/progress`, { method: 'POST', data: { note, images } }),
+  start: (id: number) => request<BoostOrder>(`/booster/orders/${id}/start`, { method: 'POST', data: {} }),
   deliver: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/deliver`, { method: 'POST', data: { note, images } }),
 

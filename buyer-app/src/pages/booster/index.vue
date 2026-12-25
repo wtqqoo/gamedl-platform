@@ -25,9 +25,12 @@
           <view v-for="o in shown" :key="o.id" class="surface task press" @tap="open(o)">
             <view class="row between" style="gap: 12px">
               <text class="t12 muted">{{ o.game_name }}{{ o.server ? '，' + o.server : '' }}</text>
-              <text class="badge" :class="o.overdue ? 'accent' : 'normal'">{{ o.overdue ? '已超时' : STATUS_TEXT[o.status] }}</text>
+              <text class="badge" :class="o.overdue ? 'accent' : 'normal'">{{ o.overdue ? '已超时' : statusText(o) }}</text>
             </view>
-            <view class="row" style="gap: 12px">
+            <view v-if="o.kind === 'companion'" class="row" style="gap: 12px">
+              <text class="tl b">陪玩 {{ o.steps }} 小时</text>
+            </view>
+            <view v-else class="row" style="gap: 12px">
               <text class="tl b">{{ o.from_rank }}</text>
               <Icon name="arrow" :size="18" color="#8B8D98" />
               <text class="tl b">{{ o.to_rank }}</text>
@@ -55,7 +58,7 @@ import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Icon from '@/components/Icon.vue'
 import { api, type BoostOrder, type BoostStatus, type Booster } from '@/api'
-import { STATUS_TEXT, remain } from '@/utils/format'
+import { remain, statusText } from '@/utils/format'
 import { go, requireLogin } from '@/utils/nav'
 import { toastError } from '@/utils/request'
 import { usePaged } from '@/utils/paged'
@@ -96,10 +99,10 @@ function switchTab(key: Tab) {
 }
 
 function timeHint(o: BoostOrder) {
-  if (o.status === 'waiting') return `承诺 ${o.promised_hours} 小时内完成`
+  if (o.status === 'waiting') return `接单后 ${o.promised_hours} 小时内${o.kind === 'companion' ? '约好并陪完' : '完成'}`
   if (o.status === 'in_progress') return o.overdue ? '已超过承诺时间，请尽快完成' : `剩 ${remain(o.deadline_at)}`
   if (o.status === 'delivered') return o.auto_accept_at ? `${remain(o.auto_accept_at)}后自动确认` : '等买家验收'
-  return STATUS_TEXT[o.status]
+  return statusText(o)
 }
 
 async function load() {
@@ -138,7 +141,10 @@ function open(o: BoostOrder) {
 function accept(o: BoostOrder) {
   uni.showModal({
     title: '接单',
-    content: `${o.game_name} ${o.from_rank}到${o.to_rank}，承诺 ${o.promised_hours} 小时内完成。接单后请尽快上号。`,
+    content:
+      o.kind === 'companion'
+        ? `${o.game_name} 陪玩 ${o.steps} 小时，接单后请按买家备注联系约时间，${o.promised_hours} 小时内陪完。`
+        : `${o.game_name} ${o.from_rank}到${o.to_rank}，承诺 ${o.promised_hours} 小时内完成。接单后请尽快上号。`,
     confirmText: '接单',
     confirmColor: '#CC4E00',
     success: async (r) => {

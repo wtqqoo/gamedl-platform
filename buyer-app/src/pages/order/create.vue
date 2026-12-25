@@ -187,7 +187,7 @@ onLoad(async (q) => {
   try {
     const [s, its] = await Promise.all([api.shop(slug), api.shopItems(slug)])
     shop.value = s.shop
-    item.value = (its.items || []).find((i) => i.id === itemId) || null
+    item.value = (its.items || []).find((i) => i.id === itemId && i.kind !== 'companion') || null
     game.value = s.games.find((g) => g.game.id === item.value?.game_id)?.game || null
     if (servers.value.length) server.value = servers.value[0]
     const first = ranks.value.findIndex((_, i) => fromOk(i))

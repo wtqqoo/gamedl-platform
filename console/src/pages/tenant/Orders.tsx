@@ -4,14 +4,14 @@ import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
-import { STATUS, errMsg, time, yuan } from '../../format'
+import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
 import { LoadMore, usePaged } from '../../usePaged'
 
 const TABS: { key: string; label: string; status?: BoostStatus[] }[] = [
   { key: 'all', label: '全部' },
   { key: 'waiting', label: '待接单', status: ['waiting'] },
-  { key: 'in_progress', label: '代练中', status: ['in_progress'] },
+  { key: 'in_progress', label: '进行中', status: ['in_progress'] },
   { key: 'delivered', label: '待验收', status: ['delivered'] },
   { key: 'disputed', label: '申诉中', status: ['disputed'] },
   { key: 'done', label: '已完成', status: ['completed'] },
@@ -99,7 +99,10 @@ export default function Orders() {
       title: '游戏',
       render: (_, o) => (
         <Flex vertical>
-          <span>{o.game_name}</span>
+          <span>
+            {o.game_name}
+            {kindName(o.kind)}
+          </span>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {o.server || o.shop_name}
           </Typography.Text>
@@ -107,13 +110,16 @@ export default function Orders() {
       ),
     },
     {
-      title: '段位',
-      render: (_, o) => (
-        <span>
-          {o.from_rank} 到 {o.to_rank}
-          <Typography.Text type="secondary"> {o.steps} 段</Typography.Text>
-        </span>
-      ),
+      title: '内容',
+      render: (_, o) =>
+        o.kind === 'companion' ? (
+          <span>{o.steps} 小时</span>
+        ) : (
+          <span>
+            {o.from_rank} 到 {o.to_rank}
+            <Typography.Text type="secondary"> {o.steps} 段</Typography.Text>
+          </span>
+        ),
     },
     {
       title: '金额',
@@ -137,7 +143,7 @@ export default function Orders() {
       title: '状态',
       render: (_, o) => (
         <Space size={4}>
-          <Tag color={STATUS[o.status].color}>{STATUS[o.status].text}</Tag>
+          <Tag color={statusOf(o).color}>{statusOf(o).text}</Tag>
           {o.overdue && <Tag color="red">超时</Tag>}
         </Space>
       ),
@@ -167,7 +173,7 @@ export default function Orders() {
 
   return (
     <Card
-      title="代练订单"
+      title="订单"
       extra={
         <Space>
           <Input.Search placeholder="搜订单号" allowClear onSearch={setKeyword} onChange={(e) => !e.target.value && setKeyword('')} style={{ width: 240 }} />
@@ -250,7 +256,7 @@ function AssignModal({
       {order && (
         <Flex vertical gap={12}>
           <Typography.Text>
-            {order.game_name} {order.from_rank} 到 {order.to_rank}，承诺 {order.promised_hours} 小时
+            {order.game_name} {orderSpec(order)}，接单后 {order.promised_hours} 小时内完成
           </Typography.Text>
           <Select
             placeholder="选择打手"

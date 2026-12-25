@@ -19,7 +19,7 @@ var demoUsers = []struct{ key, phone, name string }{
 	{"buyer", "13800000003", "买家小李"},
 }
 
-// seedDemo 准备一套能直接点的演示数据：两款游戏、一个租户和店铺、一个打手、一个代练商品。
+// seedDemo 准备一套能直接点的演示数据：两款游戏、一个租户和店铺、一个打手、一个代练商品和一个陪玩商品。
 // 已经有游戏时跳过，所以重复启动不会重复创建。
 func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module, bst *boost.Module) error {
 	ms := mk.Service()
@@ -59,7 +59,7 @@ func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module,
 	if err != nil {
 		return err
 	}
-	if _, err := ms.SetShopGame(ctx, t.ID, shop.ID, wzry.ID, market.ShopGameInput{BoostEnabled: true}); err != nil {
+	if _, err := ms.SetShopGame(ctx, t.ID, shop.ID, wzry.ID, market.ShopGameInput{BoostEnabled: true, CompanionEnabled: true}); err != nil {
 		return err
 	}
 	if _, err := ms.AddBooster(ctx, t.ID, ids["booster"], "阿强"); err != nil {
@@ -69,6 +69,12 @@ func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module,
 		ShopID: shop.ID, GameID: wzry.ID, Title: "王者荣耀排位代练", Description: "上星耀、冲王者，按段计价",
 		StepPrices:   map[string]int64{"青铜": 1000, "白银": 1500, "黄金": 2500, "铂金": 4000, "钻石": 6000, "星耀": 9000},
 		HoursPerStep: 12, RequireAccount: true, Active: true,
+	}); err != nil {
+		return err
+	}
+	if _, err := bst.Service().CreateItem(ctx, t.ID, boost.ItemInput{
+		ShopID: shop.ID, GameID: wzry.ID, Kind: boost.KindCompanion, Title: "王者荣耀陪玩开黑", Description: "技术陪玩，语音开黑，带你上分",
+		HourPriceCents: 3000, MinHours: 1, MaxHours: 6, Active: true,
 	}); err != nil {
 		return err
 	}

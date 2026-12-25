@@ -14,7 +14,7 @@
       </view>
 
       <view class="desk-title row between">
-        <text class="tx b">找代练</text>
+        <text class="tx b">找代练、陪玩</text>
         <view class="search" style="width: 320px; height: 40px">
           <Icon name="search" :size="18" color="#8B8D98" />
           <input v-model="keyword" class="input" placeholder="搜店铺" placeholder-class="placeholder" />
@@ -61,7 +61,7 @@
             <ShopAvatar :shop="s" class="shop-logo" />
             <view class="col" style="gap: 4px; min-width: 0">
               <text class="t14 b ellipsis">{{ s.name }}</text>
-              <text class="t12 muted ellipsis">{{ s.intro || '代练店铺' }}</text>
+              <text class="t12 muted ellipsis">{{ s.intro || '游戏服务店铺' }}</text>
             </view>
             <view class="shop-go row t14 muted">
               <text class="go-text">进店</text>

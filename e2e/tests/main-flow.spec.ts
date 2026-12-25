@@ -1,68 +1,8 @@
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { ADMIN, BUYER_WEB, CONSOLE, PASSWORD, PNG, USERS, buyerAppAs, consoleAs, lastSMS, mobile, modalConfirm, uniInput, visible } from './helpers'
 
 // 主流程：买家登录下单付款 → 打手接单、交付截图 → 买家确认完成 → 店主申请提现 → 平台自动打款。
 // 用的是 DEV_SEED 的演示数据（server/cmd/server/seed.go）和开发模式的模拟支付、模拟打款。
-
-const BUYER_WEB = 'http://127.0.0.1:5173'
-const CONSOLE = 'http://127.0.0.1:5174'
-const API = 'http://127.0.0.1:8080/api/v1'
-const PASSWORD = 'password123'
-const USERS = { owner: '13800000001', booster: '13800000002', buyer: '13800000003' }
-const ADMIN = { phone: '13900000000', password: 'adminpass1' }
-
-// 1x1 的 PNG，当作段位截图上传
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-)
-
-const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
-
-// 开发模式下读最近一条模拟短信验证码（后端 GET /dev/sms/last，只在 DEV_MODE 存在）
-async function lastSMS(phone: string, purpose: string) {
-  const r = await fetch(`${API}/dev/sms/last?phone=${phone}&purpose=${purpose}`)
-  expect(r.status, `sms ${purpose} to ${phone}`).toBe(200)
-  return ((await r.json()) as { code: string }).code
-}
-
-async function apiLogin(phone: string, password: string) {
-  const r = await fetch(`${API}/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: phone, password }),
-  })
-  expect(r.status, `login ${phone}`).toBe(200)
-  return (await r.json()) as { access_token: string; refresh_token: string; user: unknown }
-}
-
-// 买家网页（uni-app）把登录信息存在 localStorage 的 buyer.auth，格式是 uni.setStorageSync 的包装
-async function buyerAppAs(browser: Browser, phone: string): Promise<BrowserContext> {
-  const t = await apiLogin(phone, PASSWORD)
-  const ctx = await browser.newContext(mobile)
-  await ctx.addInitScript((t) => {
-    localStorage.setItem('buyer.auth', JSON.stringify({ type: 'object', data: { access: t.access_token, refresh: t.refresh_token, user: t.user } }))
-  }, t)
-  return ctx
-}
-
-// 用于店主等不需要第二步验证的账号
-async function consoleAs(browser: Browser, phone: string, password: string): Promise<BrowserContext> {
-  const t = await apiLogin(phone, password)
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-  await ctx.addInitScript((t) => {
-    localStorage.setItem('console.auth', JSON.stringify({ access: t.access_token, refresh: t.refresh_token }))
-  }, t)
-  return ctx
-}
-
-// 页面上同一个按钮可能有桌面版和手机版两份，只点看得见的那个
-const visible = (page: Page, selector: string, text: string) => page.locator(`${selector}:visible`, { hasText: text }).first()
-
-// uni.showModal 的确认按钮
-const modalConfirm = (page: Page) => page.locator('.uni-modal:visible .uni-modal__btn_primary')
-
-// uni-app 的 input 外面包了一层，占位文字不在 input 上
-const uniInput = (page: Page, placeholder: string) => page.locator('uni-input', { hasText: placeholder }).locator('input')
 
 test('买家下单到店主提现到账', async ({ browser }) => {
   // ---------- 买家登录、下单、模拟付款 ----------

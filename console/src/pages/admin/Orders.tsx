@@ -3,14 +3,14 @@ import { useSearchParams } from 'react-router'
 import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus } from '../../api'
-import { STATUS, errMsg, time, yuan } from '../../format'
+import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
 import { LoadMore, usePaged } from '../../usePaged'
 
 const TABS: { key: string; label: string; status?: BoostStatus }[] = [
   { key: 'all', label: '全部' },
   { key: 'waiting', label: '待接单', status: 'waiting' },
-  { key: 'in_progress', label: '代练中', status: 'in_progress' },
+  { key: 'in_progress', label: '进行中', status: 'in_progress' },
   { key: 'delivered', label: '待验收', status: 'delivered' },
   { key: 'disputed', label: '申诉中', status: 'disputed' },
   { key: 'completed', label: '已完成', status: 'completed' },
@@ -62,13 +62,13 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
       ),
     },
     { title: '店铺', dataIndex: 'shop_name' },
-    { title: '游戏和段位', render: (_, o) => `${o.game_name} ${o.from_rank} 到 ${o.to_rank}` },
+    { title: '游戏和内容', render: (_, o) => `${o.game_name}${kindName(o.kind)} ${orderSpec(o)}` },
     { title: '金额', align: 'right', render: (_, o) => <span className="num">{yuan(o.amount_cents)}</span> },
     {
       title: '状态',
       render: (_, o) => (
         <Space size={4}>
-          <Tag color={STATUS[o.status].color}>{STATUS[o.status].text}</Tag>
+          <Tag color={statusOf(o).color}>{statusOf(o).text}</Tag>
           {o.overdue && <Tag color="red">超时</Tag>}
         </Space>
       ),
@@ -88,7 +88,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
 
   return (
     <Card
-      title={disputes ? '申诉处理' : '代练订单'}
+      title={disputes ? '申诉处理' : '订单'}
       extra={
         <Space>
           <Input.Search
@@ -104,7 +104,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
     >
       {disputes ? (
         <Typography.Paragraph type="secondary">
-          买家在代练中或待验收时可以申诉。看完操作记录和截图后裁定：判给商家（订单完成并结算）、部分退款或全额退款。
+          买家在订单进行中或待验收时可以申诉。看完操作记录和截图后裁定：判给商家（订单完成并结算）、部分退款或全额退款。
         </Typography.Paragraph>
       ) : (
         <Tabs

@@ -18,7 +18,7 @@ import (
 // 买家端（不需要登录）：
 //
 //	GET  /market/games                       上架的游戏
-//	GET  /market/games/:code/shops           提供该游戏代练的店铺
+//	GET  /market/games/:code/shops           提供该游戏代练或陪玩的店铺
 //	GET  /market/shops/:slug                 店铺首页：店铺信息 + 游戏
 //
 // 当前用户（需登录）：

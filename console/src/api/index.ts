@@ -77,12 +77,20 @@ export interface ShopGame {
   cover_url: string
   sort: number
   boost_enabled: boolean
+  companion_enabled: boolean
 }
+
+// boost 代练（按段位计价） / companion 陪玩（按小时计价）
+export type ItemKind = 'boost' | 'companion'
 
 export interface BoostItem {
   id: number
   shop_id: number
   game_id: number
+  kind: ItemKind
+  hour_price_cents: number
+  min_hours: number
+  max_hours: number
   title: string
   description: string
   step_prices: Record<string, number>
@@ -109,6 +117,7 @@ export interface BoostOrder {
   shop_id: number
   shop_name: string
   game_name: string
+  kind: ItemKind
   buyer_id: number
   booster_id: number
   title: string
@@ -126,6 +135,7 @@ export interface BoostOrder {
   has_account: boolean
   paid_at: string | null
   accepted_at: string | null
+  started_at: string | null
   deadline_at: string | null
   delivered_at: string | null
   auto_accept_at: string | null

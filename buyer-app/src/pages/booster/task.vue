@@ -1,10 +1,10 @@
 <template>
-  <AppShell title="代练任务" :sub="o ? o.game_name : ''" back nav="me">
+  <AppShell :title="companion ? '陪玩任务' : '代练任务'" :sub="o ? o.game_name : ''" back nav="me">
     <view class="wrap">
       <view class="crumb t14 muted">
         <text class="press" @tap="back()">打手工作台</text>
         <text>/</text>
-        <text style="color: var(--s12)">{{ o ? `${o.game_name} ${o.from_rank}到${o.to_rank}` : '' }}</text>
+        <text style="color: var(--s12)">{{ o ? `${o.game_name} ${orderSpec(o)}` : '' }}</text>
       </view>
 
       <view v-if="loading" class="empty">加载中</view>
@@ -13,10 +13,13 @@
         <view class="col" style="gap: 16px; min-width: 0">
           <view class="dark status">
             <view class="row between" style="gap: 12px">
-              <text class="tx b">{{ o.overdue ? '已超时' : STATUS_TEXT[o.status] }}</text>
+              <text class="tx b">{{ o.overdue ? '已超时' : statusText(o) }}</text>
               <text class="t14" style="color: #b0b4ba">{{ o.game_name }}{{ o.server ? '，' + o.server : '' }}</text>
             </view>
-            <view class="row" style="gap: 12px">
+            <view v-if="companion" class="row" style="gap: 12px">
+              <text class="tl b">陪玩 {{ o.steps }} 小时</text>
+            </view>
+            <view v-else class="row" style="gap: 12px">
               <text class="tl b">{{ o.from_rank }}</text>
               <Icon name="arrow" color="#B0B4BA" />
               <text class="tl b">{{ o.to_rank }}</text>
@@ -25,7 +28,12 @@
             <text class="t14" :style="{ color: o.overdue ? 'var(--a9)' : '#B0B4BA' }">{{ hint }}</text>
           </view>
 
-          <view v-if="o.has_account || o.buyer_note" class="surface col" style="padding: 16px; gap: 12px">
+          <view v-if="companion" class="surface col" style="padding: 16px; gap: 8px">
+            <text class="t14 b">联系买家</text>
+            <text class="t14">{{ o.buyer_note }}</text>
+            <text class="t12 muted">按备注加好友约时间，开黑时点“开始陪玩”，陪完点“结束陪玩”。</text>
+          </view>
+          <view v-else-if="o.has_account || o.buyer_note" class="surface col" style="padding: 16px; gap: 12px">
             <view class="row between" style="gap: 12px; align-items: baseline">
               <text class="t14 b">买家账号</text>
               <text class="t12 muted">每次查看都会记录</text>
@@ -62,9 +70,10 @@
               <text class="num" style="text-align: right">{{ r[1] }}</text>
             </view>
           </view>
-          <view v-if="o.status === 'in_progress'" class="desk-actions col" style="gap: 8px">
-            <view class="btn press" style="height: 48px" @tap="openSheet('progress')">上报进度</view>
-            <view class="btn primary press" style="height: 48px" @tap="openSheet('deliver')">提交验收</view>
+          <view v-if="actions.length" class="desk-actions col" style="gap: 8px">
+            <view v-for="a in actions" :key="a.key" class="btn press" :class="{ primary: a.primary }" style="height: 48px" @tap="run(a.key)">
+              {{ a.text }}
+            </view>
           </view>
         </view>
       </view>
@@ -72,17 +81,19 @@
 
     <EvidenceSheet
       :show="!!sheet"
-      :title="sheet === 'deliver' ? '提交验收' : '上报进度'"
-      :desc="sheet === 'deliver' ? '上传打完后的段位截图，买家确认后订单完成；买家 72 小时不处理会自动完成。' : '上传当前段位截图，买家能在订单里看到进度。'"
-      :placeholder="sheet === 'deliver' ? '例如：已上星耀，请上号查看' : '例如：已打到铂金，继续冲钻石'"
-      :confirm-text="sheet === 'deliver' ? '提交验收' : '上报'"
+      :title="sheetText.title"
+      :desc="sheetText.desc"
+      :placeholder="sheetText.placeholder"
+      :confirm-text="sheetText.confirm"
+      :min-images="companion && sheet === 'deliver' ? 0 : 1"
       @close="sheet = ''"
       @submit="submitEvidence"
     />
 
-    <template v-if="o && o.status === 'in_progress'" #bar>
-      <view class="btn grow press" style="height: 48px" @tap="openSheet('progress')">上报进度</view>
-      <view class="btn primary grow press" style="height: 48px" @tap="openSheet('deliver')">提交验收</view>
+    <template v-if="actions.length" #bar>
+      <view v-for="a in actions" :key="a.key" class="btn grow press" :class="{ primary: a.primary }" style="height: 48px" @tap="run(a.key)">
+        {{ a.text }}
+      </view>
     </template>
   </AppShell>
 </template>
@@ -95,7 +106,7 @@ import EvidenceSheet from '@/components/EvidenceSheet.vue'
 import Icon from '@/components/Icon.vue'
 import Timeline from '@/components/Timeline.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
-import { STATUS_TEXT, dateTime, remain } from '@/utils/format'
+import { dateTime, orderSpec, remain, statusText } from '@/utils/format'
 import { back } from '@/utils/nav'
 import { toastError } from '@/utils/request'
 
@@ -104,11 +115,66 @@ const o = ref<BoostOrderDetail | null>(null)
 const cred = ref<Credential | null>(null)
 const loading = ref(true)
 const sheet = ref<'' | 'progress' | 'deliver'>('')
+const companion = computed(() => o.value?.kind === 'companion')
+
+type Action = 'progress' | 'deliver' | 'start'
+// 代练：上报进度、提交验收。陪玩：先开始陪玩，开始后才能结束陪玩
+const actions = computed<{ key: Action; text: string; primary: boolean }[]>(() => {
+  const v = o.value
+  if (!v || v.status !== 'in_progress') return []
+  if (v.kind === 'companion') {
+    return v.started_at ? [{ key: 'deliver', text: '结束陪玩', primary: true }] : [{ key: 'start', text: '开始陪玩', primary: true }]
+  }
+  return [
+    { key: 'progress', text: '上报进度', primary: false },
+    { key: 'deliver', text: '提交验收', primary: true },
+  ]
+})
+
+const sheetText = computed(() => {
+  if (sheet.value === 'deliver' && companion.value)
+    return {
+      title: '结束陪玩',
+      desc: '可以附上战绩截图。买家确认后订单完成；买家 24 小时不处理会自动完成。',
+      placeholder: '例如：陪了 2 小时，5 胜 2 负',
+      confirm: '结束陪玩',
+    }
+  if (sheet.value === 'deliver')
+    return {
+      title: '提交验收',
+      desc: '上传打完后的段位截图，买家确认后订单完成；买家 72 小时不处理会自动完成。',
+      placeholder: '例如：已上星耀，请上号查看',
+      confirm: '提交验收',
+    }
+  return { title: '上报进度', desc: '上传当前段位截图，买家能在订单里看到进度。', placeholder: '例如：已打到铂金，继续冲钻石', confirm: '上报' }
+})
+
+function run(key: Action) {
+  if (key !== 'start') return openSheet(key)
+  uni.showModal({
+    title: '开始陪玩',
+    content: '确认已和买家进入游戏？开始时间会记录在订单里。',
+    success: async (r) => {
+      if (!r.confirm) return
+      try {
+        await api.start(id.value)
+        uni.showToast({ title: '已开始', icon: 'success' })
+        load()
+      } catch (e) {
+        toastError(e)
+      }
+    },
+  })
+}
 
 const hint = computed(() => {
   const v = o.value
   if (!v) return ''
+  if (v.status === 'in_progress' && v.kind === 'companion' && !v.overdue) {
+    return v.started_at ? `${dateTime(v.started_at)} 开始，陪满 ${v.steps} 小时后点结束` : `请在 ${dateTime(v.deadline_at)} 前约好时间陪完`
+  }
   if (v.status === 'in_progress') return v.overdue ? '已超过承诺时间，买家可以申请平台介入，请尽快完成' : `剩 ${remain(v.deadline_at)}，截止 ${dateTime(v.deadline_at)}`
+  if (v.status === 'delivered' && v.kind === 'companion') return `已结束陪玩，${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认' : '等买家确认'}`
   if (v.status === 'delivered') return `已提交验收，${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认' : '等买家确认'}`
   if (v.status === 'completed') return '订单已完成'
   if (v.status === 'disputed') return '买家申请了平台介入，等平台处理'
@@ -118,13 +184,13 @@ const hint = computed(() => {
 const info = computed(() => {
   const v = o.value
   if (!v) return []
-  const rows: [string, string][] = [
-    ['店铺', v.shop_name],
-    ['承诺时长', `${v.promised_hours} 小时`],
-  ]
+  const rows: [string, string][] = [['店铺', v.shop_name]]
+  if (v.kind === 'companion') rows.push(['时长', `${v.steps} 小时`])
+  else rows.push(['承诺时长', `${v.promised_hours} 小时`])
   if (v.accepted_at) rows.push(['接单时间', dateTime(v.accepted_at)])
+  if (v.started_at) rows.push(['开始陪玩', dateTime(v.started_at)])
   if (v.deadline_at) rows.push(['截止时间', dateTime(v.deadline_at)])
-  if (v.delivered_at) rows.push(['提交验收', dateTime(v.delivered_at)])
+  if (v.delivered_at) rows.push([v.kind === 'companion' ? '结束陪玩' : '提交验收', dateTime(v.delivered_at)])
   if (v.finished_at) rows.push(['结束时间', dateTime(v.finished_at)])
   return rows
 })
@@ -166,7 +232,7 @@ async function submitEvidence(note: string, images: string[]) {
     if (kind === 'deliver') await api.deliver(id.value, note, images)
     else await api.progress(id.value, note, images)
     sheet.value = ''
-    uni.showToast({ title: kind === 'deliver' ? '已提交验收' : '进度已上报', icon: 'success' })
+    uni.showToast({ title: kind === 'deliver' ? (companion.value ? '已结束陪玩' : '已提交验收') : '进度已上报', icon: 'success' })
     if (kind === 'deliver') cred.value = null
     load()
   } catch (e) {
