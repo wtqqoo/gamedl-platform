@@ -2,6 +2,11 @@
   <AppShell title="我的订单" tab="orders">
     <view class="wrap">
       <text class="page-title tx b">我的订单</text>
+      <view v-if="auth.refresh" class="osearch">
+        <Icon name="search" :size="18" color="#8B8D98" />
+        <input v-model="keyword" class="input" placeholder-class="placeholder" placeholder="搜订单号、店铺或游戏" confirm-type="search" @confirm="onConfirm" />
+        <text v-if="keyword" class="clear t14 muted press" @tap="clearSearch">×</text>
+      </view>
       <view class="filters">
         <view v-for="f in FILTERS" :key="f.key" class="pill press" :class="{ on: f.key === filter }" @tap="pick(f.key)">
           {{ f.text }}<text v-if="count(f.key) && f.key !== 'all'" class="num" style="margin-left: 4px">{{ count(f.key) }}</text>
@@ -13,7 +18,7 @@
         <view class="btn dark-btn press" @tap="goLogin()">登录</view>
       </view>
       <view v-else-if="list.loading.value" class="empty">加载中</view>
-      <view v-else-if="!list.items.value.length" class="empty">没有订单</view>
+      <view v-else-if="!list.items.value.length" class="empty">{{ searched ? `没有找到“${searched}”相关的订单` : '没有订单' }}</view>
       <template v-else>
         <view class="olist">
           <OrderCard v-for="o in list.items.value" :key="o.id" :order="o" @open="open">
@@ -33,6 +38,7 @@ import { ref } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import OrderCard from '@/components/OrderCard.vue'
+import Icon from '@/components/Icon.vue'
 import { api, type BoostOrder, type BoostStatus } from '@/api'
 import { auth } from '@/utils/auth'
 import { go, goLogin } from '@/utils/nav'
@@ -53,7 +59,10 @@ const FILTERS: { key: string; text: string; status?: BoostStatus[] }[] = [
 
 const filter = ref('all')
 // 筛选在服务器上做，滑到底加载更多；标签上的数量来自 counts
-const list = usePaged((before?: number) => api.myOrders(FILTERS.find((x) => x.key === filter.value)?.status, before))
+// searched 是已经提交的搜索词，keyword 是输入框里的
+const keyword = ref('')
+const searched = ref('')
+const list = usePaged((before?: number) => api.myOrders(FILTERS.find((x) => x.key === filter.value)?.status, before, searched.value))
 const count = (key: string) => (FILTERS.find((x) => x.key === key)?.status || []).reduce((n, st) => n + (list.counts.value[st] || 0), 0)
 
 function pick(key: string) {
@@ -61,6 +70,25 @@ function pick(key: string) {
   filter.value = key
   list.loading.value = true
   list.reload()
+}
+
+// 回车时用事件里的值：v-model 可能还没来得及更新
+function onConfirm(e: Event) {
+  keyword.value = String((e as unknown as { detail: { value: string } }).detail?.value ?? keyword.value)
+  search()
+}
+
+function search() {
+  const k = keyword.value.trim().slice(0, 64)
+  if (k === searched.value) return
+  searched.value = k
+  list.loading.value = true
+  list.reload()
+}
+
+function clearSearch() {
+  keyword.value = ''
+  search()
 }
 
 async function load() {
@@ -99,6 +127,27 @@ async function confirm(o: BoostOrder) {
 </script>
 
 <style lang="scss" scoped>
+.osearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 var(--hair) var(--s6);
+  box-sizing: border-box;
+}
+.osearch .input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-m);
+}
+.osearch .clear {
+  padding: 0 4px;
+  font-size: 18px;
+}
 .page-title {
   display: none;
 }

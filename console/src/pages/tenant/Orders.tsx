@@ -204,7 +204,7 @@ export default function Orders() {
       title="订单"
       extra={
         <Space>
-          <Input.Search placeholder="搜订单号" allowClear onSearch={setKeyword} onChange={(e) => !e.target.value && setKeyword('')} style={{ width: 240 }} />
+          <Input.Search placeholder="搜订单号或商品" allowClear onSearch={setKeyword} onChange={(e) => !e.target.value && setKeyword('')} style={{ width: 240 }} />
           <Button onClick={load}>刷新</Button>
         </Space>
       }

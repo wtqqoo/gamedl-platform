@@ -94,7 +94,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
       extra={
         <Space>
           <Input.Search
-            placeholder="搜订单号或店铺"
+            placeholder="搜订单号、店铺或商品"
             allowClear
             onSearch={setKeyword}
             onChange={(e) => !e.target.value && setKeyword('')}

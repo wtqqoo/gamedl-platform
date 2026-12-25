@@ -1908,7 +1908,7 @@ components:
     Slug: {name: slug, in: path, required: true, schema: {type: string}, description: 店铺地址名}
     OrderNo: {name: no, in: path, required: true, schema: {type: string}, description: 支付订单号}
     OrderStatus: {name: status, in: query, schema: {type: string}, description: 订单状态，多个用逗号分隔（例如 waiting,in_progress），不传表示全部}
-    OrderKeyword: {name: keyword, in: query, schema: {type: string, maxLength: 64}, description: 搜订单号或店铺名，包含即可}
+    OrderKeyword: {name: keyword, in: query, schema: {type: string, maxLength: 64}, description: 搜订单号、店铺名或订单标题（含游戏名），包含即可}
     BeforeID: {name: before_id, in: query, schema: {type: integer}, description: 翻页：上一页最后一条的 id}
     Limit: {name: limit, in: query, schema: {type: integer}}
 

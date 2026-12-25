@@ -20,7 +20,7 @@ const (
 // ListQuery 是订单列表的筛选和翻页参数。
 type ListQuery struct {
 	Statuses []string // 为空表示全部；可以传多个，例如“进行中”= waiting + in_progress
-	Keyword  string   // 订单号或店铺名，包含即可
+	Keyword  string   // 订单号、店铺名或订单标题（含游戏名，卖号还含商品名），包含即可
 	TenantID uint64   // 只给平台后台用，0 表示全部商家
 	BeforeID uint64
 	Limit    int
@@ -100,8 +100,8 @@ func (s *Service) page(ctx context.Context, scope string, scopeArgs []any, q Lis
 		}
 	}
 	if q.Keyword != "" {
-		where += " AND (b.order_no LIKE ? OR s.name LIKE ?)"
-		args = append(args, likeArg(q.Keyword), likeArg(q.Keyword))
+		where += " AND (b.order_no LIKE ? OR s.name LIKE ? OR b.title LIKE ?)"
+		args = append(args, likeArg(q.Keyword), likeArg(q.Keyword), likeArg(q.Keyword))
 	}
 	if q.BeforeID != 0 {
 		where += " AND b.id < ?"
