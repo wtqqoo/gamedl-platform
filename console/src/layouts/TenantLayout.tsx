@@ -19,6 +19,7 @@ import { tenantApi, type Role, type TenantApi, type Tenant } from '../api'
 import { useSession } from '../session'
 import { ROLE } from '../format'
 import NoticeBell from '../components/NoticeBell'
+import TenantNotices from '../components/TenantNotices'
 
 const RANK: Record<Role, number> = { staff: 1, admin: 2, owner: 3 }
 
@@ -145,6 +146,7 @@ export default function TenantLayout() {
             </Flex>
           </Layout.Header>
           <Layout.Content className="shell-content" style={{ padding: 24 }}>
+            <TenantNotices tid={tid} />
             <Outlet />
           </Layout.Content>
         </Layout>

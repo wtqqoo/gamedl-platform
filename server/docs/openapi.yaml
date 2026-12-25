@@ -462,6 +462,21 @@ paths:
                 properties:
                   shop: {$ref: '#/components/schemas/Shop'}
                   games: {type: array, items: {$ref: '#/components/schemas/ShopGame'}}
+  /market/announcements:
+    get:
+      tags: [大市场]
+      summary: 买家 App 首页的横幅和公告（现在在显示期内的）
+      security: []
+      responses:
+        '200':
+          description: 横幅和公告
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  banners: {type: array, items: {$ref: '#/components/schemas/Announcement'}}
+                  notices: {type: array, items: {$ref: '#/components/schemas/Announcement'}}
   /market/shops/{slug}/reviews:
     get:
       tags: [大市场]
@@ -1176,6 +1191,20 @@ paths:
       parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/SID'}, {$ref: '#/components/parameters/GID'}]
       responses:
         '204': {description: 已下架}
+  /console/tenants/{tid}/announcements:
+    get:
+      tags: [租户后台]
+      summary: 平台给商家的公告（现在在显示期内的）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 公告
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notices: {type: array, items: {$ref: '#/components/schemas/Announcement'}}
   /console/tenants/{tid}/orders:
     get:
       tags: [租户后台]
@@ -1600,6 +1629,59 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/Game'}
       responses:
         '201': {$ref: '#/components/responses/Game'}
+  /admin/announcements:
+    get:
+      tags: [平台后台]
+      summary: 公告和横幅（含已下线的）
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Announcement'}}
+    post:
+      tags: [平台后台]
+      summary: 发布公告或横幅
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnnouncementInput'}
+      responses:
+        '201':
+          description: 公告
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Announcement'}
+        '400': {$ref: '#/components/responses/Error'}
+  /admin/announcements/{aid}:
+    put:
+      tags: [平台后台]
+      summary: 修改公告或横幅（下线就是 active=false）
+      parameters: [{name: aid, in: path, required: true, schema: {type: integer}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnnouncementInput'}
+      responses:
+        '200':
+          description: 公告
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Announcement'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [平台后台]
+      summary: 删除公告或横幅
+      parameters: [{name: aid, in: path, required: true, schema: {type: integer}}]
+      responses:
+        '204': {description: 已删除}
+        '404': {$ref: '#/components/responses/Error'}
   /admin/games/{gid}:
     put:
       tags: [平台后台]
@@ -2487,6 +2569,27 @@ components:
         finished_at: {type: string, format: date-time, nullable: true}
         overdue: {type: boolean, description: 代练中且已过截止时间}
         created_at: {type: string, format: date-time}
+    AnnouncementInput:
+      type: object
+      required: [kind, title]
+      properties:
+        kind: {type: string, enum: [banner, notice], description: 横幅只在买家 App 首页，要图片}
+        audience: {type: string, enum: [buyer, tenant, all], description: 公告给谁看；横幅固定是 buyer}
+        title: {type: string, maxLength: 64}
+        body: {type: string, maxLength: 1000}
+        image_url: {type: string}
+        link: {type: string, description: /pages/ 开头的 App 页面或 https 网址}
+        sort: {type: integer, description: 大的在前}
+        active: {type: boolean}
+        starts_at: {type: string, format: date-time, nullable: true}
+        ends_at: {type: string, format: date-time, nullable: true}
+    Announcement:
+      allOf:
+        - $ref: '#/components/schemas/AnnouncementInput'
+        - type: object
+          properties:
+            id: {type: integer}
+            created_at: {type: string, format: date-time}
     Review:
       type: object
       properties:

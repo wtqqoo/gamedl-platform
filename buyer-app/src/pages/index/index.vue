@@ -21,6 +21,22 @@
         </view>
       </view>
 
+      <swiper v-if="banners.length" class="banners" circular autoplay :interval="5000" :indicator-dots="banners.length > 1" indicator-active-color="#ffffff">
+        <swiper-item v-for="b in banners" :key="b.id">
+          <view class="banner press" @tap="openLink(b.link)">
+            <image class="banner-img" :src="b.image_url" mode="aspectFill" />
+            <text class="banner-title t14 b">{{ b.title }}</text>
+          </view>
+        </swiper-item>
+      </swiper>
+
+      <view v-if="notices.length" class="notice surface press" @tap="showNotice(notices[0])">
+        <Icon name="bell" :size="16" color="#CC4E00" />
+        <text class="t14 grow notice-text">{{ notices[0].title }}</text>
+        <text v-if="notices.length > 1" class="t12 muted">共 {{ notices.length }} 条</text>
+        <Icon name="chevron" :size="16" color="#8B8D98" />
+      </view>
+
       <view v-if="games.length" class="games">
         <view v-for="g in games" :key="g.code" class="pill press" :class="{ on: g.code === gameCode }" @tap="pickGame(g.code)">
           {{ g.name }}
@@ -102,7 +118,7 @@ import Assurance from '@/components/Assurance.vue'
 import Icon from '@/components/Icon.vue'
 import ItemCard from '@/components/ItemCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
-import { api, type Game, type MarketItem, type ReviewSummary, type Shop } from '@/api'
+import { api, type Announcement, type Game, type MarketItem, type ReviewSummary, type Shop } from '@/api'
 import { openItem } from '@/utils/actions'
 import { auth } from '@/utils/auth'
 import { go, switchTab } from '@/utils/nav'
@@ -211,7 +227,52 @@ async function pickGame(code: string) {
   }
 }
 
+// 横幅和公告：拿不到不影响首页
+const banners = ref<Announcement[]>([])
+const notices = ref<Announcement[]>([])
+const TABS = ['/pages/index/index', '/pages/orders/list', '/pages/messages/list', '/pages/me/me']
+function openLink(link: string) {
+  if (!link) return
+  if (link.startsWith('/pages/')) {
+    if (TABS.includes(link.split('?')[0])) switchTab(link)
+    else go(link)
+    return
+  }
+  // #ifdef H5
+  window.open(link, '_blank')
+  // #endif
+  // #ifdef APP-PLUS
+  plus.runtime.openURL(link)
+  // #endif
+}
+let noticeIdx = 0
+function showNotice(first: Announcement) {
+  noticeIdx = notices.value.indexOf(first)
+  const n = notices.value[noticeIdx]
+  const next = notices.value[noticeIdx + 1]
+  uni.showModal({
+    title: n.title,
+    content: n.body || n.title,
+    confirmText: next ? '下一条' : n.link ? '去看看' : '知道了',
+    cancelText: '关闭',
+    showCancel: !!next || !!n.link,
+    confirmColor: '#CC4E00',
+    success: (r) => {
+      if (!r.confirm) return
+      if (next) showNotice(next)
+      else openLink(n.link)
+    },
+  })
+}
+
 onLoad(async (q) => {
+  api.announcements().then(
+    (r) => {
+      banners.value = r.banners
+      notices.value = r.notices
+    },
+    () => {},
+  )
   const want = String(q?.biz || '')
   if (BIZ.some((b) => b.key === want)) biz.value = want as Biz
   try {
@@ -252,6 +313,45 @@ function scrollToShops() {
 }
 .desk-title {
   display: none;
+}
+.banners {
+  height: 140px;
+  border-radius: 16px;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+.banner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.banner-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.banner-title {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.notice {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notice-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .banners {
+    height: 200px;
+  }
 }
 .search {
   display: flex;
