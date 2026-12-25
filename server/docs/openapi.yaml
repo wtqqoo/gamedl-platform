@@ -1675,6 +1675,49 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
       responses:
         '200': {$ref: '#/components/responses/AuditLogs'}
+  /admin/banned-words:
+    get:
+      tags: [平台后台]
+      summary: 违禁词表，新加的在前
+      responses:
+        '200':
+          description: 违禁词
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/BannedWord'}}
+    post:
+      tags: [平台后台]
+      summary: 加违禁词。商品标题和介绍、店铺名称和介绍、打手自我介绍、入驻申请里出现就拦下
+      description: 比对时忽略大小写、全角半角、空格和常见分隔符。已有的词跳过。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [words]
+              properties:
+                words: {type: array, maxItems: 200, items: {type: string, maxLength: 32}}
+      responses:
+        '200':
+          description: 新加了几个
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  added: {type: integer}
+    delete:
+      tags: [平台后台]
+      summary: 删除违禁词
+      parameters:
+        - {name: word, in: query, required: true, schema: {type: string}}
+      responses:
+        '204': {description: 已删除}
+        '404': {description: 没有这个词}
   /admin/merchant-applications:
     get:
       tags: [平台后台]
@@ -2415,6 +2458,12 @@ components:
         hours_per_step: {type: integer}
         require_account: {type: boolean}
         active: {type: boolean}
+        created_at: {type: string, format: date-time}
+    BannedWord:
+      type: object
+      properties:
+        id: {type: integer}
+        word: {type: string}
         created_at: {type: string, format: date-time}
     Quote:
       type: object

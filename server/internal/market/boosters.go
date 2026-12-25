@@ -130,6 +130,9 @@ func (s *Service) SetBoosterProfile(ctx context.Context, boosterID uint64, avata
 	case listed && avatarURL == "":
 		return Booster{}, invalid("公开主页前请先上传头像")
 	}
+	if err := s.CheckBanned(ctx, "自我介绍", intro); err != nil {
+		return Booster{}, err
+	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET avatar_url = ?, intro = ?, listed = ?, updated_at = ? WHERE id = ?`,
 		avatarURL, intro, listed, s.m.now(), boosterID); err != nil {
 		return Booster{}, err

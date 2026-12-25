@@ -167,6 +167,20 @@ var Specs = []Spec{
 		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
 		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
 
+	{Method: "POST", Path: "/admin/banned-words", Action: "banned.add", Label: "添加违禁词", Target: "banned_word",
+		Fields: []string{"words"},
+		Summary: func(d Detail) string {
+			ws, _ := d.Fields["words"].([]any)
+			parts := make([]string, 0, len(ws))
+			for _, w := range ws {
+				parts = append(parts, fmt.Sprint(w))
+			}
+			return "添加违禁词：" + strings.Join(parts, "、")
+		}},
+	{Method: "DELETE", Path: "/admin/banned-words", Action: "banned.remove", Label: "删除违禁词", Target: "banned_word",
+		Query:   []string{"word"},
+		Summary: func(d Detail) string { return "删除违禁词：" + d.str("word") }},
+
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},

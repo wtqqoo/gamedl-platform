@@ -7,6 +7,7 @@ import {
   AppstoreOutlined,
   BankOutlined,
   DashboardOutlined,
+  FilterOutlined,
   ProfileOutlined,
   ShopOutlined,
   SolutionOutlined,
@@ -22,6 +23,7 @@ const MENU = [
   { key: 'applications', icon: <SolutionOutlined />, label: '入驻申请' },
   { key: 'tenants', icon: <ShopOutlined />, label: '商家' },
   { key: 'games', icon: <AppstoreOutlined />, label: '游戏目录' },
+  { key: 'banned-words', icon: <FilterOutlined />, label: '违禁词' },
   { key: 'ledger', icon: <AccountBookOutlined />, label: '总账' },
   { key: 'audit', icon: <AuditOutlined />, label: '操作日志' },
 ]

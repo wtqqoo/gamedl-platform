@@ -94,7 +94,7 @@ func (s *Service) validateApply(ctx context.Context, userID uint64, in *ApplyInp
 	if err := s.m.cfg.Media.CheckImages(userID, media.PurposeEvidence, in.Images); err != nil {
 		return invalid("图片需要通过上传接口上传")
 	}
-	return nil
+	return s.m.cfg.Market.Service().CheckBanned(ctx, "店铺名称和介绍", in.ShopName, in.Intro)
 }
 
 // Apply 提交入驻申请。
@@ -264,6 +264,9 @@ func (s *Service) ApproveApplication(ctx context.Context, adminID, id uint64, in
 	intro := a.Intro
 	if contact.Has(intro) || utf8.RuneCountInString(intro) > 1000 {
 		intro = ""
+	}
+	if w, _ := ms.FindBanned(ctx, intro); w != "" {
+		intro = "" // 申请后才加的违禁词：介绍不带过去，店主开店后再写
 	}
 	if shop, err := ms.CreateShop(ctx, t.ID, market.ShopInput{Slug: in.Code, Name: a.ShopName, Intro: intro}); err != nil {
 		slog.Warn("boost: approve application: create shop", "application", id, "err", err)
