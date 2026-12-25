@@ -89,6 +89,7 @@ export type BoostStatus =
 
 export interface BoostOrder {
   reviewed: boolean
+  shop_slug: string
   id: number
   order_no: string
   shop_id: number
@@ -155,6 +156,11 @@ export interface ReviewSummary {
   count: number
   avg: number
   good_rate: number
+}
+
+export interface FavoriteState {
+  favorited: boolean
+  favorite_count: number
 }
 
 export interface Notification {
@@ -283,7 +289,13 @@ export const api = {
           .join('&'),
       { auth: false },
     ),
-  shop: (slug: string) => request<{ shop: Shop; games: ShopGame[] }>(`/market/shops/${encodeURIComponent(slug)}`, { auth: false }),
+  shop: (slug: string) =>
+    request<{ shop: Shop; games: ShopGame[]; favorite_count: number }>(`/market/shops/${encodeURIComponent(slug)}`, { auth: false }),
+  // 收藏店铺
+  favorites: () => request<{ items: Shop[] }>('/me/favorite-shops'),
+  favoriteState: (slug: string) => request<FavoriteState>(`/me/favorite-shops/${encodeURIComponent(slug)}`),
+  setFavorite: (slug: string, on: boolean) =>
+    request<FavoriteState>(`/me/favorite-shops/${encodeURIComponent(slug)}`, { method: on ? 'PUT' : 'DELETE' }),
   shopItems: (slug: string, game?: string) =>
     request<{ items: BoostItem[] }>(
       `/market/shops/${encodeURIComponent(slug)}/boost-items` + (game ? `?game=${encodeURIComponent(game)}` : ''),

@@ -23,6 +23,11 @@
               </view>
               <text v-else-if="summary" class="t12 faint">还没有评价</text>
             </view>
+            <view class="fav press" :class="{ on: fav.favorited }" @tap="toggleFavorite">
+              <Icon name="heart" :size="16" :color="fav.favorited ? '#CC4E00' : '#1C2024'" />
+              <text class="t12 b">{{ fav.favorited ? '已收藏' : '收藏' }}</text>
+              <text v-if="fav.favorite_count" class="t12 muted num">{{ fav.favorite_count }}</text>
+            </view>
           </view>
           <Assurance />
         </view>
@@ -69,11 +74,13 @@ import AppShell from '@/components/AppShell.vue'
 import Assurance from '@/components/Assurance.vue'
 import ItemCard from '@/components/ItemCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
+import Icon from '@/components/Icon.vue'
 import ReviewItem from '@/components/ReviewItem.vue'
 import Stars from '@/components/Stars.vue'
-import { api, type BoostItem, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
+import { api, type BoostItem, type FavoriteState, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
 import { kindName } from '@/utils/format'
-import { switchTab } from '@/utils/nav'
+import { requireLogin, switchTab } from '@/utils/nav'
+import { isLoggedIn } from '@/utils/auth'
 import { toastError } from '@/utils/request'
 import { openItem } from '@/utils/actions'
 
@@ -104,6 +111,22 @@ async function loadReviews(more = false) {
 
 const shown = computed(() => items.value.filter((it) => !kind.value || it.kind === kind.value))
 
+// 收藏：没登录时只显示收藏人数，点了先去登录
+const fav = ref<FavoriteState>({ favorited: false, favorite_count: 0 })
+const faving = ref(false)
+async function toggleFavorite() {
+  if (faving.value || !requireLogin()) return
+  faving.value = true
+  try {
+    fav.value = await api.setFavorite(slug.value, !fav.value.favorited)
+    uni.showToast({ title: fav.value.favorited ? '已收藏，可以在“我的收藏”里找到' : '已取消收藏', icon: 'none' })
+  } catch (e) {
+    toastError(e)
+  } finally {
+    faving.value = false
+  }
+}
+
 async function pickGame(code: string) {
   gameCode.value = code
   itemsLoading.value = true
@@ -124,6 +147,8 @@ onLoad(async (q) => {
     shop.value = r.shop
     games.value = (r.games || []).filter((g) => g.boost_enabled || g.companion_enabled || g.rental_enabled || g.sale_enabled)
     uni.setNavigationBarTitle({ title: r.shop.name })
+    fav.value = { favorited: false, favorite_count: r.favorite_count }
+    if (isLoggedIn()) api.favoriteState(slug.value).then((st) => (fav.value = st), () => {})
     const want = String(q?.game || '')
     const first = games.value.find((g) => g.game.code === want) || games.value[0]
     loadReviews()
@@ -156,6 +181,21 @@ function order(it: BoostItem) {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.fav {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: inset 0 0 0 var(--hair) var(--s6);
+}
+.fav.on {
+  background: #fff1e6;
+  box-shadow: none;
+  color: var(--a11);
 }
 .items {
   display: grid;

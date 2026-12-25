@@ -19,11 +19,14 @@ import (
 //
 //	GET  /market/games                       上架的游戏
 //	GET  /market/games/:code/shops           提供该游戏代练、陪玩、租号或卖号的店铺
-//	GET  /market/shops/:slug                 店铺首页：店铺信息 + 游戏
+//	GET  /market/shops/:slug                 店铺首页：店铺信息 + 游戏 + 收藏人数
 //
 // 当前用户（需登录）：
 //
 //	GET  /me/tenants                         我所在的租户和角色，以及我的打手身份
+//	GET  /me/favorite-shops                  我收藏的店铺（见 favorites.go）
+//	GET  /me/favorite-shops/:slug            我有没有收藏这家店，和收藏人数
+//	PUT / DELETE /me/favorite-shops/:slug    收藏 / 取消收藏
 //
 // 租户后台（需登录，且是该租户成员；平台管理员视同店主）：
 //
@@ -59,6 +62,10 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	pub.GET("/shops/:slug", m.handlePublicShop)
 
 	r.GET("/me/tenants", auth, m.handleMyTenants)
+	r.GET("/me/favorite-shops", auth, m.handleFavorites)
+	r.GET("/me/favorite-shops/:slug", auth, m.handleFavoriteState)
+	r.PUT("/me/favorite-shops/:slug", auth, m.handleSetFavorite(true))
+	r.DELETE("/me/favorite-shops/:slug", auth, m.handleSetFavorite(false))
 
 	con := m.ConsoleGroup(r)
 	staff, admin, owner := m.RequireTenantRole(RoleStaff), m.RequireTenantRole(RoleAdmin), m.RequireTenantRole(RoleOwner)
@@ -242,7 +249,12 @@ func (m *Module) handlePublicShop(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"shop": sh, "games": games})
+	favs, err := svc.FavoriteCount(c.Request.Context(), sh.ID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"shop": sh, "games": games, "favorite_count": favs})
 }
 
 // ---------- 当前用户 ----------
