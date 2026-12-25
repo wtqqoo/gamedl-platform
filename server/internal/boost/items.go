@@ -111,13 +111,16 @@ const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_h
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status = 'completed'),
  title, description, step_prices, hours_per_step, require_account, active, created_at`
 
-func scanItem(r interface{ Scan(...any) error }) (Item, error) {
+func scanItem(r interface{ Scan(...any) error }) (Item, error) { return scanItemWith(r) }
+
+// scanItemWith 扫描 itemCols，extra 接在后面额外选的列。
+func scanItemWith(r interface{ Scan(...any) error }, extra ...any) (Item, error) {
 	var it Item
 	var prices []byte
 	var busy, done bool
-	err := r.Scan(&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents,
+	err := r.Scan(append([]any{&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents,
 		&it.PriceCents, &it.HasAccount, &busy, &done,
-		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt)
+		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt}, extra...)...)
 	if err == nil {
 		err = json.Unmarshal(prices, &it.StepPrices)
 	}

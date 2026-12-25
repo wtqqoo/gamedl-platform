@@ -465,6 +465,40 @@ paths:
         - {name: game, in: query, schema: {type: string}, description: 游戏代码}
       responses:
         '200': {$ref: '#/components/responses/BoostItems'}
+  /market/games/{code}/boost-items:
+    get:
+      tags: [大市场]
+      summary: 跨店铺逛某个游戏的陪玩、租号或买号商品（已卖出的号不列出，出租中、交易中的排在后面）
+      security: []
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string}, description: 游戏代码}
+        - {name: kind, in: query, required: true, schema: {type: string, enum: [companion, rental, sale]}}
+        - {name: sort, in: query, schema: {type: string, enum: [price_asc, price_desc]}, description: 不传时新发布的在前}
+        - {name: q, in: query, schema: {type: string, maxLength: 32}, description: 标题或介绍包含}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 20, maximum: 50}}
+      responses:
+        '200':
+          description: 一页商品
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  has_more: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/BoostItem'}
+                        - type: object
+                          properties:
+                            shop:
+                              type: object
+                              properties:
+                                slug: {type: string}
+                                name: {type: string}
+                                logo_url: {type: string}
   /market/boost/quote:
     post:
       tags: [大市场]
