@@ -1366,6 +1366,7 @@ paths:
       summary: 买家评价（这个商家所有店铺，新的在前，带订单号）（staff）
       parameters:
         - $ref: '#/components/parameters/TID'
+        - {name: filter, in: query, schema: {type: string, enum: [bad, unreplied]}, description: bad 只看差评（3 星及以下），unreplied 只看还没回复的；不传是全部}
         - $ref: '#/components/parameters/BeforeID'
         - $ref: '#/components/parameters/Limit'
       responses:

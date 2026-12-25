@@ -251,8 +251,40 @@ func (s *Service) ShopReviews(ctx context.Context, shopID, beforeID uint64, limi
 }
 
 // TenantReviews 是商家后台的评价列表，跨这个商家的所有店铺。
-func (s *Service) TenantReviews(ctx context.Context, tenantID, beforeID uint64, limit int) (ReviewPage, error) {
-	return s.listReviews(ctx, "tenant_id", tenantID, beforeID, limit, true)
+// filter 为 bad 只看差评（3 星及以下），unreplied 只看还没回复的，空是全部。
+func (s *Service) TenantReviews(ctx context.Context, tenantID, beforeID uint64, limit int, filter string) (ReviewPage, error) {
+	var cond string
+	switch filter {
+	case "":
+		return s.listReviews(ctx, "tenant_id", tenantID, beforeID, limit, true)
+	case "bad":
+		cond = ` AND r.rating <= 3`
+	case "unreplied":
+		cond = ` AND r.reply = ''`
+	default:
+		return ReviewPage{}, invalid("筛选条件不正确")
+	}
+	if limit <= 0 || limit > maxReviewsPage {
+		limit = reviewOrderLimit
+	}
+	rows, err := s.db.QueryContext(ctx, reviewSelect+`WHERE r.tenant_id = ? AND (? = 0 OR r.id < ?)`+cond+` ORDER BY r.id DESC LIMIT ?`,
+		tenantID, beforeID, beforeID, limit+1)
+	if err != nil {
+		return ReviewPage{}, err
+	}
+	defer rows.Close()
+	pg := ReviewPage{Items: []Review{}}
+	for rows.Next() {
+		v, err := scanReview(rows, true)
+		if err != nil {
+			return ReviewPage{}, err
+		}
+		pg.Items = append(pg.Items, v)
+	}
+	if len(pg.Items) > limit {
+		pg.Items, pg.HasMore = pg.Items[:limit], true
+	}
+	return pg, rows.Err()
 }
 
 // ReviewSummaries 批量取店铺评分，没有评价的店铺不在结果里（取到的是零值）。
@@ -355,10 +387,10 @@ func (m *Module) handleShopRatings(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ratings": out})
 }
 
-// GET /console/tenants/:tid/reviews?before_id=&limit=
+// GET /console/tenants/:tid/reviews?filter=bad|unreplied&before_id=&limit=
 func (m *Module) handleTenantReviews(c *gin.Context) {
 	before, limit := beforeAndLimit(c)
-	pg, err := m.Service().TenantReviews(c.Request.Context(), market.TenantFrom(c), before, limit)
+	pg, err := m.Service().TenantReviews(c.Request.Context(), market.TenantFrom(c), before, limit, c.Query("filter"))
 	writeReviews(c, pg, err)
 }
 

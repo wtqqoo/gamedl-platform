@@ -69,7 +69,7 @@ import (
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
 //	POST /boost-orders/:id/release-deposit           租号验号通过，退还押金  admin
 //	POST /boost-orders/:id/claim-deposit {amount_cents, note, images}  租号申请扣押金，转平台裁定  admin
-//	GET  /reviews?before_id=&limit=                  买家评价（这个商家所有店铺）  staff
+//	GET  /reviews?filter=bad|unreplied&before_id=&limit=  买家评价（这个商家所有店铺）  staff
 //	GET  /booster-earnings                           每个打手的待结算和已结算收入  admin
 //	GET  /booster-earnings/:bid/orders               打手待结算的订单和每单收入    admin
 //	POST /booster-settlements {booster_id, expected_cents, note}  登记给打手的结算（线下打款后）  admin
