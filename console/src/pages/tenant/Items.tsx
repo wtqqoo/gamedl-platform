@@ -14,6 +14,12 @@ export default function Items() {
   const [games, setGames] = useState<Game[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<BoostItem | 'new' | null>(null)
+  // 复制：按这个商品预填一个新商品（账号密码不复制）
+  const [template, setTemplate] = useState<BoostItem | null>(null)
+  const copy = (it: BoostItem) => {
+    setTemplate(it)
+    setEditing('new')
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -98,11 +104,17 @@ export default function Items() {
     {
       title: '操作',
       render: (_, it) =>
-        can('admin') &&
-        !it.sold && (
-          <Button type="link" size="small" onClick={() => setEditing(it)}>
-            编辑价格
-          </Button>
+        can('admin') && (
+          <>
+            {!it.sold && (
+              <Button type="link" size="small" onClick={() => setEditing(it)}>
+                编辑价格
+              </Button>
+            )}
+            <Button type="link" size="small" onClick={() => copy(it)}>
+              复制
+            </Button>
+          </>
         ),
     },
   ]
@@ -112,7 +124,15 @@ export default function Items() {
       title="代练、陪玩、租号和卖号商品"
       extra={
         can('admin') && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')} disabled={!shops.length}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              setTemplate(null)
+              setEditing('new')
+            }}
+            disabled={!shops.length}
+          >
             发布商品
           </Button>
         )
@@ -120,12 +140,26 @@ export default function Items() {
     >
       {!loading && !shops.length && <Typography.Paragraph type="secondary">还没有店铺，先在“店铺和游戏”里开店。</Typography.Paragraph>}
       <Table rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} />
-      <ItemDrawer item={editing} shops={shops} games={games} onClose={() => setEditing(null)} onSaved={load} />
+      <ItemDrawer item={editing} template={template} shops={shops} games={games} onClose={() => setEditing(null)} onSaved={load} />
     </Card>
   )
 }
 
-function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem | 'new' | null; shops: Shop[]; games: Game[]; onClose: () => void; onSaved: () => void }) {
+function ItemDrawer({
+  item,
+  template,
+  shops,
+  games,
+  onClose,
+  onSaved,
+}: {
+  item: BoostItem | 'new' | null
+  template?: BoostItem | null // 新发布时按它预填（复制商品）
+  shops: Shop[]
+  games: Game[]
+  onClose: () => void
+  onSaved: () => void
+}) {
   const { api } = useTenant()
   const { message } = App.useApp()
   const [form] = Form.useForm()
@@ -147,15 +181,39 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
 
   useEffect(() => {
     if (!item) return
+    const fromItem = (it: BoostItem) => {
+      const prices: Record<string, number> = {}
+      Object.entries(it.step_prices || {}).forEach(([k, v]) => (prices[k] = v / 100))
+      return { ...it, prices, hour_price: it.hour_price_cents / 100, deposit: it.deposit_cents / 100, price: it.price_cents / 100, acc: '', pwd: '', acc_note: '' }
+    }
     if (item === 'new') {
       form.resetFields()
-      form.setFieldsValue({ kind: 'boost', shop_id: shops[0]?.id, hours_per_step: 12, require_account: true, active: true, prices: {}, hour_price: 30, min_hours: 1, max_hours: 6, deposit: 50, price: 500 })
+      if (template) {
+        // 复制：价格、时长、介绍都带过来，标题加“副本”，账号密码要重新填，默认先不上架
+        const v = fromItem(template)
+        form.setFieldsValue({
+          kind: v.kind,
+          shop_id: v.shop_id,
+          game_id: v.game_id,
+          title: `${v.title}（副本）`.slice(0, 60),
+          description: v.description,
+          prices: v.prices,
+          hours_per_step: v.hours_per_step,
+          require_account: v.require_account,
+          hour_price: v.hour_price,
+          min_hours: v.min_hours,
+          max_hours: v.max_hours,
+          deposit: v.deposit,
+          price: v.price,
+          active: false,
+        })
+      } else {
+        form.setFieldsValue({ kind: 'boost', shop_id: shops[0]?.id, hours_per_step: 12, require_account: true, active: true, prices: {}, hour_price: 30, min_hours: 1, max_hours: 6, deposit: 50, price: 500 })
+      }
     } else {
-      const prices: Record<string, number> = {}
-      Object.entries(item.step_prices || {}).forEach(([k, v]) => (prices[k] = v / 100))
-      form.setFieldsValue({ ...item, prices, hour_price: item.hour_price_cents / 100, deposit: item.deposit_cents / 100, price: item.price_cents / 100, acc: '', pwd: '', acc_note: '' })
+      form.setFieldsValue(fromItem(item))
     }
-  }, [item, form, shops])
+  }, [item, template, form, shops])
 
   // 新发布时只能选店铺已开通这项业务的游戏
   useEffect(() => {
@@ -235,7 +293,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
 
   return (
     <Drawer
-      title={isNew ? '发布商品' : `编辑${kindName(kind)}商品`}
+      title={isNew ? (template ? `复制${kindName(kind)}商品` : '发布商品') : `编辑${kindName(kind)}商品`}
       open={!!item}
       onClose={onClose}
       size={560}
