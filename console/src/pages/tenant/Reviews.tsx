@@ -38,6 +38,7 @@ export default function Reviews() {
         <Flex vertical>
           <span>
             <Tag>{kindName(r.kind)}</Tag>
+            {r.hidden && <Tag color="warning">已被平台隐藏</Tag>}
             {r.title}
           </span>
           <Typography.Text type="secondary" className="num" style={{ fontSize: 12 }}>

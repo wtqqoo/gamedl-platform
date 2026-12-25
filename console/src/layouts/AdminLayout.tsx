@@ -7,6 +7,7 @@ import {
   AppstoreOutlined,
   BankOutlined,
   DashboardOutlined,
+  FlagOutlined,
   ProfileOutlined,
   ShopOutlined,
   UserOutlined,
@@ -16,6 +17,7 @@ import { useSession } from '../session'
 const MENU = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: '运营看板' },
   { key: 'disputes', icon: <AlertOutlined />, label: '申诉处理' },
+  { key: 'reports', icon: <FlagOutlined />, label: '举报处理' },
   { key: 'orders', icon: <ProfileOutlined />, label: '订单' },
   { key: 'withdrawals', icon: <BankOutlined />, label: '提现审核' },
   { key: 'tenants', icon: <ShopOutlined />, label: '商家' },

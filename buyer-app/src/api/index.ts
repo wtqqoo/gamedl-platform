@@ -157,6 +157,9 @@ export interface ReviewSummary {
   good_rate: number
 }
 
+export type ReportTarget = 'shop' | 'item' | 'review'
+export type ReportReason = 'off_platform' | 'fake' | 'abuse' | 'illegal' | 'other'
+
 export interface Notification {
   id: number
   kind: string
@@ -315,6 +318,8 @@ export const api = {
       `/market/shops/${encodeURIComponent(slug)}/reviews?limit=10` + (before ? `&before_id=${before}` : ''),
       { auth: false },
     ),
+  report: (data: { target_type: ReportTarget; target_id: number; reason: ReportReason; detail: string; images: string[] }) =>
+    request<{ id: number }>('/me/reports', { method: 'POST', data }),
   shopRatings: (ids: number[]) =>
     request<{ ratings: Record<string, ReviewSummary> }>(`/market/shop-ratings?ids=${ids.join(',')}`, { auth: false }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),

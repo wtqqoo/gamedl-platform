@@ -89,6 +89,9 @@
           </view>
 
           <text class="t12 muted" style="padding: 0 4px">付款后资金由平台托管，你验收后才结算给商家。24 小时无人接单自动全额退款。</text>
+          <view class="row" style="justify-content: flex-end; padding: 0 4px">
+            <ReportLink type="item" :id="item.id" :title="item.title" text="举报这个商品" />
+          </view>
         </view>
 
         <view class="aside surface">
@@ -129,6 +132,7 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
+import ReportLink from '@/components/ReportLink.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import { api, type BoostItem, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'

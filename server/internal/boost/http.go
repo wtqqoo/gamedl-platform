@@ -33,6 +33,7 @@ import (
 //	POST /me/boost-orders/:id/review {rating, content}  评价已完成的订单（1 到 5 星，30 天内，只能一次，见 reviews.go）
 //	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
 //	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
+//	POST /me/reports {target_type, target_id, reason, detail, images}  举报店铺、商品或评价（见 reports.go）
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
@@ -83,6 +84,8 @@ import (
 //	GET  /admin/boost-orders/:id/messages            订单消息（只读，处理申诉时看）
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
+//	GET  /admin/reports?status=pending|handled       举报列表（带待处理数和原因说明）
+//	POST /admin/reports/:id/handle {result, action, note}  处理（resolved，可下架商品 item_off、隐藏评价 review_hide）或驳回（dismissed）
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
@@ -99,6 +102,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
 	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)
 	r.GET("/market/shop-ratings", m.handleShopRatings)
+	r.POST("/me/reports", auth, m.handleCreateReport)
 	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
 	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
 
@@ -144,6 +148,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
 	adm.GET("/boost-orders/:id/messages", m.messagesHandler(""))
 	adm.GET("/dashboard", m.handleDashboard)
+	adm.GET("/reports", m.handleReports)
+	adm.POST("/reports/:id/handle", m.handleHandleReport)
 	adm.GET("/export", m.handleExport)
 }
 
