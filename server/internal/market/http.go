@@ -34,7 +34,7 @@ import (
 //	DELETE /console/tenants/:tid/members/:uid            移除成员                      owner
 //	GET    /console/tenants/:tid/boosters                打手列表                      staff
 //	POST   /console/tenants/:tid/boosters {phone, nickname} 登记打手                   admin
-//	PATCH  /console/tenants/:tid/boosters/:bid {status, share_bps}  暂停 / 恢复打手，改分成比例（两个都可选）  admin
+//	PATCH  /console/tenants/:tid/boosters/:bid {status, share_bps, listed:false}  暂停 / 恢复打手，改分成比例，撤下陪玩师主页（都可选）  admin
 //	GET    /console/tenants/:tid/shops                   店铺列表                      staff
 //	POST   /console/tenants/:tid/shops                   开店                          admin
 //	PUT    /console/tenants/:tid/shops/:sid              修改店铺（含装修配置）        admin
@@ -378,6 +378,7 @@ func (m *Module) handleAddBooster(c *gin.Context) {
 type boosterStatusReq struct {
 	Status   *string `json:"status"`
 	ShareBps *int    `json:"share_bps"`
+	Listed   *bool   `json:"listed"` // 只能传 false：店铺撤下打手的陪玩师主页；公开由打手自己操作
 }
 
 func (m *Module) handleSetBoosterStatus(c *gin.Context) {
@@ -389,7 +390,7 @@ func (m *Module) handleSetBoosterStatus(c *gin.Context) {
 	if !bind(c, &req) {
 		return
 	}
-	if req.Status == nil && req.ShareBps == nil {
+	if (req.Status == nil && req.ShareBps == nil && req.Listed == nil) || (req.Listed != nil && *req.Listed) {
 		abort(c, http.StatusBadRequest, "请求格式不正确")
 		return
 	}
@@ -400,6 +401,9 @@ func (m *Module) handleSetBoosterStatus(c *gin.Context) {
 	}
 	if err == nil && req.Status != nil {
 		b, err = m.Service().SetBoosterStatus(c.Request.Context(), TenantFrom(c), bid, *req.Status)
+	}
+	if err == nil && req.Listed != nil {
+		b, err = m.Service().HideBooster(c.Request.Context(), TenantFrom(c), bid)
 	}
 	if err != nil {
 		writeErr(c, err)

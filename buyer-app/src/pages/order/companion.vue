@@ -36,6 +36,15 @@
             </view>
           </view>
 
+          <view v-if="companions.length" class="surface col" style="padding: 16px; gap: 8px">
+            <view class="row between" style="gap: 12px; margin-bottom: 4px; align-items: baseline">
+              <text class="t14 b">陪玩师</text>
+              <text class="t12 muted">{{ picked ? '只有 ' + picked.nickname + ' 能接这单' : '不指定，店里的陪玩师都能接' }}</text>
+            </view>
+            <view class="chip press anyone" :class="{ on: !boosterId }" @tap="boosterId = 0">不指定，接单最快</view>
+            <CompanionCard v-for="c in companions" :key="c.id" :c="c" :selected="c.id === boosterId" @pick="boosterId = c.id" />
+          </view>
+
           <view class="surface col" style="padding: 16px; gap: 8px">
             <view class="row between" style="gap: 12px; margin-bottom: 4px; align-items: baseline">
               <text class="t14 b">怎么联系你</text>
@@ -67,6 +76,10 @@
             </view>
           </view>
           <view class="col hairline-top" style="gap: 8px; padding-top: 16px">
+            <view v-if="picked" class="row between t14">
+              <text class="muted">陪玩师</text>
+              <text>{{ picked.nickname }}</text>
+            </view>
             <view class="row between t14">
               <text class="muted">¥{{ yuan(item.hour_price_cents) }} × {{ hours }} 小时</text>
               <text class="num">¥{{ yuan(total) }}</text>
@@ -96,7 +109,8 @@ import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
-import { api, type BoostItem, type Game, type Shop } from '@/api'
+import CompanionCard from '@/components/CompanionCard.vue'
+import { api, type BoostItem, type Companion, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'
 import { back, requireLogin, switchTab } from '@/utils/nav'
 import { payOrder } from '@/utils/pay'
@@ -110,6 +124,9 @@ const server = ref('')
 const hours = ref(1)
 const note = ref('')
 const submitting = ref(false)
+const companions = ref<Companion[]>([])
+const boosterId = ref(0)
+const picked = computed(() => companions.value.find((c) => c.id === boosterId.value))
 
 const servers = computed(() => game.value?.attrs?.servers || [])
 const options = computed(() => {
@@ -126,7 +143,10 @@ onLoad(async (q) => {
   const slug = String(q?.slug || '')
   const itemId = Number(q?.item || 0)
   try {
-    const [s, its] = await Promise.all([api.shop(slug), api.shopItems(slug)])
+    const [s, its, cs] = await Promise.all([api.shop(slug), api.shopItems(slug), api.shopCompanions(slug).catch(() => ({ items: [] as Companion[] }))])
+    companions.value = cs.items
+    const want = Number(q?.booster || 0)
+    if (cs.items.some((c) => c.id === want)) boosterId.value = want
     shop.value = s.shop
     item.value = (its.items || []).find((i) => i.id === itemId && i.kind === 'companion') || null
     game.value = s.games.find((g) => g.game.id === item.value?.game_id)?.game || null
@@ -154,6 +174,7 @@ async function submit() {
       server: server.value || undefined,
       hours: hours.value,
       note: note.value.trim(),
+      booster_id: boosterId.value || undefined,
     })
     orderId = o.id
     const r = await payOrder(o.order_no, o.amount_cents, o.id)
@@ -191,6 +212,9 @@ async function submit() {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+.anyone {
+  justify-content: flex-start;
 }
 .pickrow {
   display: flex;

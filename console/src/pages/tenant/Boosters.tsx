@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Form, Input, Modal, Popconfirm, Table, Tag } from 'antd'
+import { App, Avatar, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { Booster } from '../../api'
@@ -31,6 +31,16 @@ export default function Boosters() {
   const setStatus = async (b: Booster, status: Booster['status']) => {
     try {
       await api.setBooster(b.id, status)
+      load()
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
+  const hide = async (b: Booster) => {
+    try {
+      await api.hideBooster(b.id)
+      message.success('已撤下')
       load()
     } catch (e) {
       message.error(errMsg(e))
@@ -70,7 +80,29 @@ export default function Boosters() {
         dataSource={list}
         pagination={false}
         columns={[
-          { title: '昵称', dataIndex: 'nickname' },
+          {
+            title: '昵称',
+            render: (_, b) => (
+              <Space>
+                <Avatar src={b.avatar_url || undefined}>{b.nickname.slice(0, 1)}</Avatar>
+                {b.nickname}
+              </Space>
+            ),
+          },
+          {
+            title: '陪玩师主页',
+            render: (_, b) =>
+              b.listed ? (
+                <Space orientation="vertical" size={2}>
+                  <Tag color="processing">已公开，可点名</Tag>
+                  <Typography.Text type="secondary" ellipsis style={{ maxWidth: 260 }}>
+                    {b.intro}
+                  </Typography.Text>
+                </Space>
+              ) : (
+                <Typography.Text type="secondary">未公开</Typography.Text>
+              ),
+          },
           { title: '状态', render: (_, b) => (b.status === 'active' ? <Tag color="success">接单中</Tag> : <Tag>已暂停</Tag>) },
           { title: '分成', align: 'right', render: (_, b) => `${b.share_bps / 100}%` },
           { title: '信用分', dataIndex: 'credit_score', align: 'right' },
@@ -78,8 +110,16 @@ export default function Boosters() {
           {
             title: '操作',
             render: (_, b) =>
-              can('admin') &&
-              (b.status === 'active' ? (
+              can('admin') && (
+                <Space size={0}>
+                  {b.listed && (
+                    <Popconfirm title="撤下后买家在店铺页看不到他，也不能点名。他改好介绍后可以自己重新公开。" onConfirm={() => hide(b)}>
+                      <Button type="link" size="small">
+                        撤下主页
+                      </Button>
+                    </Popconfirm>
+                  )}
+                  {b.status === 'active' ? (
                 <Popconfirm title="暂停后他不能再接新单，已接的单不受影响。" onConfirm={() => setStatus(b, 'suspended')}>
                   <Button type="link" size="small" danger>
                     暂停
@@ -89,7 +129,9 @@ export default function Boosters() {
                 <Button type="link" size="small" onClick={() => setStatus(b, 'active')}>
                   恢复
                 </Button>
-              )),
+              )}
+                </Space>
+              ),
           },
         ]}
       />

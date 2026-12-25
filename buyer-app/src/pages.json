@@ -81,6 +81,12 @@
       }
     },
     {
+      "path": "pages/booster/profile",
+      "style": {
+        "navigationBarTitleText": "陪玩师主页"
+      }
+    },
+    {
       "path": "pages/booster/earnings",
       "style": {
         "navigationBarTitleText": "我的收入"
@@ -90,6 +96,12 @@
       "path": "pages/booster/task",
       "style": {
         "navigationBarTitleText": "代练任务"
+      }
+    },
+    {
+      "path": "pages/merchant/apply",
+      "style": {
+        "navigationBarTitleText": "商家入驻"
       }
     },
     {
