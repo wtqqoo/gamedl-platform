@@ -12,7 +12,7 @@ import (
 
 // 谁会收到通知（操作人自己除外）：
 //
-//	付款           店铺成员、本店在职打手（有新单可接）
+//	付款           店铺成员、本店在职打手（有新单可接）；点名的陪玩单只通知被点的陪玩师
 //	派单           打手；买家
 //	接单           买家
 //	进度、交付     买家
@@ -89,12 +89,13 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 	if !ok && !ok2 && !ok3 {
 		return nil
 	}
-	var buyer, tenant, boosterUser uint64
+	var buyer, tenant, boosterUser, designatedUser uint64
 	var title, orderNo, shop, kind string
 	var amount int64
-	if err := tx.QueryRowContext(ctx, `SELECT b.buyer_id, b.tenant_id, IFNULL(u.user_id, 0), b.title, b.order_no, b.amount_cents, s.name, b.kind
- FROM boost_orders b JOIN shops s ON s.id = b.shop_id LEFT JOIN boosters u ON u.id = b.booster_id WHERE b.id = ?`, orderID).
-		Scan(&buyer, &tenant, &boosterUser, &title, &orderNo, &amount, &shop, &kind); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT b.buyer_id, b.tenant_id, IFNULL(u.user_id, 0), IFNULL(d.user_id, 0), b.title, b.order_no, b.amount_cents, s.name, b.kind
+ FROM boost_orders b JOIN shops s ON s.id = b.shop_id LEFT JOIN boosters u ON u.id = b.booster_id LEFT JOIN boosters d ON d.id = b.designated_booster_id
+ WHERE b.id = ?`, orderID).
+		Scan(&buyer, &tenant, &boosterUser, &designatedUser, &title, &orderNo, &amount, &shop, &kind); err != nil {
 		return err
 	}
 	text, ok := noticeText[typ]
@@ -136,6 +137,10 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 		add(ids...)
 		if hasAccount(kind) {
 			break // 租号、卖号不用打手
+		}
+		if designatedUser != 0 {
+			add(designatedUser) // 点名单只有被点的陪玩师能接
+			break
 		}
 		bs, err := ms.ListBoosters(ctx, tenant)
 		if err != nil {

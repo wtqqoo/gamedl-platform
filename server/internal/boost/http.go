@@ -33,6 +33,7 @@ import (
 //	POST /me/boost-orders/:id/review {rating, content}  评价已完成的订单（1 到 5 星，30 天内，只能一次，见 reviews.go）
 //	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
 //	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
+//	GET  /market/shops/:slug/companions              店铺公开了主页的陪玩师（见 companions.go）
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
@@ -52,6 +53,7 @@ import (
 //	GET  /booster/orders/:id/messages?after=         订单消息
 //	POST /booster/orders/:id/messages {content, images}  给买家发消息
 //	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算（见 earnings.go）
+//	PUT  /booster/profile {avatar_url, intro, listed} 修改我的陪玩师主页，listed 公开到店铺页、接受点名
 //
 // 租户后台（/console/tenants/:tid 下）：
 //
@@ -99,6 +101,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
 	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)
 	r.GET("/market/shop-ratings", m.handleShopRatings)
+	r.GET("/market/shops/:slug/companions", m.handleShopCompanions)
 	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
 	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
 
@@ -114,6 +117,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.GET("/orders/:id/messages", m.messagesHandler(MsgBooster))
 	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
 	bg.GET("/earnings", m.handleMyEarnings)
+	bg.PUT("/profile", m.handleSetProfile)
 
 	mk := m.cfg.Market
 	con := mk.ConsoleGroup(r)
@@ -167,6 +171,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusConflict, "待结算金额有变化，请刷新后再结算")
 	case errors.Is(err, ErrWrongState):
 		abort(c, http.StatusConflict, "订单当前状态不能执行这个操作")
+	case errors.Is(err, ErrDesignated):
+		abort(c, http.StatusConflict, "买家点名要了别的陪玩师，只能派给 Ta")
 	case errors.Is(err, ErrNotBooster):
 		abort(c, http.StatusForbidden, "你不是这家店的在职打手")
 	case errors.Is(err, ErrInvalid):
@@ -252,13 +258,14 @@ func (m *Module) handleQuote(c *gin.Context) {
 }
 
 type placeOrderReq struct {
-	ItemID   uint64      `json:"item_id" binding:"required"`
-	Server   string      `json:"server" binding:"max=64"`
-	FromRank string      `json:"from_rank" binding:"max=64"`
-	ToRank   string      `json:"to_rank" binding:"max=64"`
-	Hours    int         `json:"hours" binding:"min=0,max=168"`
-	Account  *Credential `json:"account"`
-	Note     string      `json:"note" binding:"max=2000"`
+	ItemID    uint64      `json:"item_id" binding:"required"`
+	Server    string      `json:"server" binding:"max=64"`
+	FromRank  string      `json:"from_rank" binding:"max=64"`
+	ToRank    string      `json:"to_rank" binding:"max=64"`
+	Hours     int         `json:"hours" binding:"min=0,max=168"`
+	BoosterID uint64      `json:"booster_id"` // 陪玩单可选：点名的陪玩师
+	Account   *Credential `json:"account"`
+	Note      string      `json:"note" binding:"max=2000"`
 }
 
 func (m *Module) handlePlaceOrder(c *gin.Context) {
@@ -269,6 +276,7 @@ func (m *Module) handlePlaceOrder(c *gin.Context) {
 	o, err := m.Service().PlaceOrder(c.Request.Context(), PlaceOrderInput{
 		BuyerID: identity.PrincipalFrom(c).UserID, ItemID: req.ItemID, Server: req.Server,
 		FromRank: req.FromRank, ToRank: req.ToRank, Hours: req.Hours, Account: req.Account, Note: req.Note,
+		BoosterID: req.BoosterID,
 	})
 	if err != nil {
 		writeErr(c, err)

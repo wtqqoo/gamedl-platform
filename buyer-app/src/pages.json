@@ -81,6 +81,12 @@
       }
     },
     {
+      "path": "pages/booster/profile",
+      "style": {
+        "navigationBarTitleText": "陪玩师主页"
+      }
+    },
+    {
       "path": "pages/booster/earnings",
       "style": {
         "navigationBarTitleText": "我的收入"
