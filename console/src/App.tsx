@@ -23,6 +23,7 @@ import Tenants from './pages/admin/Tenants'
 import Applications from './pages/admin/Applications'
 import Games from './pages/admin/Games'
 import Ledger from './pages/admin/Ledger'
+import Reports from './pages/admin/Reports'
 import type { ReactNode } from 'react'
 
 function RequireLogin({ children }: { children: ReactNode }) {
@@ -93,6 +94,7 @@ export default function App() {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="disputes" element={<AdminOrders disputes key="disputes" />} />
+          <Route path="reports" element={<Reports />} />
           <Route path="orders" element={<AdminOrders key="orders" />} />
           <Route path="withdrawals" element={<Withdrawals />} />
           <Route path="applications" element={<Applications />} />

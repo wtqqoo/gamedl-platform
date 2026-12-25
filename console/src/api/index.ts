@@ -160,6 +160,7 @@ export interface Review {
   replied_at: string | null
   buyer_name: string
   created_at: string
+  hidden?: boolean // 被平台按举报隐藏：店铺页不显示，不算评分
 }
 
 export type BoostStatus =
@@ -486,7 +487,7 @@ export interface Dashboard {
   daily: DashboardDay[]
   top_tenants: { tenant_id: number; name: string; orders: number; gmv_cents: number }[]
   top_boosters: { booster_id: number; nickname: string; completed: number; amount_cents: number }[]
-  todo: { disputed: number; waiting: number; overdue: number; withdrawals_pending: number; withdrawals_paying: number }
+  todo: { disputed: number; waiting: number; overdue: number; withdrawals_pending: number; withdrawals_paying: number; reports?: number }
 }
 
 // 平台后台：/admin，需要平台管理员
@@ -543,7 +544,35 @@ export const adminApi = {
   payout: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/payout`, { method: 'POST', body: { note } }),
   approve: (id: number, external_ref: string, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/approve`, { method: 'POST', body: { external_ref, note } }),
   reject: (id: number, note: string) => request<Withdrawal>(`/admin/withdrawals/${id}/reject`, { method: 'POST', body: { note } }),
+  reports: (status: '' | 'pending' | 'handled', before?: number) =>
+    request<{ items: Report[]; has_more: boolean; pending: number; reasons: Record<string, string> }>(`/admin/reports${qs({ status: status || undefined, before_id: before })}`).then(
+      (r) => ({ items: r.items, hasMore: r.has_more, pending: r.pending, reasons: r.reasons }),
+    ),
+  handleReport: (id: number, body: { result: 'resolved' | 'dismissed'; action: ReportAction; note: string }) =>
+    request<Report>(`/admin/reports/${id}/handle`, { method: 'POST', body }),
 
   summary: () => request<LedgerSummary>('/admin/ledger/summary'),
   entries: (before?: number) => entryPage(request(`/admin/ledger/entries${qs({ limit: ENTRY_PAGE, before_id: before })}`)),
+}
+
+// 举报：买家举报店铺、商品或评价，平台处理。target_title 是举报时的样子
+export type ReportAction = '' | 'item_off' | 'review_hide'
+export interface Report {
+  id: number
+  target_type: 'shop' | 'item' | 'review'
+  target_id: number
+  target_title: string
+  tenant_id: number
+  shop_id: number
+  shop_name: string
+  shop_slug: string
+  reason: string
+  detail: string
+  images: string[]
+  status: 'pending' | 'resolved' | 'dismissed'
+  action: ReportAction
+  note: string
+  reporter_phone: string
+  handled_at: string | null
+  created_at: string
 }

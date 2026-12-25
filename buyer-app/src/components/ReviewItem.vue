@@ -5,7 +5,10 @@
         <text class="t14 b">{{ review.buyer_name }}</text>
         <Stars :value="review.rating" :size="12" />
       </view>
-      <text class="t12 faint">{{ dateText(review.created_at) }}</text>
+      <view class="row" style="gap: 8px; align-items: center">
+        <text class="t12 faint">{{ dateText(review.created_at) }}</text>
+        <ReportLink v-if="reportable" type="review" :id="review.id" :title="`${review.rating} 星评价：${review.content || '没有文字'}`" />
+      </view>
     </view>
     <text v-if="showTitle" class="t12 muted">{{ review.title }}</text>
     <text v-if="review.content" class="t14">{{ review.content }}</text>
@@ -20,8 +23,10 @@
 <script setup lang="ts">
 import type { Review } from '@/api'
 import Stars from './Stars.vue'
+import ReportLink from './ReportLink.vue'
 
-withDefaults(defineProps<{ review: Review; showTitle?: boolean }>(), { showTitle: true })
+// reportable：店铺页上的评价可以举报
+withDefaults(defineProps<{ review: Review; showTitle?: boolean; reportable?: boolean }>(), { showTitle: true, reportable: false })
 
 function dateText(iso: string) {
   const d = new Date(iso)

@@ -59,6 +59,7 @@ type DashboardTodo struct {
 	Overdue            int `json:"overdue"`             // 代练中且已过承诺时间
 	WithdrawalsPending int `json:"withdrawals_pending"` // 提现待审核
 	WithdrawalsPaying  int `json:"withdrawals_paying"`  // 提现渠道打款中
+	Reports            int `json:"reports"`             // 举报待处理（只在平台看板）
 }
 
 type Dashboard struct {
@@ -165,6 +166,9 @@ func (s *Service) Dashboard(ctx context.Context, days int, tenantID uint64) (Das
 
 	if tenantID != 0 {
 		return d, s.topBoosters(ctx, &d, tenantID, from)
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM content_reports WHERE status = 'pending'`).Scan(&d.Todo.Reports); err != nil {
+		return d, err
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT b.tenant_id, t.name, COUNT(*), SUM(b.amount_cents) AS gmv
 		FROM boost_orders b JOIN tenants t ON t.id = b.tenant_id

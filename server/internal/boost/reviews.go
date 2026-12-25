@@ -47,6 +47,7 @@ type Review struct {
 	RepliedAt *time.Time `json:"replied_at"`
 	BuyerName string     `json:"buyer_name"` // 打码后的买家名字
 	CreatedAt time.Time  `json:"created_at"`
+	Hidden    bool       `json:"hidden"` // 被平台按举报隐藏：店铺页不显示、不算评分，商家后台能看到
 }
 
 // ReviewSummary 是店铺的评分汇总。Avg 保留一位小数，没有评价时为 0。
@@ -180,14 +181,14 @@ func truncate(s string, n int) string {
 }
 
 const reviewSelect = `SELECT r.id, r.order_id, b.order_no, r.shop_id, r.item_id, r.kind, b.title, r.rating, r.content, r.reply, r.replied_at,
- IFNULL(u.display_name, ''), r.created_at
+ IFNULL(u.display_name, ''), r.created_at, r.hidden
  FROM boost_reviews r JOIN boost_orders b ON b.id = r.order_id LEFT JOIN users u ON u.id = r.buyer_id `
 
 func scanReview(r interface{ Scan(...any) error }, withOrderNo bool) (Review, error) {
 	var v Review
 	var replied sql.NullTime
 	var name string
-	err := r.Scan(&v.ID, &v.OrderID, &v.OrderNo, &v.ShopID, &v.ItemID, &v.Kind, &v.Title, &v.Rating, &v.Content, &v.Reply, &replied, &name, &v.CreatedAt)
+	err := r.Scan(&v.ID, &v.OrderID, &v.OrderNo, &v.ShopID, &v.ItemID, &v.Kind, &v.Title, &v.Rating, &v.Content, &v.Reply, &replied, &name, &v.CreatedAt, &v.Hidden)
 	v.RepliedAt, v.BuyerName = timePtr(replied), maskName(name)
 	v.CreatedAt = v.CreatedAt.UTC()
 	if !withOrderNo {
@@ -216,8 +217,8 @@ func (s *Service) listReviews(ctx context.Context, col string, owner, beforeID u
 	if limit <= 0 || limit > maxReviewsPage {
 		limit = reviewOrderLimit
 	}
-	rows, err := s.db.QueryContext(ctx, reviewSelect+`WHERE r.`+col+` = ? AND (? = 0 OR r.id < ?) ORDER BY r.id DESC LIMIT ?`,
-		owner, beforeID, beforeID, limit+1)
+	rows, err := s.db.QueryContext(ctx, reviewSelect+`WHERE r.`+col+` = ? AND (? = 0 OR r.id < ?) AND (? OR NOT r.hidden) ORDER BY r.id DESC LIMIT ?`,
+		owner, beforeID, beforeID, withOrderNo, limit+1) // 商家后台（withOrderNo）也列出被隐藏的
 	if err != nil {
 		return ReviewPage{}, err
 	}
@@ -266,7 +267,7 @@ func (s *Service) ReviewSummaries(ctx context.Context, shopIDs []uint64) (map[ui
 		args[i] = id
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT shop_id, COUNT(*), SUM(rating), SUM(rating >= 4) FROM boost_reviews
- WHERE shop_id IN (?`+strings.Repeat(", ?", len(shopIDs)-1)+`) GROUP BY shop_id`, args...)
+ WHERE NOT hidden AND shop_id IN (?`+strings.Repeat(", ?", len(shopIDs)-1)+`) GROUP BY shop_id`, args...)
 	if err != nil {
 		return nil, err
 	}

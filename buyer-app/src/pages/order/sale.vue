@@ -46,6 +46,9 @@
           <text class="t12 muted" style="padding: 0 4px">
             付款后货款由平台托管 72 小时。账号和描述不符、登不上或被卖家找回，请在确认收货前申诉，平台核实后原路退款；72 小时内不确认也不申诉，系统自动确认收货。
           </text>
+          <view class="row" style="justify-content: flex-end; padding: 0 4px">
+            <ReportLink type="item" :id="item.id" :title="item.title" text="举报这个商品" />
+          </view>
         </view>
 
         <view class="aside surface">
@@ -79,6 +82,7 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
+import ReportLink from '@/components/ReportLink.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import { api, type BoostItem, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'

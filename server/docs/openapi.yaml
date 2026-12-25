@@ -598,6 +598,32 @@ paths:
                 booster_id: {type: integer, description: 陪玩可选：点名的陪玩师（店铺陪玩师列表里的 id）。点名单只有 Ta 能接}
       responses:
         '201': {$ref: '#/components/responses/BoostOrder'}
+  /me/reports:
+    post:
+      tags: [大市场]
+      summary: 举报店铺、商品或评价。同一对象处理完之前只能举报一次（409），每人每天最多 20 条
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_type, target_id, reason]
+              properties:
+                target_type: {type: string, enum: [shop, item, review]}
+                target_id: {type: integer}
+                reason: {type: string, enum: [off_platform, fake, abuse, illegal, other], description: 选 other 时 detail 必填}
+                detail: {type: string, maxLength: 500}
+                images: {type: array, maxItems: 3, items: {type: string}, description: 用途 evidence 上传的截图}
+      responses:
+        '201':
+          description: 举报
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /me/boost-orders:
     get:
       tags: [代练-买家]
@@ -1675,6 +1701,50 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
       responses:
         '200': {$ref: '#/components/responses/AuditLogs'}
+  /admin/reports:
+    get:
+      tags: [平台后台]
+      summary: 举报列表，新的在前
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, handled]}, description: 不传为全部}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 举报
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Report'}}
+                  has_more: {type: boolean}
+                  pending: {type: integer, description: 待处理总数}
+                  reasons: {type: object, additionalProperties: {type: string}, description: 原因代码到中文说明}
+  /admin/reports/{id}/handle:
+    post:
+      tags: [平台后台]
+      summary: 处理或驳回举报。同一对象的待处理举报一起结案，通知举报人；下架商品、隐藏评价时通知商家
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [result]
+              properties:
+                result: {type: string, enum: [resolved, dismissed]}
+                action: {type: string, enum: ['', item_off, review_hide], description: 只在 resolved 时，且要和举报对象匹配}
+                note: {type: string, maxLength: 200, description: 驳回时必填，会告诉举报人}
+      responses:
+        '200':
+          description: 举报
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /admin/merchant-applications:
     get:
       tags: [平台后台]
@@ -2240,6 +2310,7 @@ components:
             overdue: {type: integer, description: 代练中且已过承诺时间}
             withdrawals_pending: {type: integer}
             withdrawals_paying: {type: integer}
+            reports: {type: integer, description: 举报待处理（只在平台看板）}
     Error:
       type: object
       properties:
@@ -2487,6 +2558,26 @@ components:
         finished_at: {type: string, format: date-time, nullable: true}
         overdue: {type: boolean, description: 代练中且已过截止时间}
         created_at: {type: string, format: date-time}
+    Report:
+      type: object
+      properties:
+        id: {type: integer}
+        target_type: {type: string, enum: [shop, item, review]}
+        target_id: {type: integer}
+        target_title: {type: string, description: 举报时的店铺名、商品标题或评价内容}
+        tenant_id: {type: integer}
+        shop_id: {type: integer}
+        shop_name: {type: string}
+        shop_slug: {type: string}
+        reason: {type: string}
+        detail: {type: string}
+        images: {type: array, items: {type: string}}
+        status: {type: string, enum: [pending, resolved, dismissed]}
+        action: {type: string}
+        note: {type: string}
+        reporter_phone: {type: string, description: 只给平台看}
+        handled_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
     Review:
       type: object
       properties:
@@ -2503,6 +2594,7 @@ components:
         replied_at: {type: string, format: date-time, nullable: true}
         buyer_name: {type: string, description: 打码后的买家名字}
         created_at: {type: string, format: date-time}
+        hidden: {type: boolean, description: 被平台按举报隐藏（只在商家后台和买家自己的订单里出现）}
     ReviewSummary:
       type: object
       properties:

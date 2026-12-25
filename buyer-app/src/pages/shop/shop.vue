@@ -25,6 +25,9 @@
             </view>
           </view>
           <Assurance />
+          <view class="row" style="justify-content: flex-end; padding: 0 4px">
+            <ReportLink type="shop" :id="shop.id" :title="shop.name" text="举报这家店" />
+          </view>
         </view>
 
         <view class="col" style="gap: 16px; min-width: 0">
@@ -62,7 +65,7 @@
             </view>
             <view v-if="!reviews.length" class="t14 faint">还没有评价，下单完成后可以来评价</view>
             <view v-for="(r, i) in reviews" :key="r.id" :class="{ 'hairline-top': i > 0 }" :style="i > 0 ? 'padding-top: 16px' : ''">
-              <ReviewItem :review="r" />
+              <ReviewItem :review="r" reportable />
             </view>
             <view v-if="reviewsMore" class="t14 muted press" style="text-align: center" @tap="loadReviews(true)">更多评价</view>
           </view>
@@ -81,6 +84,7 @@ import ItemCard from '@/components/ItemCard.vue'
 import CompanionCard from '@/components/CompanionCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import ReviewItem from '@/components/ReviewItem.vue'
+import ReportLink from '@/components/ReportLink.vue'
 import Stars from '@/components/Stars.vue'
 import { api, type BoostItem, type Companion, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
 import { kindName } from '@/utils/format'

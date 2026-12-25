@@ -136,6 +136,15 @@ var Specs = []Spec{
 		IDParam: "id", Fields: []string{"note"}, Lookup: withdrawalLookup,
 		Summary: func(d Detail) string { return withNote(d.Ref+" 驳回", d.str("note")) }},
 
+	{Method: "POST", Path: "/admin/reports/:id/handle", Action: "report.handle", Label: "处理举报", Target: "content_report",
+		IDParam: "id", Fields: []string{"result", "action", "note"}, Lookup: `SELECT tenant_id, target_title FROM content_reports WHERE id = ?`,
+		Summary: func(d Detail) string {
+			act := map[string]string{"item_off": "，下架商品", "review_hide": "，隐藏评价"}[d.str("action")]
+			if d.str("result") == "dismissed" {
+				return withNote("驳回举报「"+d.Ref+"」", d.str("note"))
+			}
+			return withNote("处理举报「"+d.Ref+"」"+act, d.str("note"))
+		}},
 	{Method: "POST", Path: "/admin/tenants", Action: "tenant.create", Label: "开通商家", Target: "tenant",
 		IDFromResponse: true, Fields: []string{"code", "name"}, Mask: []string{"owner_phone"},
 		Summary: func(d Detail) string {

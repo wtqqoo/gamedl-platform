@@ -68,6 +68,7 @@ export default function Dashboard() {
               <TodoCard title="待接单" n={data?.todo.waiting} to="/admin/orders?tab=waiting" />
               <TodoCard title="提现待审核" n={data?.todo.withdrawals_pending} to="/admin/withdrawals" urgent />
               <TodoCard title="提现打款中" n={data?.todo.withdrawals_paying} to="/admin/withdrawals?status=paying" />
+              <TodoCard title="举报待处理" n={data?.todo.reports} to="/admin/reports" urgent />
             </Row>
           </Card>
         </Col>

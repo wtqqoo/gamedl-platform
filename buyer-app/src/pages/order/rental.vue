@@ -49,6 +49,9 @@
           <text class="t12 muted" style="padding: 0 4px">
             付款后马上能在订单里看到账号密码，租期从付款开始算，到期自动收回，也可以提前归还（没用完的时间不退租金）。归还后商家 24 小时内验号，没问题押金原路退回，超时不验号也会自动退。请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金，由平台裁定。
           </text>
+          <view class="row" style="justify-content: flex-end; padding: 0 4px">
+            <ReportLink type="item" :id="item.id" :title="item.title" text="举报这个商品" />
+          </view>
         </view>
 
         <view class="aside surface">
@@ -92,6 +95,7 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
+import ReportLink from '@/components/ReportLink.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import { api, type BoostItem, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'
