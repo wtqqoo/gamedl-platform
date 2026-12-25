@@ -6,6 +6,7 @@ import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
 import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
+import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
 import { ImagesUpload } from '../../components/ImageUpload'
 
@@ -253,7 +254,13 @@ export default function Orders() {
             title={`买家已归还，请尽快登录检查账号并修改密码。${detail.auto_accept_at ? time(detail.auto_accept_at) + ' 前' : ''}不处理会自动退还押金。`}
           />
         )}
-        {detail && <OrderInfo order={detail} boosterName={boosterName[detail.booster_id]} />}
+        {detail && (
+          <OrderInfo
+            order={detail}
+            boosterName={boosterName[detail.booster_id]}
+            chat={<OrderChat orderId={detail.id} kind={detail.kind} status={detail.status} load={api.messages} send={api.sendMessage} />}
+          />
+        )}
       </Drawer>
 
       <AssignModal order={assigning} boosters={boosters} onClose={() => setAssigning(null)} onDone={(id) => after(id)} />

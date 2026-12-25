@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus } from '../../api'
 import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
+import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
 import { ImagesUpload } from '../../components/ImageUpload'
 
@@ -146,7 +147,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
           )
         }
       >
-        {detail && <OrderInfo order={detail} />}
+        {detail && <OrderInfo order={detail} chat={<OrderChat orderId={detail.id} kind={detail.kind} status={detail.status} load={adminApi.messages} />} />}
       </Drawer>
 
       <ResolveModal

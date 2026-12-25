@@ -36,6 +36,8 @@ import (
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
+//	GET  /me/boost-orders/:id/messages?after=        订单消息（见 messages.go；after 之后的，用来轮询）
+//	POST /me/boost-orders/:id/messages {content, images}  给店铺和打手发消息
 //
 // 打手端（登录用户本人是打手）：
 //
@@ -47,6 +49,8 @@ import (
 //	POST /booster/orders/:id/progress {note, images} 上报进度（至少一张截图）
 //	POST /booster/orders/:id/start                   陪玩：开始陪玩（记录开始时间）
 //	POST /booster/orders/:id/deliver {note, images}  交付（陪玩是结束陪玩，截图可选），买家超时不验收会自动完成
+//	GET  /booster/orders/:id/messages?after=         订单消息
+//	POST /booster/orders/:id/messages {content, images}  给买家发消息
 //	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算（见 earnings.go）
 //
 // 租户后台（/console/tenants/:tid 下）：
@@ -66,6 +70,8 @@ import (
 //	POST /booster-settlements {booster_id, expected_cents, note}  登记给打手的结算（线下打款后）  admin
 //	GET  /booster-settlements?booster_id=&before_id=&limit=  结算记录  admin
 //	POST /reviews/:id/reply {reply}                  回复评价，只能一次  admin
+//	GET  /boost-orders/:id/messages?after=           订单消息          staff
+//	POST /boost-orders/:id/messages {content, images}  以店铺身份发消息  staff
 //	GET  /dashboard?days=7|30|90                     经营看板：本店的成交、到手收入、抽佣、退款，打手排行，待办  admin
 //	GET  /export?from=2026-12-01&to=2026-12-31       对账表 Excel（汇总、订单、资金流水、提现），日期是北京时间，都含  admin
 //
@@ -74,6 +80,7 @@ import (
 //	GET  /admin/boost-orders?status=&keyword=&tenant_id=&before_id=  全平台代练订单（倒序翻页）
 //	GET  /admin/boost-orders/:id                     订单详情
 //	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
+//	GET  /admin/boost-orders/:id/messages            订单消息（只读，处理申诉时看）
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
 func (m *Module) RegisterRoutes(r gin.IRouter) {
@@ -92,6 +99,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
 	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)
 	r.GET("/market/shop-ratings", m.handleShopRatings)
+	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
+	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
 
 	bg := r.Group("/booster", auth)
 	bg.GET("/pool", m.handlePool)
@@ -102,6 +111,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.POST("/orders/:id/progress", m.handleProgress)
 	bg.POST("/orders/:id/start", m.handleStart)
 	bg.POST("/orders/:id/deliver", m.handleDeliver)
+	bg.GET("/orders/:id/messages", m.messagesHandler(MsgBooster))
+	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
 	bg.GET("/earnings", m.handleMyEarnings)
 
 	mk := m.cfg.Market
@@ -124,11 +135,14 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/booster-settlements", admin, m.handleSettle)
 	con.GET("/booster-settlements", admin, m.handleSettlements)
 	con.POST("/reviews/:id/reply", admin, m.handleReplyReview)
+	con.GET("/boost-orders/:id/messages", staff, m.messagesHandler(MsgShop))
+	con.POST("/boost-orders/:id/messages", staff, m.sendHandler(MsgShop))
 
 	adm := r.Group("/admin", auth, identity.RequireRole(market.PlatformAdmin))
 	adm.GET("/boost-orders", m.handlePlatformOrders)
 	adm.GET("/boost-orders/:id", m.handlePlatformOrder)
 	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
+	adm.GET("/boost-orders/:id/messages", m.messagesHandler(""))
 	adm.GET("/dashboard", m.handleDashboard)
 	adm.GET("/export", m.handleExport)
 }
@@ -753,4 +767,49 @@ func (m *Module) handleSettlements(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items, "has_more": more})
+}
+
+// ---------- 订单消息 ----------
+
+// msgTenant 是店铺身份时的租户；其他角色不用。
+func msgTenant(c *gin.Context, role string) uint64 {
+	if role == MsgShop {
+		return market.TenantFrom(c)
+	}
+	return 0
+}
+
+func (m *Module) messagesHandler(role string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, ok := idParam(c)
+		if !ok {
+			return
+		}
+		after, _ := strconv.ParseUint(c.Query("after"), 10, 64)
+		pg, err := m.Service().Messages(c.Request.Context(), role, uid(c), msgTenant(c, role), id, after)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, pg)
+	}
+}
+
+func (m *Module) sendHandler(role string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, ok := idParam(c)
+		if !ok {
+			return
+		}
+		var in MessageInput
+		if !bind(c, &in) {
+			return
+		}
+		msg, err := m.Service().SendMessage(c.Request.Context(), role, uid(c), msgTenant(c, role), id, in)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		c.JSON(http.StatusCreated, msg)
+	}
 }

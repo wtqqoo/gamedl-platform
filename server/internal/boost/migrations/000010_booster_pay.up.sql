@@ -1,5 +1,4 @@
 -- 打手结算：接单时记下打手的分成比例快照；店铺线下给打手打款后登记一笔结算，把这些订单标为已结算。
--- 编号跳过 000009（留给订单消息那个 PR）。
 ALTER TABLE boost_orders
   ADD COLUMN booster_share_bps INT UNSIGNED NOT NULL DEFAULT 0 AFTER booster_id,
   ADD COLUMN booster_settlement_id BIGINT UNSIGNED NULL AFTER booster_share_bps,

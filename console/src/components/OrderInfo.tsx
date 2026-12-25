@@ -4,7 +4,17 @@ import { fullTime, kindName, orderSpec, statusOf, yuan } from '../format'
 import OrderTimeline from './OrderTimeline'
 
 // 订单详情：基本信息和操作记录，租户后台和平台后台共用
-export default function OrderInfo({ order, boosterName, extra = [] }: { order: BoostOrderDetail; boosterName?: string; extra?: { label: string; children: React.ReactNode }[] }) {
+export default function OrderInfo({
+  order,
+  boosterName,
+  extra = [],
+  chat,
+}: {
+  order: BoostOrderDetail
+  boosterName?: string
+  extra?: { label: string; children: React.ReactNode }[]
+  chat?: React.ReactNode // 订单消息，放在操作记录上面
+}) {
   const o = order
   return (
     <Flex vertical gap={24}>
@@ -46,6 +56,7 @@ export default function OrderInfo({ order, boosterName, extra = [] }: { order: B
           </Flex>
         </div>
       )}
+      {chat}
       <div>
         <Typography.Title level={5}>操作记录</Typography.Title>
         <OrderTimeline events={o.events || []} />
