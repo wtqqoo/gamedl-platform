@@ -33,6 +33,8 @@ export default function Orders() {
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)
   const [refunding, setRefunding] = useState<BoostOrder | null>(null)
   const [claiming, setClaiming] = useState<BoostOrder | null>(null)
+  const [blocking, setBlocking] = useState<BoostOrder | null>(null)
+  const [blocked, setBlocked] = useState<Set<number>>(new Set())
 
   // 筛选和搜索在服务器上做，列表按页加载
   const fetchPage = useCallback((before?: number) => api.orders({ status: TABS.find((t) => t.key === tab)?.status, keyword }, before), [api, tab, keyword])
@@ -55,6 +57,18 @@ export default function Orders() {
 
   const boosterName = useMemo(() => Object.fromEntries(boosters.map((b) => [b.id, b.nickname])), [boosters])
   const tabCount = (t: (typeof TABS)[number]) => (t.status || []).reduce((n, st) => n + (list.counts[st] || 0), 0)
+
+  const loadBlocked = useCallback(async () => {
+    if (!can('admin')) return
+    try {
+      setBlocked(new Set((await api.blockedBuyers()).map((b) => b.buyer_id)))
+    } catch {
+      // 拉黑名单拿不到不影响看订单
+    }
+  }, [api, can])
+  useEffect(() => {
+    loadBlocked()
+  }, [loadBlocked])
 
   const openDetail = async (id: number) => {
     try {
@@ -242,6 +256,7 @@ export default function Orders() {
                   退款
                 </Button>
               )}
+              {can('admin') && (blocked.has(detail.buyer_id) ? <Tag>买家已拉黑</Tag> : <Button onClick={() => setBlocking(detail)}>拉黑买家</Button>)}
             </Space>
           )
         }
@@ -266,6 +281,14 @@ export default function Orders() {
       <AssignModal order={assigning} boosters={boosters} onClose={() => setAssigning(null)} onDone={(id) => after(id)} />
       <RefundModal order={refunding} onClose={() => setRefunding(null)} onDone={(id) => after(id)} />
       <ClaimModal order={claiming} onClose={() => setClaiming(null)} onDone={(id) => after(id)} />
+      <BlockModal
+        order={blocking}
+        onClose={() => setBlocking(null)}
+        onDone={() => {
+          setBlocking(null)
+          loadBlocked()
+        }}
+      />
     </Card>
   )
 }
@@ -444,6 +467,38 @@ function RefundModal({ order, onClose, onDone }: { order: BoostOrder | null; onC
           </Form.Item>
         </Form>
       )}
+    </Modal>
+  )
+}
+
+// 拉黑买家：以后不能在本店下单，已有订单照常进行
+function BlockModal({ order, onClose, onDone }: { order: BoostOrder | null; onClose: () => void; onDone: () => void }) {
+  const { api } = useTenant()
+  const { message } = App.useApp()
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (order) setNote('')
+  }, [order])
+  const ok = async () => {
+    if (!order) return
+    setBusy(true)
+    try {
+      await api.blockBuyer(order.id, note)
+      message.success('已拉黑，对方不能再在本店下单')
+      onDone()
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title="拉黑这位买家" open={!!order} onCancel={onClose} onOk={ok} okText="拉黑" okButtonProps={{ danger: true, loading: busy }}>
+      <Typography.Paragraph type="secondary">
+        拉黑后对方不能再在本店下单（看到的是“这家店暂时不接你的订单”），这笔和其他已有的订单照常进行。可以在“成员”页取消拉黑。
+      </Typography.Paragraph>
+      <Input.TextArea value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} showCount rows={3} style={{ marginBottom: 20 }} placeholder="备注（选填），例如：恶意申诉、辱骂打手" />
     </Modal>
   )
 }
