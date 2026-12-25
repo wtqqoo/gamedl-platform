@@ -242,6 +242,33 @@ export interface Notice {
   created_at: string
 }
 
+// 操作日志：后台动钱、改权限、改设置的操作
+export interface AuditLog {
+  id: number
+  actor_id: number
+  actor_name: string
+  actor_role: 'platform' | 'owner' | 'admin' | 'staff'
+  tenant_id: number | null
+  tenant_name?: string
+  action: string
+  target_type: string
+  target_id: string
+  ref: string
+  summary: string
+  detail?: Record<string, unknown>
+  ip?: string
+  created_at: string
+}
+
+export interface AuditPage {
+  items: AuditLog[]
+  hasMore: boolean
+  actions: Record<string, string>
+}
+
+const auditPage = (p: Promise<{ items: AuditLog[] | null; has_more: boolean; actions: Record<string, string> }>): Promise<AuditPage> =>
+  p.then((r) => ({ items: r.items || [], hasMore: r.has_more, actions: r.actions || {} }))
+
 // 商家群机器人推送设置
 export interface WebhookSettings {
   configured: boolean
@@ -301,6 +328,7 @@ export function tenantApi(tid: number) {
     removeWebhook: () => request<void>(`${t}/webhook`, { method: 'DELETE' }),
     testWebhook: () => request<void>(`${t}/webhook/test`, { method: 'POST' }),
 
+    auditLogs: (action?: string, before?: number) => auditPage(request(`${t}/audit-logs${qs({ action, before_id: before })}`)),
     // from、to 是北京时间的日期（YYYY-MM-DD），都含
     exportBook: (from: string, to: string) => download(`${t}/export${qs({ from, to })}`, `对账表_${from}至${to}.xlsx`),
 
@@ -357,6 +385,7 @@ export interface Dashboard {
 // 平台后台：/admin，需要平台管理员
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
+  auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
   exportBook: (from: string, to: string, tenant_id?: number) => download(`/admin/export${qs({ from, to, tenant_id })}`, `对账表_${from}至${to}.xlsx`),
   tenants: () => request<{ items: Tenant[] | null; default_commission_bps: number }>('/admin/tenants').then((r) => ({ items: r.items || [], defaultBps: r.default_commission_bps })),
   createTenant: (body: { code: string; name: string; owner_phone: string }) => request<Tenant>('/admin/tenants', { method: 'POST', body }),

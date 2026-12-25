@@ -140,6 +140,24 @@ func (m *Module) RequireTenantRole(min MemberRole) gin.HandlerFunc {
 	}
 }
 
+// TenantIfAny 在租户后台路径里返回已校验过的租户 ID，别的路径返回 false。
+func TenantIfAny(c *gin.Context) (uint64, bool) {
+	v, ok := c.Get(tenantKey)
+	if !ok {
+		return 0, false
+	}
+	return v.(uint64), true
+}
+
+// RoleIfAny 在租户后台路径里返回当前用户在这个租户里的角色（平台管理员是 owner）。
+func RoleIfAny(c *gin.Context) (MemberRole, bool) {
+	v, ok := c.Get(roleKey)
+	if !ok {
+		return "", false
+	}
+	return v.(MemberRole), true
+}
+
 // TenantFrom 取租户后台路径里已校验过的租户 ID。
 func TenantFrom(c *gin.Context) uint64 { return c.MustGet(tenantKey).(uint64) }
 

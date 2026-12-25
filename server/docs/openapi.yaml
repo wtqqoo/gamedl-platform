@@ -1054,6 +1054,17 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Xlsx'}
         '400': {description: 日期不对或数据太多}
+  /console/tenants/{tid}/audit-logs:
+    get:
+      tags: [租户后台]
+      summary: 操作日志（admin）。和本商家有关的后台操作：退款、提现、成员和打手变动、商品价格、群推送、导出，以及平台对本商家的操作
+      parameters:
+        - {$ref: '#/components/parameters/TID'}
+        - {name: action, in: query, schema: {type: string}, description: 只看一种操作，取值见返回的 actions}
+        - {$ref: '#/components/parameters/BeforeID'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/AuditLogs'}
   /console/tenants/{tid}/webhook:
     get:
       tags: [租户后台]
@@ -1247,6 +1258,17 @@ paths:
         '200': {$ref: '#/components/responses/Xlsx'}
         '400': {description: 日期不对或数据太多}
         '404': {description: 商家不存在}
+  /admin/audit-logs:
+    get:
+      tags: [平台后台]
+      summary: 全部操作日志（含操作人 IP），可按商家、操作筛选，倒序翻页
+      parameters:
+        - {name: tenant_id, in: query, schema: {type: integer}}
+        - {name: action, in: query, schema: {type: string}}
+        - {$ref: '#/components/parameters/BeforeID'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/AuditLogs'}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -1490,6 +1512,34 @@ components:
               active: {type: boolean}
 
   responses:
+    AuditLogs:
+      description: 操作日志，新的在前；actions 是操作代码到中文名
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              has_more: {type: boolean}
+              actions: {type: object, additionalProperties: {type: string}}
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: integer}
+                    actor_id: {type: integer}
+                    actor_name: {type: string}
+                    actor_role: {type: string, enum: [platform, owner, admin, staff]}
+                    tenant_id: {type: integer, nullable: true}
+                    tenant_name: {type: string}
+                    action: {type: string, description: 例如 boost.refund、withdrawal.approve、tenant.update}
+                    target_type: {type: string}
+                    target_id: {type: string}
+                    ref: {type: string, description: 订单号、提现单号等}
+                    summary: {type: string}
+                    detail: {type: object, description: 留下的请求字段，手机号和收款账号已打码}
+                    ip: {type: string, description: 只在平台接口返回}
+                    created_at: {type: string, format: date-time}
     Xlsx:
       description: Excel 文件，Content-Disposition 里带文件名
       content:

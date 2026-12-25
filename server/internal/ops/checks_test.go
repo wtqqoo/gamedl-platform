@@ -15,6 +15,7 @@ import (
 	"common/identity"
 	"common/payment"
 	"common/wechatmp"
+	"gameplatform/internal/audit"
 	"gameplatform/internal/boost"
 	"gameplatform/internal/ledger"
 	"gameplatform/internal/market"
@@ -44,7 +45,7 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, ledger.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, audit.Migrate, ledger.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			t.Fatal(err)
 		}
