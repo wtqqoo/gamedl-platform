@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { Avatar, Button, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
 import {
+  AuditOutlined,
   DashboardOutlined,
   NotificationOutlined,
   ProfileOutlined,
@@ -46,6 +47,7 @@ const MENU = [
   { key: 'members', icon: <TeamOutlined />, label: '成员' },
   { key: 'wallet', icon: <WalletOutlined />, label: '钱包和提现', min: 'admin' as Role },
   { key: 'notify', icon: <NotificationOutlined />, label: '消息提醒', min: 'admin' as Role },
+  { key: 'audit', icon: <AuditOutlined />, label: '操作日志', min: 'admin' as Role },
 ]
 
 // 商家后台首页：管理员以上先看经营看板，客服直接进订单

@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { Avatar, Button, Dropdown, Flex, Layout, Menu, Spin, Tag, Typography } from 'antd'
 import {
   AccountBookOutlined,
+  AuditOutlined,
   AlertOutlined,
   AppstoreOutlined,
   BankOutlined,
@@ -20,6 +21,7 @@ const MENU = [
   { key: 'tenants', icon: <ShopOutlined />, label: '商家' },
   { key: 'games', icon: <AppstoreOutlined />, label: '游戏目录' },
   { key: 'ledger', icon: <AccountBookOutlined />, label: '总账' },
+  { key: 'audit', icon: <AuditOutlined />, label: '操作日志' },
 ]
 
 export default function AdminLayout() {

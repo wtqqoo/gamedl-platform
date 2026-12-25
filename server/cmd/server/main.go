@@ -50,6 +50,7 @@ import (
 	"common/ratelimit"
 	"common/storage"
 	"common/wechatmp"
+	"gameplatform/internal/audit"
 	"gameplatform/internal/boost"
 	"gameplatform/internal/ledger"
 	"gameplatform/internal/market"
@@ -76,7 +77,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, ledger.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, audit.Migrate, ledger.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			return err
 		}
@@ -244,7 +245,13 @@ func run() error {
 	// 访问日志放在 Recovery 外面，panic 变成的 500 也会记录和计数
 	r.Use(accessLog(errs), gin.Recovery(), limitBody())
 	r.GET("/healthz", health(db, rdb))
+	au, err := audit.New(audit.Config{DB: db, Identity: accounts, Market: mk, Prefix: "/api/v1"})
+	if err != nil {
+		return err
+	}
 	api := r.Group("/api/v1")
+	// 操作日志要在各模块挂路由之前加上
+	api.Use(au.Middleware())
 	accounts.RegisterRoutes(api)
 	imgCaptcha.RegisterRoutes(api)
 	if localUploads != nil {
@@ -263,6 +270,7 @@ func run() error {
 	led.RegisterRoutes(api)
 	bst.RegisterRoutes(api)
 	push.RegisterRoutes(api)
+	au.RegisterRoutes(api)
 
 	addr := os.Getenv("ADDR")
 	if addr == "" {

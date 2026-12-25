@@ -11,6 +11,8 @@ import Boosters from './pages/tenant/Boosters'
 import Members from './pages/tenant/Members'
 import WalletPage from './pages/tenant/Wallet'
 import NotifySettings from './pages/tenant/Notify'
+import TenantAuditLogs from './pages/tenant/AuditLogs'
+import AdminAuditLogs from './pages/admin/AuditLogs'
 import AdminLayout from './layouts/AdminLayout'
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminOrders from './pages/admin/Orders'
@@ -73,6 +75,7 @@ export default function App() {
           <Route path="members" element={<Members />} />
           <Route path="wallet" element={<WalletPage />} />
           <Route path="notify" element={<NotifySettings />} />
+          <Route path="audit" element={<TenantAuditLogs />} />
         </Route>
         <Route
           path="/admin"
@@ -90,6 +93,7 @@ export default function App() {
           <Route path="tenants" element={<Tenants />} />
           <Route path="games" element={<Games />} />
           <Route path="ledger" element={<Ledger />} />
+          <Route path="audit" element={<AdminAuditLogs />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

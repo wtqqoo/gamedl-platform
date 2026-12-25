@@ -26,6 +26,7 @@ import (
 	"common/payment"
 	"common/storage"
 	"common/wechatmp"
+	"gameplatform/internal/audit"
 	"gameplatform/internal/boost"
 	"gameplatform/internal/ledger"
 	"gameplatform/internal/market"
@@ -37,14 +38,15 @@ import (
 func init() { gin.SetMode(gin.ReleaseMode) }
 
 type harness struct {
-	t    *testing.T
-	db   *sql.DB
-	ts   *httptest.Server
-	r    *gin.Engine
-	tok  map[string]string
-	bst  *boost.Module
-	led  *ledger.Module
-	push *tenantpush.Module
+	t     *testing.T
+	db    *sql.DB
+	ts    *httptest.Server
+	r     *gin.Engine
+	tok   map[string]string
+	bst   *boost.Module
+	led   *ledger.Module
+	push  *tenantpush.Module
+	audit *audit.Module
 	// skew 是加到代练模块时钟上的偏移（纳秒），用来测超时。
 	skew atomic.Int64
 	// paySkew 是加到支付模块时钟上的偏移，用来测异步退款的定时查询。
@@ -85,7 +87,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, ledger.Migrate, boost.Migrate, boost.Migrate} {
+	for _, mig := range []func(*sql.DB) error{identity.Migrate, payment.Migrate, wechatmp.Migrate, market.Migrate, notify.Migrate, tenantpush.Migrate, audit.Migrate, ledger.Migrate, boost.Migrate, boost.Migrate} {
 		if err := mig(db); err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +176,13 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 		Now: func() time.Time { return time.Now().Add(time.Duration(h.skew.Load())) }}); err != nil {
 		t.Fatal(err)
 	}
+	au, err := audit.New(audit.Config{DB: db, Identity: accounts, Market: mk, Prefix: "/api"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.audit = au
 	api := r.Group("/api")
+	api.Use(au.Middleware())
 	up.RegisterRoutes(api)
 	med.RegisterRoutes(api)
 	ntf.RegisterRoutes(api)
@@ -186,6 +194,7 @@ func setup(t *testing.T, orderTTL time.Duration) *harness {
 	led.RegisterRoutes(api)
 	h.bst.RegisterRoutes(api)
 	h.push.RegisterRoutes(api)
+	au.RegisterRoutes(api)
 
 	ctx := context.Background()
 	for user, phone := range phones {
