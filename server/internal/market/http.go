@@ -409,7 +409,8 @@ func (m *Module) handleListShops(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	// buyer_base_url 给后台拼店铺分享链接：{buyer_base_url}/pages/shop/shop?slug=...
+	c.JSON(http.StatusOK, gin.H{"items": items, "buyer_base_url": m.cfg.BuyerBaseURL})
 }
 
 func (m *Module) handleCreateShop(c *gin.Context) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Avatar, Button, Card, Empty, Flex, Form, Input, Modal, Popconfirm, Radio, Switch, Table, Tag, Typography } from 'antd'
-import { PlusOutlined } from '@ant-design/icons'
+import { Alert, App, Avatar, Button, Card, Empty, Flex, Form, Input, Modal, Popconfirm, QRCode, Radio, Select, Switch, Table, Tag, Typography } from 'antd'
+import { PlusOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import { api as publicApi, type Game, type Shop, type ShopGame } from '../../api'
 import { errMsg, fullTime } from '../../format'
@@ -13,12 +13,14 @@ export default function Shops() {
   const [games, setGames] = useState<Game[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<Shop | 'new' | null>(null)
+  const [buyerBase, setBuyerBase] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [s, g] = await Promise.all([api.shops(), publicApi.games()])
-      setShops(s)
+      const [s, g] = await Promise.all([api.shopList(), publicApi.games()])
+      setShops(s.items || [])
+      setBuyerBase(s.buyer_base_url || '')
       setGames(g)
     } catch (e) {
       message.error(errMsg(e))
@@ -47,7 +49,7 @@ export default function Shops() {
         {!shops.length && <Empty description="还没有店铺" />}
         <Flex vertical gap={24}>
           {shops.map((s) => (
-            <ShopBlock key={s.id} shop={s} games={games} onEdit={() => setEditing(s)} />
+            <ShopBlock key={s.id} shop={s} games={games} buyerBase={buyerBase} onEdit={() => setEditing(s)} />
           ))}
         </Flex>
       </Card>
@@ -56,10 +58,11 @@ export default function Shops() {
   )
 }
 
-function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit: () => void }) {
+function ShopBlock({ shop, games, buyerBase, onEdit }: { shop: Shop; games: Game[]; buyerBase: string; onEdit: () => void }) {
   const { api, can } = useTenant()
   const { message } = App.useApp()
   const [list, setList] = useState<ShopGame[]>([])
+  const [sharing, setSharing] = useState(false)
 
   const load = useCallback(() => {
     api.shopGames(shop.id).then(setList).catch((e) => message.error(errMsg(e)))
@@ -114,8 +117,12 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
             店铺地址名 {shop.slug}，{fullTime(shop.created_at)} 开店。{shop.intro}
           </Typography.Text>
         </Flex>
+        <Button icon={<ShareAltOutlined />} onClick={() => setSharing(true)}>
+          分享店铺
+        </Button>
         {can('admin') && <Button onClick={onEdit}>编辑店铺</Button>}
       </Flex>
+      <ShareModal open={sharing} shop={shop} games={list} buyerBase={buyerBase} onClose={() => setSharing(false)} />
       <Table
         size="small"
         rowKey="id"
@@ -231,6 +238,71 @@ function ShopModal({ shop, onClose, onSaved }: { shop: Shop | 'new' | null; onCl
           />
         </Form.Item>
       </Form>
+    </Modal>
+  )
+}
+
+// ShareModal 给商家店铺链接和二维码：发到微信群、朋友圈，或者印在名片、宣传单上，买家扫码直接进店。
+// 可以选一个游戏，买家打开时直接停在这个游戏。
+function ShareModal({ open, shop, games, buyerBase, onClose }: { open: boolean; shop: Shop; games: ShopGame[]; buyerBase: string; onClose: () => void }) {
+  const { message } = App.useApp()
+  const [game, setGame] = useState('')
+  const path = `/pages/shop/shop?slug=${encodeURIComponent(shop.slug)}` + (game ? `&game=${encodeURIComponent(game)}` : '')
+  const url = buyerBase + path
+  const qrId = `shop-qr-${shop.id}`
+
+  const download = () => {
+    const canvas = document.getElementById(qrId)?.querySelector('canvas')
+    canvas?.toBlob((blob) => {
+      if (!blob) return
+      const a = document.createElement('a')
+      a.download = `shop-${shop.slug}-qrcode.png` // 中文文件名在部分浏览器里会变成 download
+      a.href = URL.createObjectURL(blob)
+      document.body.appendChild(a) // 有的浏览器要放进页面里才认 download 文件名
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }, 'image/png')
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      message.success('链接已复制')
+    } catch {
+      message.error('复制失败，请手动选中链接复制')
+    }
+  }
+
+  return (
+    <Modal title={`分享店铺：${shop.name}`} open={open} onCancel={onClose} footer={null} width={480}>
+      <Flex vertical gap={16}>
+        {shop.status !== 'open' && <Alert type="warning" showIcon title="店铺打烊中，买家打开链接会看不到店铺。营业后再分享。" />}
+        {!buyerBase && <Alert type="warning" showIcon title="服务器没有配置买家网页地址（PUBLIC_BASE_URL），下面只显示了路径。" />}
+        {games.length > 1 && (
+          <Flex align="center" gap={8}>
+            <Typography.Text>打开后停在</Typography.Text>
+            <Select
+              style={{ flex: 1 }}
+              value={game}
+              onChange={setGame}
+              options={[{ value: '', label: '店铺首页（第一个游戏）' }, ...games.map((g) => ({ value: g.game.code, label: g.display_name || g.game.name }))]}
+            />
+          </Flex>
+        )}
+        <Flex vertical align="center" gap={12}>
+          <div id={qrId}>
+            <QRCode value={url || path} size={200} type="canvas" bgColor="#ffffff" errorLevel="M" />
+          </div>
+          <Typography.Text type="secondary">买家用微信或手机相机扫码，直接进你的店</Typography.Text>
+        </Flex>
+        <Input.Search readOnly value={url} enterButton="复制链接" onSearch={copy} />
+        <Flex gap={8} justify="flex-end">
+          <Button onClick={download}>下载二维码图片</Button>
+        </Flex>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          可以发到微信群、朋友圈，或者印在名片、宣传单上。买家在平台下单，钱由平台托管，验收后才结算给你。
+        </Typography.Text>
+      </Flex>
     </Modal>
   )
 }
