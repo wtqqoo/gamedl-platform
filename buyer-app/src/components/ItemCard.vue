@@ -30,9 +30,12 @@
       <text v-if="item.require_account" class="badge">需要提供游戏账号</text>
     </view>
     <view class="row between hairline-top" style="padding-top: 12px">
-      <text v-if="item.kind === 'sale'" class="t14 b num accent">¥{{ yuan(item.price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">一口价</text></text>
-      <text v-else-if="item.kind !== 'boost'" class="t14 b num accent">¥{{ yuan(item.hour_price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每小时</text></text>
-      <text v-else class="t14 b num accent">¥{{ yuan(minPrice(item)) }} 起<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每段</text></text>
+      <view class="col" style="gap: 2px">
+        <text v-if="item.kind === 'sale'" class="t14 b num accent">¥{{ yuan(item.price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">一口价</text></text>
+        <text v-else-if="item.kind !== 'boost'" class="t14 b num accent">¥{{ yuan(item.hour_price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每小时</text></text>
+        <text v-else class="t14 b num accent">¥{{ yuan(minPrice(item)) }} 起<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每段</text></text>
+        <text v-if="item.kind !== 'sale' && item.sold_count" class="t12 muted num sold-count">已成交 {{ item.sold_count }} 单</text>
+      </view>
       <view class="btn dark-btn small">{{ btnText(item) }}</view>
     </view>
   </view>

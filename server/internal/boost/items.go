@@ -29,6 +29,7 @@ type Item struct {
 	Rented         bool             `json:"rented"`        // 租号：正在出租中
 	PriceCents     int64            `json:"price_cents"`   // 账号买卖：一口价
 	Sold           bool             `json:"sold"`          // 账号买卖：已卖出（或有人正在买）
+	SoldCount      int              `json:"sold_count"`    // 已完成的订单数，只在买家看的列表里填（见 sold.go）
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
 	StepPrices     map[string]int64 `json:"step_prices"`

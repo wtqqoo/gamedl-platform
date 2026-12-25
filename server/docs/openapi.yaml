@@ -2409,6 +2409,7 @@ components:
         rented: {type: boolean, description: 租号正在出租中}
         price_cents: {type: integer, description: 卖号一口价}
         sold: {type: boolean, description: 卖号已卖出或正在交易中（店铺列表不再显示）}
+        sold_count: {type: integer, description: 已完成的订单数，只在买家看的店铺商品和市场列表里有值}
         title: {type: string}
         description: {type: string}
         step_prices: {$ref: '#/components/schemas/StepPrices'}
