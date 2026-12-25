@@ -79,10 +79,11 @@ export interface ShopGame {
   boost_enabled: boolean
   companion_enabled: boolean
   rental_enabled: boolean
+  sale_enabled: boolean
 }
 
-// boost 代练（按段位计价） / companion 陪玩（按小时计价） / rental 租号（按小时计价加押金）
-export type ItemKind = 'boost' | 'companion' | 'rental'
+// boost 代练（按段位计价） / companion 陪玩（按小时计价） / rental 租号（按小时计价加押金） / sale 卖号（一口价）
+export type ItemKind = 'boost' | 'companion' | 'rental' | 'sale'
 
 export interface BoostItem {
   id: number
@@ -93,9 +94,11 @@ export interface BoostItem {
   min_hours: number
   max_hours: number
   deposit_cents: number
-  has_account: boolean // 租号账号密码已保存（不返回内容）
+  has_account: boolean // 租号、卖号账号密码已保存（不返回内容）
   rented: boolean
-  // 只在发布或修改租号时传：账号密码
+  price_cents: number // 卖号一口价
+  sold: boolean // 卖号已卖出或交易中
+  // 只在发布或修改租号、卖号时传：账号密码
   account?: { account: string; password: string; note?: string }
   title: string
   description: string

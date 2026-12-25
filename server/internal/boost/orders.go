@@ -93,6 +93,12 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 			game, err = s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
 			title = fmt.Sprintf("%s 陪玩 %d 小时", game.Name, q.Steps)
 		}
+	} else if kind == KindSale {
+		if it, q, err = s.QuoteSale(ctx, in.ItemID); err == nil {
+			game, err = s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
+			title = fmt.Sprintf("%s 买号：%s", game.Name, it.Title)
+			in.Server, in.Account = "", nil
+		}
 	} else if kind == KindRental {
 		if it, q, err = s.QuoteRental(ctx, in.ItemID, in.Hours); err == nil {
 			game, err = s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
@@ -106,7 +112,7 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	if err != nil {
 		return Order{}, mapErr(err)
 	}
-	if kind != KindRental && len(game.Attrs.Servers) > 0 && !slices.Contains(game.Attrs.Servers, in.Server) {
+	if !hasAccount(kind) && len(game.Attrs.Servers) > 0 && !slices.Contains(game.Attrs.Servers, in.Server) {
 		return Order{}, invalid("请选择区服")
 	}
 	if it.RequireAccount {
@@ -136,8 +142,8 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	var id uint64
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.m.now()
-		if it.Kind == KindRental {
-			if err := reserveRental(ctx, tx, it.ID); err != nil {
+		if hasAccount(it.Kind) {
+			if err := reserveItem(ctx, tx, it.ID, it.Kind); err != nil {
 				return err
 			}
 		}
@@ -204,8 +210,13 @@ func (m *Module) OnPaid(ctx context.Context, tx *sql.Tx, o payment.Order) error 
 	if err := m.Service().postPaid(ctx, tx, id, tenantID, o.AmountCents); err != nil {
 		return err
 	}
-	if kind == KindRental {
+	switch kind {
+	case KindRental:
 		if err := m.startRental(ctx, tx, o.OrderNo, paidAt); err != nil {
+			return err
+		}
+	case KindSale:
+		if err := m.startSale(ctx, tx, o.OrderNo, paidAt); err != nil {
 			return err
 		}
 	}

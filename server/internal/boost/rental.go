@@ -47,17 +47,25 @@ func (in *ItemInput) validateRental() error {
 		return invalid("押金必须在 0 到 5000 元之间")
 	}
 	if in.Account != nil {
-		in.Account.Account, in.Account.Note = strings.TrimSpace(in.Account.Account), strings.TrimSpace(in.Account.Note)
-		switch {
-		case in.Account.Account == "" || in.Account.Password == "":
-			return invalid("请填写游戏账号和密码")
-		case len(in.Account.Account) > 128 || len(in.Account.Password) > 128 || utf8.RuneCountInString(in.Account.Note) > 200:
-			return invalid("账号、密码最多 128 个字符，账号说明最多 200 个字")
+		if err := in.Account.validateAccount(); err != nil {
+			return err
 		}
 	}
 	in.StepPrices = map[string]int64{}
 	in.HoursPerStep = 1
 	in.RequireAccount = false
+	return nil
+}
+
+// validateAccount 检查租号、卖号商品自带的账号密码。
+func (c *Credential) validateAccount() error {
+	c.Account, c.Note = strings.TrimSpace(c.Account), strings.TrimSpace(c.Note)
+	switch {
+	case c.Account == "" || c.Password == "":
+		return invalid("请填写游戏账号和密码")
+	case len(c.Account) > 128 || len(c.Password) > 128 || utf8.RuneCountInString(c.Note) > 200:
+		return invalid("账号、密码最多 128 个字符，账号说明最多 200 个字")
+	}
 	return nil
 }
 
@@ -110,8 +118,8 @@ func (s *Service) QuoteHours(ctx context.Context, itemID uint64, hours int) (Quo
 	return q, err
 }
 
-// reserveRental 在下单事务里锁住商品，确认账号没有被占着。
-func reserveRental(ctx context.Context, tx *sql.Tx, itemID uint64) error {
+// reserveItem 在下单事务里锁住租号或卖号商品，确认账号没有被占着；卖号成交过的也不能再卖。
+func reserveItem(ctx context.Context, tx *sql.Tx, itemID uint64, kind string) error {
 	var id uint64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM boost_items WHERE id = ? FOR UPDATE`, itemID).Scan(&id); err != nil {
 		return mapErr(err)
@@ -122,7 +130,19 @@ func reserveRental(ctx context.Context, tx *sql.Tx, itemID uint64) error {
 		return err
 	}
 	if busy {
+		if kind == KindSale {
+			return ErrSold
+		}
 		return ErrRented
+	}
+	if kind == KindSale {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = ? AND b.status = 'completed')`, itemID).
+			Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return ErrSold
+		}
 	}
 	return nil
 }
@@ -162,14 +182,23 @@ func buyerRental(buyerID uint64, allowed ...string) func(o locked) error {
 	}
 }
 
-// RentalAccount 买家在租期内查看账号密码，每次查看都留记录。
+// RentalAccount 买家查看商品的账号密码，每次查看都留记录：租号只在租期内，卖号在付款后、确认收货前。
 func (s *Service) RentalAccount(ctx context.Context, buyerID, id uint64) (Credential, error) {
 	var itemID uint64
 	if err := s.db.QueryRowContext(ctx, `SELECT item_id FROM boost_orders WHERE id = ? AND buyer_id = ?`, id, buyerID).Scan(&itemID); err != nil {
 		return Credential{}, mapErr(err)
 	}
 	if _, err := s.step(ctx, id, Actor{UserID: buyerID, Role: "buyer"}, "credential_viewed", Evidence{},
-		buyerRental(buyerID, StatusInProgress), nil); err != nil {
+		func(o locked) error {
+			if err := buyerOwns(buyerID, StatusInProgress, StatusDelivered)(o); err != nil {
+				return err
+			}
+			switch {
+			case o.Kind == KindRental && o.Status == StatusInProgress, o.Kind == KindSale && o.Status == StatusDelivered:
+				return nil
+			}
+			return ErrWrongState
+		}, nil); err != nil {
 		return Credential{}, err
 	}
 	var sealed []byte

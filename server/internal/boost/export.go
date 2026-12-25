@@ -583,7 +583,7 @@ WHERE b.paid_at >= ? AND b.paid_at < ? AND (? = 0 OR b.tenant_id = ?) ORDER BY b
 			vals = append(vals, tenant)
 		}
 		var hours any = ""
-		if kind != KindBoost {
+		if kind != KindBoost && kind != KindSale {
 			hours = steps
 		}
 		vals = append(vals, shop, game, KindName(kind), title, server, from, to, hours, buyer, booster, label(orderStatus, status), amount, refunded,

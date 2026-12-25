@@ -51,8 +51,16 @@ var rentalText = map[string]struct{ title, body string }{
 	"resolved_release": {"申诉已处理", "%s，平台判定押金归商家"},
 }
 
+// saleText 是卖号订单的通知。卖号没有打手，付款即发货，买家确认收货后成交。
+var saleText = map[string]struct{ title, body string }{
+	"paid":             {"账号已售出", "%s，账号已自动发给买家，等待买家确认收货"},
+	"confirmed":        {"买家已确认收货", "%s，订单完成"},
+	"auto_confirmed":   {"订单已自动确认收货", "%s，订单完成"},
+	"resolved_release": {"申诉已处理", "%s，平台判定交易完成"},
+}
+
 // kindText 按业务取通知文案，没有的沿用 noticeText。
-var kindText = map[string]map[string]struct{ title, body string }{KindCompanion: companionText, KindRental: rentalText}
+var kindText = map[string]map[string]struct{ title, body string }{KindCompanion: companionText, KindRental: rentalText, KindSale: saleText}
 
 // pushHead 是推到商家群机器人的事件和第一行文字（见 tenantpush）。
 var pushHead = map[string]string{
@@ -100,6 +108,9 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 		if kind != KindBoost {
 			head = strings.ReplaceAll(head, "代练", KindName(kind))
 		}
+		if typ == "paid" && hasAccount(kind) {
+			head = "有新的" + KindName(kind) + "订单，账号已自动发给买家"
+		}
 		text := fmt.Sprintf("%s\n店铺：%s\n订单：%s\n金额：%s\n订单号：%s", head, shop, title, yuan(amount), orderNo)
 		if err := m.cfg.Push.Enqueue(ctx, tx, tenant, "boost."+typ, text); err != nil {
 			return err
@@ -123,8 +134,8 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 			return err
 		}
 		add(ids...)
-		if kind == KindRental {
-			break // 租号不用打手
+		if hasAccount(kind) {
+			break // 租号、卖号不用打手
 		}
 		bs, err := ms.ListBoosters(ctx, tenant)
 		if err != nil {

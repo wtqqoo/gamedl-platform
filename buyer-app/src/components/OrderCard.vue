@@ -50,6 +50,7 @@ const hint = computed(() => {
       return o.overdue ? '已超过承诺时间' : o.deadline_at ? `约 ${remain(o.deadline_at)} 内完成` : ''
     case 'delivered':
       if (o.kind === 'rental') return '商家验号中，之后退押金'
+      if (o.kind === 'sale') return o.auto_accept_at ? `验号换绑后确认收货，${remain(o.auto_accept_at)}后自动确认` : '请验号后确认收货'
       return o.auto_accept_at ? `${remain(o.auto_accept_at)}后自动确认` : '请验收'
     case 'disputed':
       return '等平台处理'

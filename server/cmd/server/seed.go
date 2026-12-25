@@ -59,7 +59,7 @@ func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module,
 	if err != nil {
 		return err
 	}
-	if _, err := ms.SetShopGame(ctx, t.ID, shop.ID, wzry.ID, market.ShopGameInput{BoostEnabled: true, CompanionEnabled: true, RentalEnabled: true}); err != nil {
+	if _, err := ms.SetShopGame(ctx, t.ID, shop.ID, wzry.ID, market.ShopGameInput{BoostEnabled: true, CompanionEnabled: true, RentalEnabled: true, SaleEnabled: true}); err != nil {
 		return err
 	}
 	if _, err := ms.AddBooster(ctx, t.ID, ids["booster"], "阿强"); err != nil {
@@ -82,6 +82,13 @@ func seedDemo(ctx context.Context, accounts *identity.Module, mk *market.Module,
 		ShopID: shop.ID, GameID: wzry.ID, Kind: boost.KindRental, Title: "王者荣耀星耀号出租", Description: "微信区星耀二，全英雄，50 个皮肤",
 		HourPriceCents: 500, MinHours: 1, MaxHours: 72, DepositCents: 5000, Active: true,
 		Account: &boost.Credential{Account: "wx_demo_rental", Password: "rent-pass-123", Note: "请勿修改密码和绑定"},
+	}); err != nil {
+		return err
+	}
+	if _, err := bst.Service().CreateItem(ctx, t.ID, boost.ItemInput{
+		ShopID: shop.ID, GameID: wzry.ID, Kind: boost.KindSale, Title: "王者荣耀王者 50 星账号", Description: "QQ 区，全英雄，120 个皮肤，可换绑手机和实名",
+		PriceCents: 128800, Active: true,
+		Account: &boost.Credential{Account: "qq_demo_sale", Password: "sale-pass-123", Note: "登录后到安全中心换绑手机，再改密码"},
 	}); err != nil {
 		return err
 	}

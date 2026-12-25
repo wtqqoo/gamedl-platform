@@ -58,12 +58,13 @@ export default function Items() {
         </Flex>
       ),
     },
-    { title: '类型', render: (_, it) => <Tag color={{ boost: 'blue', companion: 'purple', rental: 'gold' }[it.kind]}>{kindName(it.kind)}</Tag> },
+    { title: '类型', render: (_, it) => <Tag color={{ boost: 'blue', companion: 'purple', rental: 'gold', sale: 'cyan' }[it.kind]}>{kindName(it.kind)}</Tag> },
     { title: '店铺', render: (_, it) => shopName[it.shop_id] },
     { title: '游戏', render: (_, it) => gameById[it.game_id]?.name },
     {
       title: '价格',
       render: (_, it) => {
+        if (it.kind === 'sale') return <span className="num">{yuan(it.price_cents)} 一口价</span>
         if (it.kind !== 'boost')
           return (
             <span className="num">
@@ -88,15 +89,17 @@ export default function Items() {
       title: '账号',
       render: (_, it) => {
         if (it.kind === 'rental') return it.rented ? <Tag color="orange">出租中</Tag> : <Tag color="green">空闲</Tag>
+        if (it.kind === 'sale') return it.sold ? <Tag color="orange">已售出</Tag> : <Tag color="green">在售</Tag>
         if (it.kind === 'companion') return ''
         return it.require_account ? <Tag>需要买家账号</Tag> : <Tag>不需要</Tag>
       },
     },
-    { title: '上架', render: (_, it) => <Switch checked={it.active} disabled={!can('admin')} onChange={(v) => toggle(it, v)} /> },
+    { title: '上架', render: (_, it) => <Switch checked={it.active} disabled={!can('admin') || it.sold} onChange={(v) => toggle(it, v)} /> },
     {
       title: '操作',
       render: (_, it) =>
-        can('admin') && (
+        can('admin') &&
+        !it.sold && (
           <Button type="link" size="small" onClick={() => setEditing(it)}>
             编辑价格
           </Button>
@@ -106,7 +109,7 @@ export default function Items() {
 
   return (
     <Card
-      title="代练、陪玩和租号商品"
+      title="代练、陪玩、租号和卖号商品"
       extra={
         can('admin') && (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')} disabled={!shops.length}>
@@ -135,7 +138,9 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
   const kind: ItemKind = isNew ? watchedKind || 'boost' : item?.kind || 'boost'
   const companion = kind === 'companion'
   const rental = kind === 'rental'
-  const hourly = kind !== 'boost'
+  const sale = kind === 'sale'
+  const hourly = companion || rental
+  const withAccount = rental || sale
   const maxHours = rental ? 168 : 12
   const game = games.find((g) => g.id === (isNew ? gameId : item?.game_id))
   const ranks = game?.attrs?.ranks || []
@@ -144,11 +149,11 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
     if (!item) return
     if (item === 'new') {
       form.resetFields()
-      form.setFieldsValue({ kind: 'boost', shop_id: shops[0]?.id, hours_per_step: 12, require_account: true, active: true, prices: {}, hour_price: 30, min_hours: 1, max_hours: 6, deposit: 50 })
+      form.setFieldsValue({ kind: 'boost', shop_id: shops[0]?.id, hours_per_step: 12, require_account: true, active: true, prices: {}, hour_price: 30, min_hours: 1, max_hours: 6, deposit: 50, price: 500 })
     } else {
       const prices: Record<string, number> = {}
       Object.entries(item.step_prices || {}).forEach(([k, v]) => (prices[k] = v / 100))
-      form.setFieldsValue({ ...item, prices, hour_price: item.hour_price_cents / 100, deposit: item.deposit_cents / 100, acc: '', pwd: '', acc_note: '' })
+      form.setFieldsValue({ ...item, prices, hour_price: item.hour_price_cents / 100, deposit: item.deposit_cents / 100, price: item.price_cents / 100, acc: '', pwd: '', acc_note: '' })
     }
   }, [item, form, shops])
 
@@ -157,12 +162,34 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
     if (!isNew || !shopId) return
     api
       .shopGames(shopId)
-      .then((list) => setShopGames(list.filter((g) => ({ boost: g.boost_enabled, companion: g.companion_enabled, rental: g.rental_enabled })[kind]).map((g) => g.game.id)))
+      .then((list) => setShopGames(list.filter((g) => ({ boost: g.boost_enabled, companion: g.companion_enabled, rental: g.rental_enabled, sale: g.sale_enabled })[kind]).map((g) => g.game.id)))
       .catch(() => setShopGames([]))
   }, [api, isNew, shopId, kind])
 
   const save = async () => {
     const v = await form.validateFields()
+    // 账号密码：发布时必填；修改时都留空表示不改。null 表示填得不对
+    const account = (): BoostItem['account'] | null => {
+      if (v.acc || v.pwd) {
+        if (!v.acc || !v.pwd) {
+          message.warning('账号和密码要一起填')
+          return null
+        }
+        return { account: v.acc, password: v.pwd, note: v.acc_note || '' }
+      }
+      if (isNew) {
+        message.warning(sale ? '请填写要卖的账号和密码' : '请填写出租的账号和密码')
+        return null
+      }
+      return undefined
+    }
+    if (sale) {
+      const body: Partial<BoostItem> = { title: v.title, description: v.description || '', price_cents: Math.round(v.price * 100), active: v.active }
+      const acc = account()
+      if (acc === null) return
+      if (acc) body.account = acc
+      return submit(isNew ? { ...body, kind, shop_id: v.shop_id, game_id: v.game_id } : body)
+    }
     if (hourly) {
       if (v.min_hours > v.max_hours) return message.warning('最少小时数不能大于最多小时数')
       const body: Partial<BoostItem> = {
@@ -175,11 +202,9 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
       }
       if (rental) {
         body.deposit_cents = Math.round((v.deposit || 0) * 100)
-        // 账号密码：发布时必填；修改时都留空表示不改
-        if (v.acc || v.pwd) {
-          if (!v.acc || !v.pwd) return message.warning('账号和密码要一起填')
-          body.account = { account: v.acc, password: v.pwd, note: v.acc_note || '' }
-        } else if (isNew) return message.warning('请填写出租的账号和密码')
+        const acc = account()
+        if (acc === null) return
+        if (acc) body.account = acc
       }
       return submit(isNew ? { ...body, kind, shop_id: v.shop_id, game_id: v.game_id } : body)
     }
@@ -232,6 +257,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
                 { value: 'boost', label: '代练（按段位计价）' },
                 { value: 'companion', label: '陪玩（按小时计价）' },
                 { value: 'rental', label: '租号（按小时计价加押金）' },
+                { value: 'sale', label: '卖号（一口价）' },
               ]}
               onChange={() => form.setFieldValue('game_id', undefined)}
             />
@@ -251,10 +277,10 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
           </Flex>
         )}
         <Form.Item name="title" label="标题" rules={[{ required: true, message: '请填写标题' }]}>
-          <Input maxLength={60} placeholder={rental ? '例如：王者荣耀星耀号出租' : companion ? '例如：王者荣耀陪玩开黑' : '例如：王者荣耀排位代练'} />
+          <Input maxLength={60} placeholder={sale ? '例如：王者荣耀王者 50 星账号' : rental ? '例如：王者荣耀星耀号出租' : companion ? '例如：王者荣耀陪玩开黑' : '例如：王者荣耀排位代练'} />
         </Form.Item>
         <Form.Item name="description" label="介绍">
-          <Input.TextArea rows={2} maxLength={300} placeholder={rental ? '例如：微信区星耀二，全英雄，50 个皮肤' : companion ? '例如：技术陪玩，语音开黑' : '例如：上星耀、冲王者，按段计价'} />
+          <Input.TextArea rows={2} maxLength={300} placeholder={sale ? '例如：QQ 区，全英雄，120 个皮肤，可换绑手机和实名' : rental ? '例如：微信区星耀二，全英雄，50 个皮肤' : companion ? '例如：技术陪玩，语音开黑' : '例如：上星耀、冲王者，按段计价'} />
         </Form.Item>
         {hourly && (
           <>
@@ -277,21 +303,6 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
                 <Form.Item name="deposit" label="押金" style={{ maxWidth: 200 }}>
                   <InputNumber min={0} max={5000} precision={2} prefix="¥" style={{ width: '100%' }} />
                 </Form.Item>
-                <Typography.Title level={5} style={{ marginTop: 0 }}>
-                  出租的账号
-                </Typography.Title>
-                {!isNew && <Typography.Paragraph type="secondary">账号密码已加密保存，不会显示。要换账号或改了密码才填，留空表示不改；出租中不能改。</Typography.Paragraph>}
-                <Flex gap={16}>
-                  <Form.Item name="acc" label="账号" style={{ flex: 1 }}>
-                    <Input maxLength={128} placeholder={isNew ? '微信号或 QQ 号' : '不改就留空'} autoComplete="off" />
-                  </Form.Item>
-                  <Form.Item name="pwd" label="密码" style={{ flex: 1 }}>
-                    <Input.Password maxLength={128} placeholder={isNew ? '游戏登录密码' : '不改就留空'} autoComplete="new-password" />
-                  </Form.Item>
-                </Flex>
-                <Form.Item name="acc_note" label="给租客的说明">
-                  <Input maxLength={200} placeholder="例如：请勿修改密码和绑定，不要分解皮肤" />
-                </Form.Item>
               </>
             )}
             <Typography.Paragraph type="secondary">
@@ -302,7 +313,45 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
             </Typography.Paragraph>
           </>
         )}
-        {!hourly && (
+        {sale && (
+          <Flex gap={16}>
+            <Form.Item name="price" label="一口价" rules={[{ required: true, message: '请填写售价' }]} style={{ flex: 1 }}>
+              <InputNumber min={0.01} max={100000} precision={2} prefix="¥" style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="active" label="上架" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+          </Flex>
+        )}
+        {withAccount && (
+          <>
+            <Typography.Title level={5} style={{ marginTop: 0 }}>
+              {sale ? '要卖的账号' : '出租的账号'}
+            </Typography.Title>
+            {!isNew && (
+              <Typography.Paragraph type="secondary">
+                账号密码已加密保存，不会显示。要换账号或改了密码才填，留空表示不改；{sale ? '卖出后不能再改。' : '出租中不能改。'}
+              </Typography.Paragraph>
+            )}
+            <Flex gap={16}>
+              <Form.Item name="acc" label="账号" style={{ flex: 1 }}>
+                <Input maxLength={128} placeholder={isNew ? '微信号或 QQ 号' : '不改就留空'} autoComplete="off" />
+              </Form.Item>
+              <Form.Item name="pwd" label="密码" style={{ flex: 1 }}>
+                <Input.Password maxLength={128} placeholder={isNew ? '游戏登录密码' : '不改就留空'} autoComplete="new-password" />
+              </Form.Item>
+            </Flex>
+            <Form.Item name="acc_note" label={sale ? '换绑说明' : '给租客的说明'}>
+              <Input maxLength={200} placeholder={sale ? '例如：登录后到安全中心换绑手机，再改密码' : '例如：请勿修改密码和绑定，不要分解皮肤'} />
+            </Form.Item>
+          </>
+        )}
+        {sale && (
+          <Typography.Paragraph type="secondary">
+            一个商品就是一个账号，只卖一次。买家付款后马上能在订单里看到账号密码和换绑说明，自己改密码、换绑手机和实名。买家确认收货后按抽佣比例结算；72 小时内不确认也不申诉会自动确认。这段时间货款由平台托管，买家发现账号不符、登不上或被找回可以申诉，由平台裁定退款。卖出后商品自动从店铺消失，留在平台的账号密码会删除。
+          </Typography.Paragraph>
+        )}
+        {!hourly && !sale && (
           <Flex gap={16}>
             <Form.Item name="hours_per_step" label="每段承诺时长（小时）" rules={[{ required: true }]} style={{ flex: 1 }}>
               <InputNumber min={1} max={240} style={{ width: '100%' }} />
@@ -315,14 +364,14 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
             </Form.Item>
           </Flex>
         )}
-        {!hourly && (
+        {kind === 'boost' && (
           <Typography.Title level={5} style={{ marginTop: 0 }}>
             每段价格
           </Typography.Title>
         )}
-        {!hourly && <Typography.Paragraph type="secondary">不填的段不接单。买家下单金额是起止段位之间每段价格之和。</Typography.Paragraph>}
-        {!hourly && !ranks.length && <Typography.Text type="secondary">先选游戏</Typography.Text>}
-        {(hourly ? [] : ranks.slice(0, -1)).map((r, i) => (
+        {kind === 'boost' && <Typography.Paragraph type="secondary">不填的段不接单。买家下单金额是起止段位之间每段价格之和。</Typography.Paragraph>}
+        {kind === 'boost' && !ranks.length && <Typography.Text type="secondary">先选游戏</Typography.Text>}
+        {(kind === 'boost' ? ranks.slice(0, -1) : []).map((r, i) => (
           <Flex key={r} align="center" gap={12} style={{ marginBottom: 8 }}>
             <span style={{ width: 160 }}>
               {r} 到 {ranks[i + 1]}

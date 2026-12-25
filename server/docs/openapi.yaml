@@ -481,7 +481,7 @@ paths:
                 item_id: {type: integer}
                 from_rank: {type: string, description: 代练}
                 to_rank: {type: string, description: 代练}
-                hours: {type: integer, description: 陪玩或租号的小时数；大于 0 时按小时报价}
+                hours: {type: integer, description: 陪玩或租号的小时数；大于 0 时按小时报价。卖号段位和小时都不传}
       responses:
         '200':
           description: 报价
@@ -506,7 +506,7 @@ paths:
                 server: {type: string, description: 区服，游戏有区服时必填}
                 from_rank: {type: string, description: 代练必填}
                 to_rank: {type: string, description: 代练必填}
-                hours: {type: integer, description: 陪玩和租号必填，在商品的 min_hours..max_hours 之间}
+                hours: {type: integer, description: 陪玩和租号必填，在商品的 min_hours..max_hours 之间；卖号只传 item_id}
                 account: {$ref: '#/components/schemas/Credential'}
                 note: {type: string, description: 陪玩必填：游戏昵称或 ID、方便的时间}
       responses:
@@ -600,7 +600,7 @@ paths:
   /me/boost-orders/{id}/account:
     get:
       tags: [代练-买家]
-      summary: 租号：租期内查看账号密码（每次查看都会记录）
+      summary: 租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
       parameters: [{$ref: '#/components/parameters/ID'}]
       responses:
         '200':
@@ -947,6 +947,7 @@ paths:
                 boost_enabled: {type: boolean}
                 companion_enabled: {type: boolean}
                 rental_enabled: {type: boolean}
+                sale_enabled: {type: boolean}
       responses:
         '200':
           description: 店铺游戏
@@ -1558,12 +1559,13 @@ components:
             properties:
               shop_id: {type: integer, description: 只在发布时生效}
               game_id: {type: integer, description: 只在发布时生效}
-              kind: {type: string, enum: [boost, companion, rental], description: 只在发布时生效，默认 boost}
+              kind: {type: string, enum: [boost, companion, rental, sale], description: 只在发布时生效，默认 boost}
               hour_price_cents: {type: integer, description: 陪玩每小时价格（分）}
               min_hours: {type: integer, description: 陪玩一单最少小时数}
               max_hours: {type: integer, description: 一单最多小时数（陪玩不超过 12，租号不超过 168）}
               deposit_cents: {type: integer, description: 租号押金（分）}
-              account: {$ref: '#/components/schemas/Credential', description: 租号的账号密码，发布时必填，修改时不传表示不改}
+              price_cents: {type: integer, description: 卖号一口价（分），最多 10000000}
+              account: {$ref: '#/components/schemas/Credential', description: 租号、卖号的账号密码，发布时必填，修改时不传表示不改}
               title: {type: string}
               description: {type: string}
               step_prices: {$ref: '#/components/schemas/StepPrices'}
@@ -1877,6 +1879,7 @@ components:
         boost_enabled: {type: boolean}
         companion_enabled: {type: boolean}
         rental_enabled: {type: boolean}
+        sale_enabled: {type: boolean}
     StepPrices:
       type: object
       additionalProperties: {type: integer}
@@ -1888,13 +1891,15 @@ components:
         tenant_id: {type: integer}
         shop_id: {type: integer}
         game_id: {type: integer}
-        kind: {type: string, enum: [boost, companion, rental], description: boost 代练（按段位计价） / companion 陪玩（按小时计价） / rental 租号（按小时计价加押金）}
+        kind: {type: string, enum: [boost, companion, rental, sale], description: boost 代练（按段位计价） / companion 陪玩（按小时计价） / rental 租号（按小时计价加押金） / sale 卖号（一口价，只卖一次）}
         hour_price_cents: {type: integer}
         min_hours: {type: integer}
         max_hours: {type: integer}
         deposit_cents: {type: integer}
-        has_account: {type: boolean, description: 租号账号密码已保存（不返回内容）}
+        has_account: {type: boolean, description: 租号、卖号账号密码已保存（不返回内容）}
         rented: {type: boolean, description: 租号正在出租中}
+        price_cents: {type: integer, description: 卖号一口价}
+        sold: {type: boolean, description: 卖号已卖出或正在交易中（店铺列表不再显示）}
         title: {type: string}
         description: {type: string}
         step_prices: {$ref: '#/components/schemas/StepPrices'}
@@ -1943,7 +1948,7 @@ components:
         game_id: {type: integer}
         game_name: {type: string}
         item_id: {type: integer}
-        kind: {type: string, enum: [boost, companion, rental]}
+        kind: {type: string, enum: [boost, companion, rental, sale]}
         buyer_id: {type: integer}
         booster_id: {type: integer}
         title: {type: string}

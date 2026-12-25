@@ -130,7 +130,9 @@ export default function Orders() {
     {
       title: '内容',
       render: (_, o) =>
-        o.kind !== 'boost' ? (
+        o.kind === 'sale' ? (
+          <span>{o.title.replace(/^.*?买号：/, '')}</span>
+        ) : o.kind !== 'boost' ? (
           <span>{o.steps} 小时</span>
         ) : (
           <span>
@@ -156,7 +158,7 @@ export default function Orders() {
     {
       title: '打手',
       render: (_, o) =>
-        o.kind === 'rental' ? '' : o.booster_id ? boosterName[o.booster_id] || `#${o.booster_id}` : <Typography.Text type="secondary">未分配</Typography.Text>,
+        o.kind === 'rental' || o.kind === 'sale' ? '' : o.booster_id ? boosterName[o.booster_id] || `#${o.booster_id}` : <Typography.Text type="secondary">未分配</Typography.Text>,
     },
     {
       title: '状态',
@@ -180,7 +182,7 @@ export default function Orders() {
               退押金
             </Button>
           )}
-          {can('admin') && o.status === 'waiting' && o.kind !== 'rental' && (
+          {can('admin') && o.status === 'waiting' && o.kind !== 'rental' && o.kind !== 'sale' && (
             <Button type="link" size="small" onClick={() => setAssigning(o)}>
               派单
             </Button>
@@ -232,7 +234,7 @@ export default function Orders() {
                   <Button onClick={() => setClaiming(detail)}>申请扣押金</Button>
                 </>
               )}
-              {can('admin') && detail.status === 'waiting' && detail.kind !== 'rental' && <Button onClick={() => setAssigning(detail)}>派单</Button>}
+              {can('admin') && detail.status === 'waiting' && detail.kind !== 'rental' && detail.kind !== 'sale' && <Button onClick={() => setAssigning(detail)}>派单</Button>}
               {can('admin') && REFUNDABLE.includes(detail.status) && (
                 <Button danger onClick={() => setRefunding(detail)}>
                   退款

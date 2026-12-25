@@ -31,6 +31,12 @@
       }
     },
     {
+      "path": "pages/order/sale",
+      "style": {
+        "navigationBarTitleText": "买号"
+      }
+    },
+    {
       "path": "pages/orders/list",
       "style": {
         "navigationBarTitleText": "我的订单",

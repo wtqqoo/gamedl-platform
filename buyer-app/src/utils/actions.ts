@@ -1,4 +1,5 @@
-import { api } from '@/api'
+import { api, type ItemKind } from '@/api'
+import { kindName } from './format'
 import { toastError } from './request'
 
 function ask(title: string, content: string, confirmText: string) {
@@ -7,11 +8,15 @@ function ask(title: string, content: string, confirmText: string) {
   })
 }
 
-export async function confirmOrder(id: number) {
-  if (!(await ask('确认完成', '确认代练已经完成？确认后款项会结算给商家，不能再申诉。', '确认完成'))) return false
+export async function confirmOrder(id: number, kind: ItemKind = 'boost') {
+  const ok =
+    kind === 'sale'
+      ? await ask('确认收货', '确认已经改好密码、换绑了手机和实名？确认后货款会打给卖家，不能再申诉。', '确认收货')
+      : await ask('确认完成', `确认${kindName(kind)}已经完成？确认后款项会结算给商家，不能再申诉。`, '确认完成')
+  if (!ok) return false
   try {
     await api.confirm(id)
-    uni.showToast({ title: '订单已完成', icon: 'success' })
+    uni.showToast({ title: kind === 'sale' ? '交易完成' : '订单已完成', icon: 'success' })
     return true
   } catch (e) {
     toastError(e)

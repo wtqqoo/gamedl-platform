@@ -68,7 +68,7 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
   const byGame = Object.fromEntries(list.map((g) => [g.game.id, g]))
 
   // 接口是整条覆盖，所以带上这条游戏现有的设置，只改要开关的那一项
-  const setService = async (g: Game, change: Partial<Pick<ShopGame, 'boost_enabled' | 'companion_enabled' | 'rental_enabled'>>) => {
+  const setService = async (g: Game, change: Partial<Pick<ShopGame, 'boost_enabled' | 'companion_enabled' | 'rental_enabled' | 'sale_enabled'>>) => {
     const cur = byGame[g.id]
     try {
       await api.setShopGame(shop.id, g.id, {
@@ -78,6 +78,7 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
         boost_enabled: !!cur?.boost_enabled,
         companion_enabled: !!cur?.companion_enabled,
         rental_enabled: !!cur?.rental_enabled,
+        sale_enabled: !!cur?.sale_enabled,
         ...change,
       })
       load()
@@ -142,6 +143,12 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
             title: '租号',
             render: (_, g) => (
               <Switch checked={!!byGame[g.id]?.rental_enabled} disabled={!can('admin')} onChange={(v) => setService(g, { rental_enabled: v })} />
+            ),
+          },
+          {
+            title: '卖号',
+            render: (_, g) => (
+              <Switch checked={!!byGame[g.id]?.sale_enabled} disabled={!can('admin')} onChange={(v) => setService(g, { sale_enabled: v })} />
             ),
           },
           {
