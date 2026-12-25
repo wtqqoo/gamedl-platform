@@ -20,16 +20,17 @@ import (
 //
 // 买家端：
 //
-//	GET  /market/shops/:slug/boost-items?game=wzry   店铺的代练和陪玩商品（不需要登录）
+//	GET  /market/shops/:slug/boost-items?game=wzry   店铺的商品（不需要登录；已卖出的卖号商品不列出）
 //	POST /market/boost/quote {item_id, from_rank, to_rank}  代练报价（不需要登录）
 //	POST /market/boost/quote {item_id, hours}        陪玩、租号报价（不需要登录）
-//	POST /market/boost/orders                        下单（需登录），代练传段位，陪玩和租号传 hours；再用 /pay/orders/:order_no/pay 付款
+//	POST /market/boost/quote {item_id}               卖号报价（不需要登录）
+//	POST /market/boost/orders                        下单（需登录），代练传段位，陪玩和租号传 hours，卖号只传 item_id；再用 /pay/orders/:order_no/pay 付款
 //	GET  /me/boost-orders?status=&keyword=&before_id=&limit=  我的代练订单（倒序翻页，见 list.go）
 //	GET  /me/boost-orders/:id                        订单详情（含操作记录）
 //	POST /me/boost-orders/:id/confirm                验收，订单完成
 //	POST /me/boost-orders/:id/dispute {note, images} 申诉，等平台裁定
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
-//	GET  /me/boost-orders/:id/account                租号：租期内查看账号密码（每次查看都会记录）
+//	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
 //
 // 打手端（登录用户本人是打手）：
@@ -120,6 +121,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusNotFound, "不存在或已下架")
 	case errors.Is(err, ErrNotOffered):
 		abort(c, http.StatusBadRequest, "该店铺不接这个段位区间或时长")
+	case errors.Is(err, ErrSold):
+		abort(c, http.StatusConflict, "这个账号已经卖出了")
 	case errors.Is(err, ErrRented):
 		abort(c, http.StatusConflict, "这个账号正在出租中，请稍后再来")
 	case errors.Is(err, ErrWrongState):
@@ -183,7 +186,7 @@ type quoteReq struct {
 	ItemID   uint64 `json:"item_id" binding:"required"`
 	FromRank string `json:"from_rank" binding:"max=64"`
 	ToRank   string `json:"to_rank" binding:"max=64"`
-	Hours    int    `json:"hours" binding:"min=0,max=100"`
+	Hours    int    `json:"hours" binding:"min=0,max=168"`
 }
 
 func (m *Module) handleQuote(c *gin.Context) {
@@ -193,9 +196,12 @@ func (m *Module) handleQuote(c *gin.Context) {
 	}
 	var q Quote
 	var err error
-	if req.Hours > 0 {
+	switch {
+	case req.Hours > 0:
 		q, err = m.Service().QuoteHours(c.Request.Context(), req.ItemID, req.Hours)
-	} else {
+	case req.FromRank == "" && req.ToRank == "":
+		_, q, err = m.Service().QuoteSale(c.Request.Context(), req.ItemID)
+	default:
 		_, _, q, err = m.Service().QuoteItem(c.Request.Context(), req.ItemID, req.FromRank, req.ToRank)
 	}
 	if err != nil {
@@ -210,7 +216,7 @@ type placeOrderReq struct {
 	Server   string      `json:"server" binding:"max=64"`
 	FromRank string      `json:"from_rank" binding:"max=64"`
 	ToRank   string      `json:"to_rank" binding:"max=64"`
-	Hours    int         `json:"hours" binding:"min=0,max=100"`
+	Hours    int         `json:"hours" binding:"min=0,max=168"`
 	Account  *Credential `json:"account"`
 	Note     string      `json:"note" binding:"max=2000"`
 }

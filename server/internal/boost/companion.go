@@ -33,6 +33,8 @@ func KindName(kind string) string {
 		return "陪玩"
 	case KindRental:
 		return "租号"
+	case KindSale:
+		return "账号交易"
 	}
 	return "代练"
 }

@@ -278,6 +278,8 @@ type ShopGame struct {
 	CompanionEnabled bool `json:"companion_enabled"`
 	// RentalEnabled 店铺是否为这个游戏开通租号。
 	RentalEnabled bool `json:"rental_enabled"`
+	// SaleEnabled 店铺是否为这个游戏开通账号买卖。
+	SaleEnabled bool `json:"sale_enabled"`
 }
 
 type ShopGameInput struct {
@@ -289,9 +291,11 @@ type ShopGameInput struct {
 	CompanionEnabled bool `json:"companion_enabled"`
 	// RentalEnabled 店铺是否为这个游戏开通租号。
 	RentalEnabled bool `json:"rental_enabled"`
+	// SaleEnabled 店铺是否为这个游戏开通账号买卖。
+	SaleEnabled bool `json:"sale_enabled"`
 }
 
-// Offers 店铺是否为这个游戏开通了某项业务：boost 代练、companion 陪玩、rental 租号。
+// Offers 店铺是否为这个游戏开通了某项业务：boost 代练、companion 陪玩、rental 租号、sale 账号买卖。
 func (sg ShopGame) Offers(kind string) bool {
 	switch kind {
 	case "boost":
@@ -300,6 +304,8 @@ func (sg ShopGame) Offers(kind string) bool {
 		return sg.CompanionEnabled
 	case "rental":
 		return sg.RentalEnabled
+	case "sale":
+		return sg.SaleEnabled
 	}
 	return false
 }
@@ -322,12 +328,12 @@ func (s *Service) SetShopGame(ctx context.Context, tenantID, shopID, gameID uint
 	}
 	now := s.m.now()
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO shop_games (shop_id, game_id, display_name, cover_url, sort, boost_enabled, companion_enabled, rental_enabled, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO shop_games (shop_id, game_id, display_name, cover_url, sort, boost_enabled, companion_enabled, rental_enabled, sale_enabled, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), cover_url = VALUES(cover_url), sort = VALUES(sort),
 		   boost_enabled = VALUES(boost_enabled), companion_enabled = VALUES(companion_enabled),
-		   rental_enabled = VALUES(rental_enabled), updated_at = VALUES(updated_at)`,
-		shopID, gameID, in.DisplayName, in.CoverURL, in.Sort, in.BoostEnabled, in.CompanionEnabled, in.RentalEnabled, now, now); err != nil {
+		   rental_enabled = VALUES(rental_enabled), sale_enabled = VALUES(sale_enabled), updated_at = VALUES(updated_at)`,
+		shopID, gameID, in.DisplayName, in.CoverURL, in.Sort, in.BoostEnabled, in.CompanionEnabled, in.RentalEnabled, in.SaleEnabled, now, now); err != nil {
 		return ShopGame{}, mapErr(err)
 	}
 	return s.shopGame(ctx, shopID, gameID)
@@ -347,14 +353,14 @@ func (s *Service) RemoveShopGame(ctx context.Context, tenantID, shopID, gameID u
 	return nil
 }
 
-const shopGameSelect = `SELECT sg.id, sg.shop_id, sg.display_name, sg.cover_url, sg.sort, sg.boost_enabled, sg.companion_enabled, sg.rental_enabled,
+const shopGameSelect = `SELECT sg.id, sg.shop_id, sg.display_name, sg.cover_url, sg.sort, sg.boost_enabled, sg.companion_enabled, sg.rental_enabled, sg.sale_enabled,
  g.id, g.code, g.name, g.icon_url, g.attrs, g.active, g.sort, g.created_at
 FROM shop_games sg JOIN games g ON g.id = sg.game_id `
 
 func scanShopGame(r interface{ Scan(...any) error }) (ShopGame, error) {
 	var sg ShopGame
 	var attrs []byte
-	err := r.Scan(&sg.ID, &sg.ShopID, &sg.DisplayName, &sg.CoverURL, &sg.Sort, &sg.BoostEnabled, &sg.CompanionEnabled, &sg.RentalEnabled,
+	err := r.Scan(&sg.ID, &sg.ShopID, &sg.DisplayName, &sg.CoverURL, &sg.Sort, &sg.BoostEnabled, &sg.CompanionEnabled, &sg.RentalEnabled, &sg.SaleEnabled,
 		&sg.Game.ID, &sg.Game.Code, &sg.Game.Name, &sg.Game.IconURL, &attrs, &sg.Game.Active, &sg.Game.Sort, &sg.Game.CreatedAt)
 	if err == nil {
 		err = json.Unmarshal(attrs, &sg.Game.Attrs)
@@ -404,8 +410,8 @@ func (s *Service) VisibleShop(ctx context.Context, shopID uint64) (Shop, error) 
 	return scanShop(s.db.QueryRowContext(ctx, `SELECT `+shopCols+` FROM shops s WHERE s.id = ? AND `+visibleShop, shopID))
 }
 
-// ShopsForGame 列出提供该游戏代练、陪玩或租号的可见店铺。
+// ShopsForGame 列出提供该游戏代练、陪玩、租号或账号买卖的可见店铺。
 func (s *Service) ShopsForGame(ctx context.Context, gameID uint64) ([]Shop, error) {
 	return s.listShops(ctx, `SELECT `+shopCols+` FROM shops s JOIN shop_games sg ON sg.shop_id = s.id
-		WHERE sg.game_id = ? AND (sg.boost_enabled OR sg.companion_enabled OR sg.rental_enabled) AND `+visibleShop+` ORDER BY sg.sort DESC, s.id`, gameID)
+		WHERE sg.game_id = ? AND (sg.boost_enabled OR sg.companion_enabled OR sg.rental_enabled OR sg.sale_enabled) AND `+visibleShop+` ORDER BY sg.sort DESC, s.id`, gameID)
 }

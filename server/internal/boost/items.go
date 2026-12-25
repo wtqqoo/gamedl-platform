@@ -26,6 +26,8 @@ type Item struct {
 	DepositCents   int64            `json:"deposit_cents"` // 租号押金
 	HasAccount     bool             `json:"has_account"`   // 租号：账号密码已保存（内容不返回）
 	Rented         bool             `json:"rented"`        // 租号：正在出租中
+	PriceCents     int64            `json:"price_cents"`   // 账号买卖：一口价
+	Sold           bool             `json:"sold"`          // 账号买卖：已卖出（或有人正在买）
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
 	StepPrices     map[string]int64 `json:"step_prices"`
@@ -43,7 +45,8 @@ type ItemInput struct {
 	MinHours       int    `json:"min_hours"`
 	MaxHours       int    `json:"max_hours"`
 	DepositCents   int64  `json:"deposit_cents"`
-	// Account 是租号商品的账号密码：发布时必填，修改时不传表示不改
+	PriceCents     int64  `json:"price_cents"`
+	// Account 是租号、卖号商品的账号密码：发布时必填，修改时不传表示不改
 	Account        *Credential      `json:"account"`
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
@@ -66,12 +69,17 @@ func (in *ItemInput) validate(g market.Game, kind string) error {
 		return invalid("商品介绍最多 2000 个字")
 	}
 	in.DepositCents = max(in.DepositCents, 0)
+	if kind != KindSale {
+		in.PriceCents = 0
+	}
 	switch kind {
 	case KindCompanion:
 		in.DepositCents, in.Account = 0, nil
 		return in.validateCompanion()
 	case KindRental:
 		return in.validateRental()
+	case KindSale:
+		return in.validateSale()
 	}
 	in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.Account = 0, 0, 0, 0, nil
 	switch {
@@ -96,19 +104,25 @@ func (in *ItemInput) validate(g market.Game, kind string) error {
 	return nil
 }
 
-const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents,
+// busy 是商品的账号被占着（租号出租中，或卖号付款后还没结束）；done 是卖号已成交。
+const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents,
  EXISTS (SELECT 1 FROM rental_accounts ra WHERE ra.item_id = boost_items.id),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding')),
+ EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status = 'completed'),
  title, description, step_prices, hours_per_step, require_account, active, created_at`
 
 func scanItem(r interface{ Scan(...any) error }) (Item, error) {
 	var it Item
 	var prices []byte
-	err := r.Scan(&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents, &it.HasAccount, &it.Rented,
+	var busy, done bool
+	err := r.Scan(&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents,
+		&it.PriceCents, &it.HasAccount, &busy, &done,
 		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt)
 	if err == nil {
 		err = json.Unmarshal(prices, &it.StepPrices)
 	}
+	it.Rented = it.Kind == KindRental && busy
+	it.Sold = it.Kind == KindSale && (busy || done)
 	return it, mapErr(err)
 }
 
@@ -117,11 +131,11 @@ func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput)
 	if in.Kind == "" {
 		in.Kind = KindBoost
 	}
-	if in.Kind != KindBoost && in.Kind != KindCompanion && in.Kind != KindRental {
-		return Item{}, invalid("商品类型只能是代练、陪玩或租号")
+	if in.Kind != KindBoost && in.Kind != KindCompanion && in.Kind != KindRental && in.Kind != KindSale {
+		return Item{}, invalid("商品类型只能是代练、陪玩、租号或卖号")
 	}
-	if in.Kind == KindRental && in.Account == nil {
-		return Item{}, invalid("请填写出租的游戏账号和密码")
+	if hasAccount(in.Kind) && in.Account == nil {
+		return Item{}, invalid("请填写游戏账号和密码")
 	}
 	ms := s.m.cfg.Market.Service()
 	if _, err := ms.TenantShop(ctx, tenantID, in.ShopID); err != nil {
@@ -142,16 +156,16 @@ func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput)
 	var id int64
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO boost_items (tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, title, description,
+			`INSERT INTO boost_items (tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents, title, description,
 			   step_prices, hours_per_step, require_account, active, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			tenantID, in.ShopID, in.GameID, in.Kind, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.Title, in.Description,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			tenantID, in.ShopID, in.GameID, in.Kind, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.PriceCents, in.Title, in.Description,
 			prices, in.HoursPerStep, in.RequireAccount, in.Active, now, now)
 		if err != nil {
 			return err
 		}
 		id, _ = res.LastInsertId()
-		if in.Kind != KindRental {
+		if !hasAccount(in.Kind) {
 			return nil
 		}
 		return s.saveRentalAccount(ctx, tx, uint64(id), *in.Account, now)
@@ -178,14 +192,17 @@ func (s *Service) UpdateItem(ctx context.Context, tenantID, itemID uint64, in It
 	if in.Account != nil && it.Rented {
 		return Item{}, invalid("账号正在出租中，租期结束并验号后再改账号密码")
 	}
+	if it.Sold {
+		return Item{}, invalid("账号已经卖出，不能再修改")
+	}
 	prices, _ := json.Marshal(in.StepPrices)
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.m.now()
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE boost_items SET title = ?, description = ?, step_prices = ?, hour_price_cents = ?, min_hours = ?, max_hours = ?, deposit_cents = ?,
+			`UPDATE boost_items SET title = ?, description = ?, step_prices = ?, hour_price_cents = ?, min_hours = ?, max_hours = ?, deposit_cents = ?, price_cents = ?,
 			   hours_per_step = ?, require_account = ?, active = ?, updated_at = ?
 			 WHERE id = ? AND tenant_id = ?`,
-			in.Title, in.Description, prices, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents,
+			in.Title, in.Description, prices, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.PriceCents,
 			in.HoursPerStep, in.RequireAccount, in.Active, now, itemID, tenantID); err != nil {
 			return err
 		}
@@ -215,7 +232,9 @@ func (s *Service) ListTenantItems(ctx context.Context, tenantID uint64) ([]Item,
 
 // ListShopItems 列出店铺上架中的代练和陪玩商品；gameID 为 0 表示所有游戏。
 func (s *Service) ListShopItems(ctx context.Context, shopID, gameID uint64) ([]Item, error) {
-	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE shop_id = ? AND active AND (? = 0 OR game_id = ?) ORDER BY id`,
+	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE shop_id = ? AND active AND (? = 0 OR game_id = ?)
+		 AND NOT (kind = 'sale' AND EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id
+		   AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding', 'completed'))) ORDER BY id`,
 		shopID, gameID, gameID)
 }
 
