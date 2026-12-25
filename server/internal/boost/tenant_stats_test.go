@@ -15,7 +15,7 @@ func TestTenantStats(t *testing.T) {
 	h.must(200, "buyer", "POST", me(done, "/confirm"), nil)
 	h.must(201, "buyer", "POST", me(done, "/review"), map[string]any{"rating": 4, "content": "不错"})
 	h.paidOrder("buyer2", item, "白银", "黄金") // 20 元，待接单
-	h.order("buyer", item, "白银", "黄金")     // 没付款，不算
+	h.order("buyer", item, "白银", "黄金")      // 没付款，不算
 
 	h.must(403, "ownerA", "GET", "/admin/tenant-stats", nil)
 	h.must(400, "admin", "GET", "/admin/tenant-stats?days=1", nil)
