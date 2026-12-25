@@ -655,6 +655,21 @@ paths:
       parameters: [{$ref: '#/components/parameters/ID'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /me/boost-orders/{id}/messages:
+    get:
+      tags: [代练-买家]
+      summary: 订单消息，按时间正序。不带 after 返回最近 100 条，带 after 返回这条之后的（最多 100 条），用来轮询
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
+      responses:
+        '200': {$ref: '#/components/responses/MessagePage'}
+    post:
+      tags: [代练-买家]
+      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/MessageInput'}
+      responses:
+        '201': {description: 发出的消息, content: {application/json: {schema: {$ref: '#/components/schemas/BoostMessage'}}}}
+        '409': {description: 订单未付款、已关闭，或结束超过 7 天}
   /booster/orders/{id}/start:
     post:
       tags: [代练-打手]
@@ -670,6 +685,21 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/Evidence'}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/orders/{id}/messages:
+    get:
+      tags: [代练-打手]
+      summary: 订单消息，按时间正序。不带 after 返回最近 100 条，带 after 返回这条之后的（最多 100 条），用来轮询（只能看自己接的单）
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
+      responses:
+        '200': {$ref: '#/components/responses/MessagePage'}
+    post:
+      tags: [代练-打手]
+      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/MessageInput'}
+      responses:
+        '201': {description: 发出的消息, content: {application/json: {schema: {$ref: '#/components/schemas/BoostMessage'}}}}
+        '409': {description: 订单未付款、已关闭，或结束超过 7 天}
 
   # ---------- 支付 ----------
   /pay/products:
@@ -1101,6 +1131,21 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/boost-orders/{id}/messages:
+    get:
+      tags: [租户后台]
+      summary: 订单消息，按时间正序。不带 after 返回最近 100 条，带 after 返回这条之后的（最多 100 条），用来轮询（staff，店铺成员发的都显示为“店铺”）
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
+      responses:
+        '200': {$ref: '#/components/responses/MessagePage'}
+    post:
+      tags: [租户后台]
+      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/MessageInput'}
+      responses:
+        '201': {description: 发出的消息, content: {application/json: {schema: {$ref: '#/components/schemas/BoostMessage'}}}}
+        '409': {description: 订单未付款、已关闭，或结束超过 7 天}
   /console/tenants/{tid}/wallet:
     get:
       tags: [租户后台]
@@ -1341,6 +1386,13 @@ paths:
                 images: {type: array, items: {type: string}}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /admin/boost-orders/{id}/messages:
+    get:
+      tags: [平台后台]
+      summary: 订单消息，按时间正序。不带 after 返回最近 100 条，带 after 返回这条之后的（最多 100 条），用来轮询（只读，处理申诉时看）
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
+      responses:
+        '200': {$ref: '#/components/responses/MessagePage'}
   /admin/export:
     get:
       tags: [平台后台]
@@ -1540,6 +1592,11 @@ components:
     BeforeID: {name: before_id, in: query, schema: {type: integer}, description: 翻页：上一页最后一条的 id}
     Limit: {name: limit, in: query, schema: {type: integer}}
 
+    MessageAfter:
+      name: after
+      in: query
+      schema: {type: integer}
+      description: 只返回 id 大于它的消息
   requestBodies:
     Login:
       required: true
@@ -1613,7 +1670,25 @@ components:
               require_account: {type: boolean}
               active: {type: boolean}
 
+    MessageInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              content: {type: string, description: 最多 500 字；和图片至少有一个}
+              images: {type: array, items: {type: string}, description: 最多 3 张，用途 evidence 上传}
   responses:
+    MessagePage:
+      description: 订单消息
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/BoostMessage'}}
+              open: {type: boolean, description: 现在还能不能发消息}
     AuditLogs:
       description: 操作日志，新的在前；actions 是操作代码到中文名
       content:
@@ -1747,6 +1822,14 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    BoostMessage:
+      type: object
+      properties:
+        id: {type: integer}
+        sender_role: {type: string, enum: [buyer, booster, shop]}
+        content: {type: string}
+        images: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
     WebhookSettings:
       type: object
       properties:

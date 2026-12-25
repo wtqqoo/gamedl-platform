@@ -168,6 +168,19 @@ export interface BoostOrderDetail extends BoostOrder {
   events: BoostEvent[]
 }
 
+// 订单消息：买家、打手（陪玩师）、店铺在订单里沟通，平台只读
+export interface OrderMessage {
+  id: number
+  sender_role: 'buyer' | 'booster' | 'shop'
+  content: string
+  images: string[]
+  created_at: string
+}
+export interface MessagePage {
+  items: OrderMessage[]
+  open: boolean // 还能不能发（付款后到订单结束后 7 天）
+}
+
 export interface Wallet {
   pending_cents: number
   available_cents: number
@@ -326,6 +339,9 @@ export function tenantApi(tid: number) {
       request<BoostOrder>(`${t}/boost-orders/${id}/claim-deposit`, { method: 'POST', body: { amount_cents, note, images } }),
     refund: (id: number, amount_cents: number, note: string, images: string[] = []) =>
       request<BoostOrder>(`${t}/boost-orders/${id}/refund`, { method: 'POST', body: { amount_cents, note, images } }),
+    messages: (id: number, after = 0) => request<MessagePage>(`${t}/boost-orders/${id}/messages${qs({ after: after || undefined })}`),
+    sendMessage: (id: number, content: string, images: string[] = []) =>
+      request<OrderMessage>(`${t}/boost-orders/${id}/messages`, { method: 'POST', body: { content, images } }),
 
     items: () => items(request<{ items: BoostItem[] }>(`${t}/boost-items`)),
     createItem: (body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items`, { method: 'POST', body }),
@@ -421,6 +437,7 @@ export const adminApi = {
 
   orders: (q: OrderQuery, before?: number) => orderPage(request(`/admin/boost-orders${orderQS(q, before)}`)),
   order: (id: number) => request<BoostOrderDetail>(`/admin/boost-orders/${id}`),
+  messages: (id: number, after = 0) => request<MessagePage>(`/admin/boost-orders/${id}/messages${qs({ after: after || undefined })}`),
   resolve: (id: number, refund_cents: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note, images } }),
 

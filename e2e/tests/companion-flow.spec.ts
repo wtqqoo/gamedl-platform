@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { BUYER_WEB, CONSOLE, PASSWORD, USERS, buyerAppAs, consoleAs, modalConfirm, uniInput, visible } from './helpers'
 
-// 陪玩：买家选时长下单付款 → 陪玩师接单、开始陪玩、结束陪玩 → 买家确认完成 → 店主在后台看到订单和陪玩商品。
+// 陪玩：买家选时长下单付款 → 陪玩师接单，和买家在订单消息里约时间 → 开始陪玩、结束陪玩 → 买家确认完成
+// → 店主在后台看到订单、订单消息并回复，以及陪玩商品。
 // 演示数据里有一个每小时 30 元、一次 1 到 6 小时的陪玩商品（server/cmd/server/seed.go）。
 
 // 设置 SHOTS=目录 时顺便截图，给人看页面效果用
@@ -50,6 +51,27 @@ test('陪玩下单到完成', async ({ browser }) => {
   await expect(booster.getByText('待开始').first()).toBeVisible()
   await expect(booster.getByText('联系买家')).toBeVisible()
   await shot(booster, 'task-before-start')
+
+  // ---------- 订单消息：陪玩师和买家约时间 ----------
+  const chat = (p: Page) => p.locator('#chat:visible')
+  await expect(chat(booster)).toContainText('可以在这里和买家约时间')
+  await uniInput(booster, '输入消息').fill('你好，我是陪玩师阿强，8 点在游戏里加你')
+  await chat(booster).locator('.btn', { hasText: '发送' }).click()
+  await expect(chat(booster)).toContainText('我 ·')
+  await buyer.reload()
+  await expect(chat(buyer)).toContainText('陪玩师 ·')
+  await expect(chat(buyer)).toContainText('8 点在游戏里加你')
+  await uniInput(buyer, '输入消息').fill('好的，我游戏 ID 是 小李')
+  await chat(buyer).locator('.btn', { hasText: '发送' }).click()
+  await expect(chat(buyer)).toContainText('我游戏 ID 是 小李')
+  await expect(uniInput(buyer, '输入消息')).toHaveValue('') // 发出后清空输入框
+  await chat(buyer).scrollIntoViewIfNeeded()
+  await shot(buyer, 'chat-buyer')
+  // 陪玩师这边不用刷新，几秒内自动收到
+  await expect(chat(booster)).toContainText('买家 ·', { timeout: 10_000 })
+  await expect(chat(booster)).toContainText('我游戏 ID 是 小李')
+  await chat(booster).scrollIntoViewIfNeeded()
+  await shot(booster, 'chat-booster')
   await visible(booster, '.btn', '开始陪玩').click()
   await modalConfirm(booster).click()
   await expect(booster.getByText('陪玩中').first()).toBeVisible()
@@ -76,6 +98,21 @@ test('陪玩下单到完成', async ({ browser }) => {
   await expect(owner.getByRole('cell', { name: '王者荣耀陪玩' }).first()).toBeVisible()
   await expect(owner.getByRole('cell', { name: '3 小时' }).first()).toBeVisible()
   await shot(owner, 'console-orders')
+
+  // 店主在订单详情里看到消息，以店铺身份回复
+  await owner.getByRole('row', { name: /王者荣耀陪玩/ }).first().getByRole('button', { name: '详情' }).click()
+  const drawer = owner.locator('.ant-drawer', { hasText: '订单消息' })
+  await expect(drawer).toContainText('订单消息')
+  await expect(drawer).toContainText('8 点在游戏里加你')
+  await expect(drawer).toContainText('我游戏 ID 是 小李')
+  await drawer.getByPlaceholder('以店铺身份回复').fill('玩得开心的话记得给个好评')
+  await drawer.getByRole('button', { name: '发 送' }).click()
+  await expect(drawer.locator('.order-msg').last()).toContainText('店铺 ·')
+  await owner.waitForTimeout(500)
+  await shot(owner, 'console-chat')
+  await owner.keyboard.press('Escape')
+  await buyer.reload()
+  await expect(chat(buyer)).toContainText('玩得开心的话记得给个好评')
   await owner.goto(`${CONSOLE}/t/1/items`)
   const row = owner.getByRole('row', { name: /王者荣耀陪玩开黑/ })
   await expect(row).toContainText('¥30 每小时')

@@ -49,6 +49,7 @@
             <text v-else class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
           </view>
 
+          <OrderChat v-if="o.status !== 'pending_payment' && o.status !== 'closed'" :order-id="o.id" as="buyer" :kind="o.kind" :status="o.status" />
           <Timeline :events="o.events || []" />
         </view>
 
@@ -97,11 +98,12 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Timeline from '@/components/Timeline.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
+import OrderChat from '@/components/OrderChat.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
 import { dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
-import { toastError } from '@/utils/request'
+import { ApiError, toastError } from '@/utils/request'
 import { cancelOrder, confirmOrder, returnRental } from '@/utils/actions'
 
 const id = ref(0)
@@ -235,6 +237,11 @@ async function load() {
   try {
     o.value = await api.myOrder(id.value)
   } catch (e) {
+    // 打手点开的是自己接的单的通知（例如买家发来消息），转到打手工作台的订单页
+    if (e instanceof ApiError && e.status === 404 && (await api.task(id.value).then(() => true, () => false))) {
+      uni.redirectTo({ url: '/pages/booster/task?id=' + id.value })
+      return
+    }
     toastError(e)
   } finally {
     loading.value = false
