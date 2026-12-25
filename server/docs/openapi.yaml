@@ -1303,6 +1303,37 @@ paths:
                         unsettled_cents: {type: integer}
                         settled_cents: {type: integer}
                         last_settled_at: {type: string, format: date-time, nullable: true}
+  /console/tenants/{tid}/booster-stats:
+    get:
+      tags: [租户后台]
+      summary: 每个打手最近几天的接单表现：完成单数、准时交付、评价和申诉，完成多的在前（admin）
+      parameters:
+        - {$ref: '#/components/parameters/TID'}
+        - {name: days, in: query, schema: {type: integer, enum: [7, 30, 90], default: 30}}
+      responses:
+        '200':
+          description: 打手表现
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        booster_id: {type: integer}
+                        nickname: {type: string}
+                        active: {type: integer, description: 现在手上的单（代练中、待验收）}
+                        completed: {type: integer, description: 期间完成的订单}
+                        timed: {type: integer, description: 其中有承诺时间的代练、陪玩单}
+                        on_time: {type: integer, description: 其中在承诺时间内交付的}
+                        reviews: {type: integer}
+                        avg_rating: {type: number}
+                        bad_reviews: {type: integer, description: 3 星及以下}
+                        disputed: {type: integer, description: 期间被申诉的订单}
   /console/tenants/{tid}/booster-earnings/{bid}/orders:
     get:
       tags: [租户后台]
