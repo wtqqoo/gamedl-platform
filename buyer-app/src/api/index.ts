@@ -180,6 +180,7 @@ export interface Booster {
   avatar_url: string
   intro: string
   listed: boolean // 主页公开在店铺页，接受买家点名
+  online_until: string | null // 在线（接单中）到这个时间，空或已过表示不在线
 }
 
 // 店铺页上展示的陪玩师
@@ -191,6 +192,7 @@ export interface Companion {
   completed: number
   rating_avg: number
   rating_count: number
+  online: boolean // 打手点了“开始接单”，列表里排前面
 }
 
 // 打手收入：店铺到手（实收扣掉平台抽佣）× 接单时的分成比例；店铺线下打款后登记结算
@@ -383,6 +385,8 @@ export const api = {
   myEarnings: () => request<MyEarnings>('/booster/earnings'),
   setProfile: (data: { avatar_url: string; intro: string; listed: boolean }) =>
     request<Booster>('/booster/profile', { method: 'PUT', data }),
+  // 开始或停止接单（陪玩师在线状态），开始后 8 小时自动下线
+  setOnline: (online: boolean) => request<Booster>('/booster/online', { method: 'PUT', data: { online } }),
   start: (id: number) => request<BoostOrder>(`/booster/orders/${id}/start`, { method: 'POST', data: {} }),
   deliver: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/deliver`, { method: 'POST', data: { note, images } }),

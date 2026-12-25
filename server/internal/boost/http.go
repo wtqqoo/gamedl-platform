@@ -57,6 +57,7 @@ import (
 //	POST /booster/orders/:id/messages {content, images}  给买家发消息
 //	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算（见 earnings.go）
 //	PUT  /booster/profile {avatar_url, intro, listed} 修改我的陪玩师主页，listed 公开到店铺页、接受点名
+//	PUT  /booster/online {online}                     开始或停止接单（陪玩师在线状态，8 小时后自动下线）
 //
 // 租户后台（/console/tenants/:tid 下）：
 //
@@ -127,6 +128,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
 	bg.GET("/earnings", m.handleMyEarnings)
 	bg.PUT("/profile", m.handleSetProfile)
+	bg.PUT("/online", m.handleSetOnline)
 
 	mk := m.cfg.Market
 	con := mk.ConsoleGroup(r)

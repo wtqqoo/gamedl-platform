@@ -30,6 +30,13 @@
           </view>
           <text class="t14 accent">{{ booster.listed ? '编辑' : '去设置' }} ›</text>
         </view>
+        <view v-if="booster.listed" class="surface profile">
+          <view class="col grow" style="gap: 2px">
+            <text class="t14 b">{{ online ? '接单中' : '休息中' }}</text>
+            <text class="t12 muted">{{ online ? `买家能看到你“在线”，排在前面；${offAt} 自动下线` : '开始接单后，买家能看到你在线，8 小时后自动下线' }}</text>
+          </view>
+          <switch class="online-switch" :checked="online" :disabled="switching" color="#30A46C" @change="toggleOnline" />
+        </view>
         <view class="seg-tabs">
           <view v-for="t in TABS" :key="t.key" class="seg-tab press" :class="{ on: tab === t.key }" @tap="switchTab(t.key)">
             <text>{{ t.text }}</text>
@@ -91,6 +98,29 @@ const TABS = [
 type Tab = (typeof TABS)[number]['key']
 
 const booster = ref<Booster | null>(null)
+// 陪玩师在线状态：到 online_until 之前算在线
+const now = ref(Date.now())
+const online = computed(() => !!booster.value?.online_until && new Date(booster.value.online_until).getTime() > now.value)
+const offAt = computed(() => {
+  const t = booster.value?.online_until ? new Date(booster.value.online_until) : null
+  return t ? `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : ''
+})
+const switching = ref(false)
+async function toggleOnline(e: Event) {
+  const want = !!(e as unknown as { detail: { value: boolean } }).detail.value
+  if (switching.value) return
+  switching.value = true
+  try {
+    booster.value = await api.setOnline(want)
+    now.value = Date.now()
+    uni.showToast({ title: online.value ? '已开始接单' : '已休息', icon: 'none' })
+  } catch (err) {
+    toastError(err)
+    booster.value = booster.value ? { ...booster.value } : null // 让开关回到原来的状态
+  } finally {
+    switching.value = false
+  }
+}
 const checking = ref(true)
 const loading = ref(true)
 const tab = ref<Tab>('pool')
@@ -129,6 +159,7 @@ async function load() {
   if (!requireLogin()) return
   try {
     booster.value = (await api.myTenants()).booster // 每次进来都刷新：主页可能刚改过
+    now.value = Date.now()
   } catch (e) {
     toastError(e)
   } finally {
