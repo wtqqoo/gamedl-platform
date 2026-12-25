@@ -23,6 +23,8 @@ type DashboardDay struct {
 	RefundCents     int64  `json:"refund_cents"`
 	CommissionCents int64  `json:"commission_cents"`
 	IncomeCents     int64  `json:"income_cents"` // 商家看板才有：订单完成后扣掉抽佣进可提现的钱
+	Views           int    `json:"views"`        // 店铺页浏览数
+	Visitors        int    `json:"visitors"`     // 店铺页访客数（同一访客同一店铺一天算一个）
 }
 
 type DashboardTotals struct {
@@ -35,6 +37,8 @@ type DashboardTotals struct {
 	Completed         int   `json:"completed"` // 期间完成的订单
 	WithdrawPaidCents int64 `json:"withdraw_paid_cents"`
 	WithdrawPaidCount int   `json:"withdraw_paid_count"`
+	Views             int   `json:"views"`
+	Visitors          int   `json:"visitors"` // 每天的访客数相加
 }
 
 type DashboardTenant struct {
@@ -137,7 +141,18 @@ func (s *Service) Dashboard(ctx context.Context, days int, tenantID uint64) (Das
 			day.IncomeCents = v
 		}
 	}
+	visits, err := s.visitsDaily(ctx, tenantID, d.From)
+	if err != nil {
+		return d, err
+	}
+	for date, v := range visits {
+		if day := byDate[date]; day != nil {
+			day.Views, day.Visitors = v[0], v[1]
+		}
+	}
 	for _, day := range d.Daily {
+		d.Totals.Views += day.Views
+		d.Totals.Visitors += day.Visitors
 		d.Totals.Orders += day.Orders
 		d.Totals.GMVCents += day.GMVCents
 		d.Totals.RefundCents += day.RefundCents

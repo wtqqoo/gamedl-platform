@@ -506,6 +506,23 @@ paths:
                 type: object
                 properties:
                   ratings: {type: object, additionalProperties: {$ref: '#/components/schemas/ReviewSummary'}}
+  /market/shops/{slug}/visit:
+    post:
+      tags: [大市场]
+      summary: 买家打开店铺页时上报一次，记店铺访客（商家经营看板里看）。同一访客同一店铺一天最多算 20 次浏览
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                visitor: {type: string, minLength: 8, maxLength: 64, description: 买家 App 在本机生成的随机 ID；不传或不合格时用 IP 和浏览器标识}
+      responses:
+        '204': {description: 已记录}
+        '404': {$ref: '#/components/responses/Error'}
   /market/shops/{slug}/boost-items:
     get:
       tags: [大市场]
@@ -2200,6 +2217,8 @@ components:
             completed: {type: integer}
             withdraw_paid_cents: {type: integer}
             withdraw_paid_count: {type: integer}
+            views: {type: integer, description: 店铺页浏览数}
+            visitors: {type: integer, description: 店铺页访客数（每天去重后相加）}
         daily:
           type: array
           description: 每天一条，没有数据的日子也有（全是 0）
@@ -2212,6 +2231,8 @@ components:
               refund_cents: {type: integer}
               commission_cents: {type: integer}
               income_cents: {type: integer}
+              views: {type: integer}
+              visitors: {type: integer, description: 同一访客同一店铺一天算一个}
         top_tenants:
           type: array
           description: 成交额前 10 的商家

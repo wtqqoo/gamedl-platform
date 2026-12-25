@@ -87,6 +87,7 @@ import { kindName } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { toastError } from '@/utils/request'
 import { openItem } from '@/utils/actions'
+import { visitorId } from '@/utils/visitor'
 
 const slug = ref('')
 const shop = ref<Shop | null>(null)
@@ -142,6 +143,7 @@ onLoad(async (q) => {
   try {
     const r = await api.shop(slug.value)
     shop.value = r.shop
+    api.shopVisit(slug.value, visitorId()).catch(() => {}) // 访客统计，失败不影响逛店
     games.value = (r.games || []).filter((g) => g.boost_enabled || g.companion_enabled || g.rental_enabled || g.sale_enabled)
     uni.setNavigationBarTitle({ title: r.shop.name })
     const want = String(q?.game || '')
