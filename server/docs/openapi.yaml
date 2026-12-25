@@ -551,6 +551,56 @@ paths:
                                 name: {type: string}
                                 logo_url: {type: string}
                                 rating: {$ref: '#/components/schemas/ReviewSummary'}
+  /market/search:
+    get:
+      tags: [大市场]
+      summary: 全站搜索。游戏按名称或代码、店铺按名称或简介、商品按标题或介绍匹配；游戏和店铺只在第一页返回，翻页只翻商品
+      security: []
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 32}}
+        - {name: kind, in: query, schema: {type: string, enum: [boost, companion, rental, sale]}, description: 只搜这项业务的商品，不传为全部}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 20, maximum: 50}}
+      responses:
+        '200':
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  games: {type: array, items: {$ref: '#/components/schemas/Game'}}
+                  shops:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer}
+                        slug: {type: string}
+                        name: {type: string}
+                        intro: {type: string}
+                        logo_url: {type: string}
+                        rating: {$ref: '#/components/schemas/ReviewSummary'}
+                        games: {type: array, items: {type: string}, description: 开通的游戏名}
+                  has_more: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/BoostItem'}
+                        - type: object
+                          properties:
+                            game_code: {type: string}
+                            game_name: {type: string}
+                            shop:
+                              type: object
+                              properties:
+                                slug: {type: string}
+                                name: {type: string}
+                                logo_url: {type: string}
+                                rating: {$ref: '#/components/schemas/ReviewSummary'}
+        '400': {$ref: '#/components/responses/Error'}
   /market/boost/quote:
     post:
       tags: [大市场]

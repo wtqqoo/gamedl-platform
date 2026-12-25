@@ -105,6 +105,12 @@
       }
     },
     {
+      "path": "pages/search/search",
+      "style": {
+        "navigationBarTitleText": "搜索"
+      }
+    },
+    {
       "path": "pages/legal/legal",
       "style": {
         "navigationBarTitleText": "用户协议"

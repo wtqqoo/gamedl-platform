@@ -66,6 +66,29 @@ export interface MarketItem extends BoostItem {
   shop: { slug: string; name: string; logo_url: string; rating: ReviewSummary }
 }
 
+// 全站搜索的结果：游戏和店铺只在第一页有
+export interface SearchShop {
+  id: number
+  slug: string
+  name: string
+  intro: string
+  logo_url: string
+  rating: ReviewSummary
+  games: string[]
+}
+
+export interface SearchItem extends MarketItem {
+  game_code: string
+  game_name: string
+}
+
+export interface SearchResult {
+  games: Game[]
+  shops: SearchShop[]
+  items: SearchItem[]
+  has_more: boolean
+}
+
 export interface Quote {
   from_rank: string
   to_rank: string
@@ -312,6 +335,12 @@ export const api = {
   // 大市场
   games: () => request<{ items: Game[] }>('/market/games', { auth: false }),
   gameShops: (code: string) => request<{ game: Game; items: Shop[] }>(`/market/games/${encodeURIComponent(code)}/shops`, { auth: false }),
+  // 全站搜索游戏、店铺和商品；kind 为空时搜全部业务的商品
+  search: (q: string, kind = '', offset = 0, limit = 20) =>
+    request<SearchResult>(
+      `/market/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}` + (kind ? `&kind=${kind}` : ''),
+      { auth: false },
+    ),
   // 跨店铺逛某个游戏的陪玩、租号或买号；sort 为空时新发布的在前
   browse: (code: string, q: { kind: ItemKind; sort?: string; q?: string; offset?: number; limit?: number }) =>
     request<{ items: MarketItem[]; has_more: boolean }>(
