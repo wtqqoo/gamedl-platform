@@ -193,6 +193,11 @@ export interface Companion {
   rating_count: number
 }
 
+// 首页陪玩分栏里跨店铺的陪玩师，带上点名下单要用的陪玩商品（所在商家这个游戏最便宜的）
+export interface CompanionListing extends Companion {
+  item: MarketItem
+}
+
 // 打手收入：店铺到手（实收扣掉平台抽佣）× 接单时的分成比例；店铺线下打款后登记结算
 export interface EarningOrder {
   id: number
@@ -346,6 +351,12 @@ export const api = {
   }) => request<BoostOrder>('/market/boost/orders', { method: 'POST', data }),
   shopCompanions: (slug: string) =>
     request<{ items: Companion[] }>(`/market/shops/${encodeURIComponent(slug)}/companions`, { auth: false }),
+  // 跨店铺找某个游戏的陪玩师；sort 为空时完成单多的在前，rating 按评分，price_asc 按价格
+  gameCompanions: (code: string, sort = '', offset = 0, limit = 20) =>
+    request<{ items: CompanionListing[]; has_more: boolean }>(
+      `/market/games/${encodeURIComponent(code)}/companions?offset=${offset}&limit=${limit}` + (sort ? `&sort=${sort}` : ''),
+      { auth: false },
+    ),
   // 倒序翻页，status 可以传多个；counts 是各状态的订单数
   myOrders: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before)),
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),

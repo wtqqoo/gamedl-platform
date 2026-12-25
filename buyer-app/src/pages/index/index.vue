@@ -32,6 +32,26 @@
       </view>
 
       <view v-if="game && biz !== 'boost'" class="col" style="gap: 12px">
+        <!-- 陪玩：先列各店公开主页的陪玩师，点人直接进下单页并选好 Ta -->
+        <view v-if="biz === 'companion' && !keyword.trim() && companions.length" class="col" style="gap: 12px; margin-bottom: 12px">
+          <view class="row between" style="padding: 0 4px">
+            <text class="tl b">{{ game.name }}陪玩师</text>
+            <text v-if="companionsMore || companions.length > COMPANION_PREVIEW" class="t14 muted press" @tap="showAllCompanions = !showAllCompanions">
+              {{ showAllCompanions ? '收起' : '查看全部' }}
+            </text>
+          </view>
+          <view class="companions">
+            <CompanionCard
+              v-for="c in shownCompanions"
+              :key="c.id"
+              :c="c"
+              :sub="`${c.item.shop.name} · ¥${yuan(c.item.hour_price_cents)}/小时`"
+              action="点 Ta ›"
+              @pick="pickCompanion(c)"
+            />
+          </view>
+          <view v-if="showAllCompanions && companionsMore" class="more t14 press" @tap="loadCompanions(true)">加载更多陪玩师</view>
+        </view>
         <view class="row between" style="padding: 0 4px; gap: 12px; flex-wrap: wrap">
           <text class="tl b">{{ game.name }}{{ bizLabel }}</text>
           <view class="row" style="gap: 8px">
@@ -101,8 +121,10 @@ import AppShell from '@/components/AppShell.vue'
 import Assurance from '@/components/Assurance.vue'
 import Icon from '@/components/Icon.vue'
 import ItemCard from '@/components/ItemCard.vue'
+import CompanionCard from '@/components/CompanionCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
-import { api, type Game, type MarketItem, type ReviewSummary, type Shop } from '@/api'
+import { api, type CompanionListing, type Game, type MarketItem, type ReviewSummary, type Shop } from '@/api'
+import { yuan } from '@/utils/format'
 import { openItem } from '@/utils/actions'
 import { auth } from '@/utils/auth'
 import { go, switchTab } from '@/utils/nav'
@@ -166,11 +188,43 @@ function pickBiz(b: Biz) {
   sort.value = ''
   items.value = []
   loadItems()
+  if (b === 'companion') loadCompanions()
 }
 
 function pickSort(key: string) {
   sort.value = key
   loadItems()
+}
+
+// 跨店铺的陪玩师：首页先露几位，“查看全部”展开并可以往下翻
+const COMPANION_PREVIEW = 4
+const companions = ref<CompanionListing[]>([])
+const companionsMore = ref(false)
+const showAllCompanions = ref(false)
+let companionSeq = 0
+const shownCompanions = computed(() => (showAllCompanions.value ? companions.value : companions.value.slice(0, COMPANION_PREVIEW)))
+
+async function loadCompanions(more = false) {
+  const code = gameCode.value
+  if (!code) return
+  const seq = ++companionSeq
+  if (!more) {
+    companions.value = []
+    companionsMore.value = false
+    showAllCompanions.value = false
+  }
+  try {
+    const r = await api.gameCompanions(code, '', more ? companions.value.length : 0)
+    if (seq !== companionSeq) return
+    companions.value = more ? [...companions.value, ...r.items] : r.items
+    companionsMore.value = r.has_more
+  } catch {
+    // 陪玩师只是个入口，取不到不影响下面的商品列表
+  }
+}
+
+function pickCompanion(c: CompanionListing) {
+  go(`/pages/order/companion?slug=${encodeURIComponent(c.item.shop.slug)}&item=${c.item.id}&booster=${c.id}`)
 }
 
 // 搜索词停顿一下再查
@@ -194,6 +248,7 @@ async function pickGame(code: string) {
   gameCode.value = code
   items.value = []
   loadItems()
+  if (biz.value === 'companion') loadCompanions()
   loading.value = true
   try {
     shops.value = (await api.gameShops(code)).items || []
@@ -369,6 +424,21 @@ function scrollToShops() {
   align-self: center;
   padding: 8px 20px;
   color: var(--s11);
+}
+.companions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 768px) {
+  .companions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .companions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .shop {
   padding: 12px 16px;

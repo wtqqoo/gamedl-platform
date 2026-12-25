@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -105,4 +106,108 @@ func (m *Module) handleSetProfile(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, b)
+}
+
+// ---------- 跨店铺找陪玩师 ----------
+
+// CompanionListing 是首页陪玩分栏里的一位陪玩师：带上 Ta 所在店铺里这个游戏最便宜的陪玩商品，点了直接用它下单。
+type CompanionListing struct {
+	Companion
+	Item MarketItem `json:"item"`
+}
+
+type CompanionPage struct {
+	Items   []CompanionListing `json:"items"`
+	HasMore bool               `json:"has_more"`
+}
+
+// GameCompanions 列出某个游戏所有可下陪玩单的店铺里公开了主页的陪玩师。
+// 一个商家有多个店铺或多个陪玩商品时，用这个游戏最便宜的那个（同价取先发布的）。
+// sort 为空时完成单多的在前；rating 按评分（没评价的排后面）；price_asc 按每小时价格从低到高。
+func (s *Service) GameCompanions(ctx context.Context, gameID uint64, sort string, offset, limit int) (CompanionPage, error) {
+	order := `t.completed DESC, t.id`
+	switch sort {
+	case "":
+	case "rating":
+		order = `t.rating_count > 0 DESC, t.rating_avg DESC, t.completed DESC, t.id`
+	case "price_asc":
+		order = `i.hour_price_cents, t.completed DESC, t.id`
+	default:
+		return CompanionPage{}, invalid("排序方式不正确")
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	offset = max(offset, 0)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.nickname, t.avatar_url, t.intro, t.completed, t.rating_avg, t.rating_count, t.item_id
+FROM (SELECT d.id, d.nickname, d.avatar_url, d.intro,
+  (SELECT COUNT(*) FROM boost_orders o WHERE o.booster_id = d.id AND o.kind = 'companion' AND o.status = 'completed') AS completed,
+  IFNULL((SELECT AVG(r.rating) FROM boost_reviews r JOIN boost_orders o ON o.id = r.order_id WHERE o.booster_id = d.id AND o.kind = 'companion'), 0) AS rating_avg,
+  (SELECT COUNT(*) FROM boost_reviews r JOIN boost_orders o ON o.id = r.order_id WHERE o.booster_id = d.id AND o.kind = 'companion') AS rating_count,
+  (SELECT i.id FROM boost_items i
+     JOIN shops s ON s.id = i.shop_id
+     JOIN shop_games sg ON sg.shop_id = i.shop_id AND sg.game_id = i.game_id
+    WHERE i.tenant_id = d.tenant_id AND i.game_id = ? AND i.kind = 'companion' AND i.active AND sg.companion_enabled AND `+market.VisibleShopSQL+`
+    ORDER BY i.hour_price_cents, i.id LIMIT 1) AS item_id
+FROM boosters d WHERE d.status = 'active' AND d.listed) t
+JOIN boost_items i ON i.id = t.item_id
+ORDER BY `+order+` LIMIT ? OFFSET ?`, gameID, limit+1, offset)
+	if err != nil {
+		return CompanionPage{}, err
+	}
+	defer rows.Close()
+	page := CompanionPage{Items: []CompanionListing{}}
+	itemIDs := []uint64{}
+	for rows.Next() {
+		var l CompanionListing
+		var itemID uint64
+		if err := rows.Scan(&l.ID, &l.Nickname, &l.AvatarURL, &l.Intro, &l.Completed, &l.RatingAvg, &l.Ratings, &itemID); err != nil {
+			return CompanionPage{}, err
+		}
+		page.Items = append(page.Items, l)
+		itemIDs = append(itemIDs, itemID)
+	}
+	if err := rows.Err(); err != nil {
+		return CompanionPage{}, err
+	}
+	rows.Close()
+	if len(page.Items) > limit {
+		page.Items, itemIDs, page.HasMore = page.Items[:limit], itemIDs[:limit], true
+	}
+	items := make([]MarketItem, len(itemIDs))
+	for i, id := range itemIDs {
+		it, err := s.GetItem(ctx, id)
+		if err != nil {
+			return CompanionPage{}, err
+		}
+		items[i] = MarketItem{Item: it}
+	}
+	if err := s.attachShops(ctx, items); err != nil {
+		return CompanionPage{}, err
+	}
+	for i := range page.Items {
+		page.Items[i].Item = items[i]
+	}
+	return page, nil
+}
+
+// GET /market/games/:code/companions?sort=&offset=&limit= → CompanionPage
+func (m *Module) handleGameCompanions(c *gin.Context) {
+	ctx := c.Request.Context()
+	g, err := m.cfg.Market.Service().GetGameByCode(ctx, c.Param("code"))
+	if err == nil && !g.Active {
+		err = ErrNotFound
+	}
+	if err != nil {
+		writeErr(c, mapErr(err))
+		return
+	}
+	offset, _ := strconv.Atoi(c.Query("offset"))
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	page, err := m.Service().GameCompanions(ctx, g.ID, c.Query("sort"), offset, limit)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, page)
 }

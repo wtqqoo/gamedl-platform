@@ -106,29 +106,37 @@ func (s *Service) Browse(ctx context.Context, q BrowseQuery) (MarketPage, error)
 	if len(page.Items) > q.Limit {
 		page.Items, page.HasMore = page.Items[:q.Limit], true
 	}
+	if err := s.attachShops(ctx, page.Items); err != nil {
+		return MarketPage{}, err
+	}
+	return page, nil
+}
+
+// attachShops 给商品填上所属店铺的名字、头像和评分。
+func (s *Service) attachShops(ctx context.Context, items []MarketItem) error {
 	ms := s.m.cfg.Market.Service()
-	ids := make([]uint64, 0, len(page.Items))
-	for _, it := range page.Items {
+	ids := make([]uint64, 0, len(items))
+	for _, it := range items {
 		ids = append(ids, it.ShopID)
 	}
 	ratings, err := s.ReviewSummaries(ctx, ids)
 	if err != nil {
-		return MarketPage{}, err
+		return err
 	}
 	shops := map[uint64]MarketShop{}
-	for i, it := range page.Items {
+	for i, it := range items {
 		sh, ok := shops[it.ShopID]
 		if !ok {
 			v, err := ms.VisibleShop(ctx, it.ShopID)
 			if err != nil {
-				return MarketPage{}, mapErr(err)
+				return mapErr(err)
 			}
 			sh = MarketShop{Slug: v.Slug, Name: v.Name, LogoURL: v.LogoURL, Rating: ratings[it.ShopID]}
 			shops[it.ShopID] = sh
 		}
-		page.Items[i].Shop = sh
+		items[i].Shop = sh
 	}
-	return page, nil
+	return nil
 }
 
 // handleBrowse 是 GET /market/games/:code/boost-items?kind=&sort=&q=&offset=&limit=
