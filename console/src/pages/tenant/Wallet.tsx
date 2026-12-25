@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { App, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Radio, Row, Statistic, Table, Tabs, Tag, Typography } from 'antd'
 import { useTenant } from '../../layouts/TenantLayout'
 import { api as rootApi, type Wallet } from '../../api'
+import ExportButton from '../../components/ExportButton'
 import { BUCKET, LEDGER_KIND, errMsg, fullTime, yuan } from '../../format'
 import { LoadMore, usePaged } from '../../usePaged'
 
@@ -121,6 +122,7 @@ export default function WalletPage() {
       </Row>
       <Card>
         <Tabs
+          tabBarExtraContent={<ExportButton onExport={api.exportBook} />}
           items={[
             {
               key: 'entries',

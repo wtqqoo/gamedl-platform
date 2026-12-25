@@ -1040,6 +1040,20 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Dashboard'}
+  /console/tenants/{tid}/export:
+    get:
+      tags: [租户后台]
+      summary: 导出对账表（admin）。Excel，四张表：汇总（含期初期末余额）、订单、资金流水、提现
+      description: >-
+        from、to 是北京时间的日期，都含，最多 366 天。订单按付款时间算进期间；结算、抽佣、退款、提现按记账时间算。
+        订单或流水超过 100000 行返回 400。
+      parameters:
+        - {$ref: '#/components/parameters/TID'}
+        - {$ref: '#/components/parameters/ExportFrom'}
+        - {$ref: '#/components/parameters/ExportTo'}
+      responses:
+        '200': {$ref: '#/components/responses/Xlsx'}
+        '400': {description: 日期不对或数据太多}
   /console/tenants/{tid}/webhook:
     get:
       tags: [租户后台]
@@ -1221,6 +1235,18 @@ paths:
                 images: {type: array, items: {type: string}}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /admin/export:
+    get:
+      tags: [平台后台]
+      summary: 导出平台对账表。Excel：汇总、商家汇总、订单（含商家）、提现；带 tenant_id 时导出这个商家的对账表
+      parameters:
+        - {$ref: '#/components/parameters/ExportFrom'}
+        - {$ref: '#/components/parameters/ExportTo'}
+        - {name: tenant_id, in: query, schema: {type: integer}}
+      responses:
+        '200': {$ref: '#/components/responses/Xlsx'}
+        '400': {description: 日期不对或数据太多}
+        '404': {description: 商家不存在}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -1384,6 +1410,8 @@ components:
     bearer: {type: http, scheme: bearer}
 
   parameters:
+    ExportFrom: {name: from, in: query, required: true, description: 开始日期（北京时间，含）, schema: {type: string, format: date}}
+    ExportTo: {name: to, in: query, required: true, description: 结束日期（北京时间，含）, schema: {type: string, format: date}}
     ID: {name: id, in: path, required: true, schema: {type: integer}}
     TID: {name: tid, in: path, required: true, schema: {type: integer}, description: 租户 ID}
     SID: {name: sid, in: path, required: true, schema: {type: integer}, description: 店铺 ID}
@@ -1462,6 +1490,11 @@ components:
               active: {type: boolean}
 
   responses:
+    Xlsx:
+      description: Excel 文件，Content-Disposition 里带文件名
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema: {type: string, format: binary}
     Error:
       description: 出错
       content:
