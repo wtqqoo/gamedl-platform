@@ -1736,6 +1736,58 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MerchantApplication'}
+  /admin/boost-items:
+    get:
+      tags: [平台后台]
+      summary: 全平台商品，新的在前，用来巡查和下架违规商品
+      parameters:
+        - {name: keyword, in: query, schema: {type: string}, description: 搜标题}
+        - {name: kind, in: query, schema: {type: string, enum: [boost, companion, rental, sale]}}
+        - {name: status, in: query, schema: {type: string, enum: [active, blocked]}, description: active 上架中，blocked 被平台下架；不传是全部}
+        - {name: tenant_id, in: query, schema: {type: integer}}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 商品
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AdminItem'}}
+                  has_more: {type: boolean}
+  /admin/boost-items/{id}/block:
+    post:
+      tags: [平台后台]
+      summary: 下架违规商品。商品变成未上架，已经下的订单照常进行；商家能看到原因、能修改，但不能自己重新上架
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 2, maxLength: 200, description: 下架原因，商家能看到}
+      responses:
+        '200':
+          description: 商品
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoostItem'}
+  /admin/boost-items/{id}/unblock:
+    post:
+      tags: [平台后台]
+      summary: 恢复被下架的商品。商品仍是未上架，由商家自己打开
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200':
+          description: 商品
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoostItem'}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -2415,7 +2467,18 @@ components:
         hours_per_step: {type: integer}
         require_account: {type: boolean}
         active: {type: boolean}
+        blocked: {type: boolean, description: 被平台下架，商家不能自己重新上架}
+        blocked_reason: {type: string, description: 平台下架的原因}
         created_at: {type: string, format: date-time}
+    AdminItem:
+      allOf:
+        - $ref: '#/components/schemas/BoostItem'
+        - type: object
+          properties:
+            tenant_name: {type: string}
+            shop_name: {type: string}
+            shop_slug: {type: string}
+            game_name: {type: string}
     Quote:
       type: object
       properties:

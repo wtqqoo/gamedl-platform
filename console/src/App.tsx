@@ -21,6 +21,7 @@ import AdminOrders from './pages/admin/Orders'
 import Withdrawals from './pages/admin/Withdrawals'
 import Tenants from './pages/admin/Tenants'
 import Applications from './pages/admin/Applications'
+import AdminItems from './pages/admin/Items'
 import Games from './pages/admin/Games'
 import Ledger from './pages/admin/Ledger'
 import type { ReactNode } from 'react'
@@ -97,6 +98,7 @@ export default function App() {
           <Route path="withdrawals" element={<Withdrawals />} />
           <Route path="applications" element={<Applications />} />
           <Route path="tenants" element={<Tenants />} />
+          <Route path="items" element={<AdminItems />} />
           <Route path="games" element={<Games />} />
           <Route path="ledger" element={<Ledger />} />
           <Route path="audit" element={<AdminAuditLogs />} />

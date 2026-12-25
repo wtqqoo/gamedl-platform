@@ -143,6 +143,8 @@ export interface BoostItem {
   hours_per_step: number
   require_account: boolean
   active: boolean
+  blocked?: boolean // 被平台下架，商家不能自己重新上架
+  blocked_reason?: string
   created_at: string
 }
 
@@ -508,6 +510,20 @@ export interface MerchantApplication {
   created_at: string
 }
 
+// 平台后台商品列表的一行
+export interface AdminItem extends BoostItem {
+  tenant_name: string
+  shop_name: string
+  shop_slug: string
+  game_name: string
+}
+
+export interface AdminItemQuery {
+  keyword?: string
+  kind?: ItemKind | ''
+  status?: 'active' | 'blocked' | ''
+}
+
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
@@ -525,6 +541,13 @@ export const adminApi = {
   approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
     request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
   rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
+  items: (q: AdminItemQuery, before?: number) =>
+    request<{ items: AdminItem[] | null; has_more: boolean }>(`/admin/boost-items${qs({ ...q, before_id: before })}`).then((r) => ({
+      items: r.items || [],
+      hasMore: r.has_more,
+    })),
+  blockItem: (id: number, reason: string) => request<BoostItem>(`/admin/boost-items/${id}/block`, { method: 'POST', body: { reason } }),
+  unblockItem: (id: number) => request<BoostItem>(`/admin/boost-items/${id}/unblock`, { method: 'POST' }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 

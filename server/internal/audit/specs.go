@@ -167,6 +167,15 @@ var Specs = []Spec{
 		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
 		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
 
+	{Method: "POST", Path: "/admin/boost-items/:id/block", Action: "item.block", Label: "平台下架商品", Target: "boost_item",
+		IDParam: "id", Fields: []string{"reason"},
+		Lookup:  `SELECT tenant_id, title FROM boost_items WHERE id = ?`,
+		Summary: func(d Detail) string { return "下架商品「" + d.Ref + "」：" + d.str("reason") }},
+	{Method: "POST", Path: "/admin/boost-items/:id/unblock", Action: "item.unblock", Label: "恢复商品", Target: "boost_item",
+		IDParam: "id",
+		Lookup:  `SELECT tenant_id, title FROM boost_items WHERE id = ?`,
+		Summary: func(d Detail) string { return "恢复被下架的商品「" + d.Ref + "」" }},
+
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},
