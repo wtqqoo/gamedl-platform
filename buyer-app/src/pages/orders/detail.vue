@@ -49,6 +49,11 @@
             <text v-else class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
           </view>
 
+          <view v-if="o.review" class="surface col" style="padding: 16px; gap: 12px">
+            <text class="t14 b">我的评价</text>
+            <ReviewItem :review="o.review" :show-title="false" />
+          </view>
+
           <Timeline :events="o.events || []" />
         </view>
 
@@ -83,6 +88,8 @@
       @submit="submitDispute"
     />
 
+    <ReviewSheet :show="reviewing" :busy="reviewBusy" @close="reviewing = false" @submit="submitReview" />
+
     <template v-if="o && actions.length" #bar>
       <view v-for="a in actions" :key="a.key" class="btn press grow" :class="a.primary ? 'primary' : ''" style="height: 48px" @tap="run(a.key)">
         {{ a.text }}
@@ -97,8 +104,10 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Timeline from '@/components/Timeline.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
+import ReviewItem from '@/components/ReviewItem.vue'
+import ReviewSheet from '@/components/ReviewSheet.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
-import { dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
+import { canReview as canReviewOrder, dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
 import { toastError } from '@/utils/request'
@@ -114,6 +123,27 @@ let fromPay = false
 let wxAuth = ''
 const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
 const cred = ref<Credential | null>(null)
+const reviewing = ref(false)
+const reviewBusy = ref(false)
+let wantReview = false // 从订单列表点“去评价”进来，加载完自动打开
+
+// 订单完成后 30 天内、还没评价过可以评价
+const canReview = computed(() => !!o.value && canReviewOrder(o.value))
+
+async function submitReview(rating: number, content: string) {
+  if (!o.value) return
+  reviewBusy.value = true
+  try {
+    await api.review(o.value.id, rating, content)
+    reviewing.value = false
+    uni.showToast({ title: '感谢评价', icon: 'success' })
+    load()
+  } catch (e) {
+    toastError(e)
+  } finally {
+    reviewBusy.value = false
+  }
+}
 
 async function showAccount() {
   try {
@@ -219,6 +249,8 @@ const actions = computed(() => {
           { key: 'return', text: '提前归还', primary: true },
         ]
       return [{ key: 'dispute', text: '申请平台介入', primary: false }]
+    case 'completed':
+      return canReview.value ? [{ key: 'review', text: '评价', primary: true }] : []
     case 'delivered':
       if (o.value?.kind === 'rental') return []
       return [
@@ -234,6 +266,8 @@ async function load() {
   if (!id.value) return
   try {
     o.value = await api.myOrder(id.value)
+    if (wantReview && canReview.value) reviewing.value = true
+    wantReview = false
   } catch (e) {
     toastError(e)
   } finally {
@@ -243,6 +277,7 @@ async function load() {
 
 onLoad((q) => {
   id.value = Number(q?.id || 0)
+  wantReview = q?.review === '1'
   fromPay = q?.from === 'pay'
   if (q?.from === 'wxauth') wxAuth = q?.wx_oauth === 'ok' ? 'ok' : 'fail'
   // #ifdef H5
@@ -293,6 +328,9 @@ async function run(key: string) {
     await confirmOrder(v.id, v.kind)
   } else if (key === 'return') {
     if (await returnRental(v.id)) cred.value = null
+  } else if (key === 'review') {
+    reviewing.value = true
+    return
   } else if (key === 'dispute') {
     disputing.value = true
     return

@@ -1,4 +1,4 @@
-import { Descriptions, Flex, Tag, Typography } from 'antd'
+import { Descriptions, Flex, Rate, Tag, Typography } from 'antd'
 import type { BoostOrderDetail } from '../api'
 import { fullTime, kindName, orderSpec, statusOf, yuan } from '../format'
 import OrderTimeline from './OrderTimeline'
@@ -36,6 +36,16 @@ export default function OrderInfo({ order, boosterName, extra = [] }: { order: B
           ...(o.dispute_reason ? [{ label: '申诉理由', children: <Typography.Text type="danger">{o.dispute_reason}</Typography.Text>, span: 2 }] : []),
         ]}
       />
+      {o.review && (
+        <div>
+          <Typography.Title level={5}>买家评价</Typography.Title>
+          <Flex vertical gap={4}>
+            <Rate disabled value={o.review.rating} style={{ fontSize: 14 }} />
+            <span>{o.review.content || '买家没有写内容'}</span>
+            {o.review.reply && <Typography.Text type="secondary">店铺回复：{o.review.reply}</Typography.Text>}
+          </Flex>
+        </div>
+      )}
       <div>
         <Typography.Title level={5}>操作记录</Typography.Title>
         <OrderTimeline events={o.events || []} />
