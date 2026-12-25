@@ -17,15 +17,18 @@ export default function OrderInfo({ order, boosterName, extra = [] }: { order: B
           ...extra,
           { label: '游戏', children: `${o.game_name}${kindName(o.kind)}` },
           { label: '区服', children: o.server || '无' },
-          { label: o.kind === 'companion' ? '时长' : '段位', children: orderSpec(o) },
+          { label: o.kind === 'boost' ? '段位' : '时长', children: orderSpec(o) },
           o.kind === 'companion'
             ? { label: '开始陪玩', children: fullTime(o.started_at) || '未开始' }
-            : { label: '承诺时长', children: `${o.promised_hours} 小时` },
-          { label: '打手', children: o.booster_id ? boosterName || `#${o.booster_id}` : '未分配' },
+            : o.kind === 'rental'
+              ? { label: '租金 / 押金', children: `${yuan(o.amount_cents - o.deposit_cents)} / ${yuan(o.deposit_cents)}` }
+              : { label: '承诺时长', children: `${o.promised_hours} 小时` },
+          ...(o.deposit_claim_cents ? [{ label: '申请扣押金', children: yuan(o.deposit_claim_cents) }] : []),
+          ...(o.kind === 'rental' ? [] : [{ label: '打手', children: o.booster_id ? boosterName || `#${o.booster_id}` : '未分配' }]),
           { label: '抽佣', children: `${o.commission_bps / 100}%` },
           { label: '付款时间', children: fullTime(o.paid_at) },
-          { label: '截止时间', children: fullTime(o.deadline_at) || '接单后计算' },
-          ...(o.kind === 'companion' ? [] : [{ label: '游戏账号', children: o.has_account ? '已提供（只有接单打手能看）' : '未提供' }]),
+          { label: o.kind === 'rental' ? '到期时间' : '截止时间', children: fullTime(o.deadline_at) || '接单后计算' },
+          ...(o.kind !== 'boost' ? [] : [{ label: '游戏账号', children: o.has_account ? '已提供（只有接单打手能看）' : '未提供' }]),
           { label: '店铺', children: o.shop_name },
           ...(o.buyer_note ? [{ label: '买家备注', children: o.buyer_note, span: 2 }] : []),
           ...(o.dispute_reason ? [{ label: '申诉理由', children: <Typography.Text type="danger">{o.dispute_reason}</Typography.Text>, span: 2 }] : []),

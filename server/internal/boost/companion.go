@@ -28,8 +28,11 @@ const (
 
 // KindName 是业务的中文名。
 func KindName(kind string) string {
-	if kind == KindCompanion {
+	switch kind {
+	case KindCompanion:
 		return "陪玩"
+	case KindRental:
+		return "租号"
 	}
 	return "代练"
 }

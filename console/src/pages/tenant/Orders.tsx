@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
@@ -22,7 +22,7 @@ const REFUNDABLE: BoostStatus[] = ['waiting', 'in_progress', 'delivered', 'dispu
 
 export default function Orders() {
   const { api, can } = useTenant()
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const [boosters, setBoosters] = useState<Booster[]>([])
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
@@ -30,6 +30,7 @@ export default function Orders() {
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)
   const [refunding, setRefunding] = useState<BoostOrder | null>(null)
+  const [claiming, setClaiming] = useState<BoostOrder | null>(null)
 
   // 筛选和搜索在服务器上做，列表按页加载
   const fetchPage = useCallback((before?: number) => api.orders({ status: TABS.find((t) => t.key === tab)?.status, keyword }, before), [api, tab, keyword])
@@ -80,6 +81,23 @@ export default function Orders() {
     if (detail?.id === id) openDetail(id)
   }
 
+  // 租号验号通过：押金原路退回，订单完成
+  const releaseDeposit = (o: BoostOrder) =>
+    modal.confirm({
+      title: '验号通过，退还押金？',
+      content: `押金 ${yuan(o.deposit_cents)} 会原路退给买家，租金扣除抽佣后结算给你。请先确认已经登录检查并修改了密码。`,
+      okText: '退还押金',
+      onOk: async () => {
+        try {
+          await api.releaseDeposit(o.id)
+          message.success('押金已退还')
+          after(o.id)
+        } catch (e) {
+          message.error(errMsg(e))
+        }
+      },
+    })
+
   const columns: ColumnsType<BoostOrder> = [
     {
       title: '订单',
@@ -112,7 +130,7 @@ export default function Orders() {
     {
       title: '内容',
       render: (_, o) =>
-        o.kind === 'companion' ? (
+        o.kind !== 'boost' ? (
           <span>{o.steps} 小时</span>
         ) : (
           <span>
@@ -137,7 +155,8 @@ export default function Orders() {
     },
     {
       title: '打手',
-      render: (_, o) => (o.booster_id ? boosterName[o.booster_id] || `#${o.booster_id}` : <Typography.Text type="secondary">未分配</Typography.Text>),
+      render: (_, o) =>
+        o.kind === 'rental' ? '' : o.booster_id ? boosterName[o.booster_id] || `#${o.booster_id}` : <Typography.Text type="secondary">未分配</Typography.Text>,
     },
     {
       title: '状态',
@@ -156,7 +175,12 @@ export default function Orders() {
           <Button type="link" size="small" onClick={() => openDetail(o.id)}>
             详情
           </Button>
-          {can('admin') && o.status === 'waiting' && (
+          {can('admin') && o.kind === 'rental' && o.status === 'delivered' && (
+            <Button type="link" size="small" onClick={() => releaseDeposit(o)}>
+              退押金
+            </Button>
+          )}
+          {can('admin') && o.status === 'waiting' && o.kind !== 'rental' && (
             <Button type="link" size="small" onClick={() => setAssigning(o)}>
               派单
             </Button>
@@ -200,7 +224,15 @@ export default function Orders() {
         extra={
           detail && (
             <Space>
-              {can('admin') && detail.status === 'waiting' && <Button onClick={() => setAssigning(detail)}>派单</Button>}
+              {can('admin') && detail.kind === 'rental' && detail.status === 'delivered' && (
+                <>
+                  <Button type="primary" onClick={() => releaseDeposit(detail)}>
+                    验号通过，退押金
+                  </Button>
+                  <Button onClick={() => setClaiming(detail)}>申请扣押金</Button>
+                </>
+              )}
+              {can('admin') && detail.status === 'waiting' && detail.kind !== 'rental' && <Button onClick={() => setAssigning(detail)}>派单</Button>}
               {can('admin') && REFUNDABLE.includes(detail.status) && (
                 <Button danger onClick={() => setRefunding(detail)}>
                   退款
@@ -210,11 +242,20 @@ export default function Orders() {
           )
         }
       >
+        {detail?.kind === 'rental' && detail.status === 'delivered' && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={`买家已归还，请尽快登录检查账号并修改密码。${detail.auto_accept_at ? time(detail.auto_accept_at) + ' 前' : ''}不处理会自动退还押金。`}
+          />
+        )}
         {detail && <OrderInfo order={detail} boosterName={boosterName[detail.booster_id]} />}
       </Drawer>
 
       <AssignModal order={assigning} boosters={boosters} onClose={() => setAssigning(null)} onDone={(id) => after(id)} />
       <RefundModal order={refunding} onClose={() => setRefunding(null)} onDone={(id) => after(id)} />
+      <ClaimModal order={claiming} onClose={() => setClaiming(null)} onDone={(id) => after(id)} />
     </Card>
   )
 }
@@ -266,6 +307,59 @@ function AssignModal({
             notFoundContent="没有可用的打手，先在“打手”里添加"
           />
         </Flex>
+      )}
+    </Modal>
+  )
+}
+
+function ClaimModal({ order, onClose, onDone }: { order: BoostOrder | null; onClose: () => void; onDone: (id: number) => void }) {
+  const { api } = useTenant()
+  const { message } = App.useApp()
+  const [form] = Form.useForm()
+  const [busy, setBusy] = useState(false)
+  const deposit = order?.deposit_cents || 0
+
+  useEffect(() => {
+    if (order) form.setFieldsValue({ amount: undefined, note: '' })
+  }, [order, form])
+
+  const ok = async () => {
+    if (!order) return
+    const v = await form.validateFields()
+    setBusy(true)
+    try {
+      await api.claimDeposit(order.id, Math.round(v.amount * 100), v.note)
+      message.success('已提交，等平台裁定')
+      onClose()
+      onDone(order.id)
+    } catch (e) {
+      message.error(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="申请扣押金" open={!!order} onCancel={onClose} onOk={ok} okText="提交给平台" okButtonProps={{ loading: busy }}>
+      {order && (
+        <Form form={form} layout="vertical" requiredMark={false}>
+          <Typography.Paragraph type="secondary">
+            押金 {yuan(deposit)}。提交后订单进入申诉，平台看过说明后裁定退给买家多少，扣下的部分扣除抽佣后结算给你。
+          </Typography.Paragraph>
+          <Form.Item
+            name="amount"
+            label="要扣的金额（元）"
+            rules={[
+              { required: true, message: '请填写金额' },
+              { type: 'number', min: 0.01, max: deposit / 100, message: `金额在 0.01 到 ${deposit / 100} 之间` },
+            ]}
+          >
+            <InputNumber style={{ width: '100%' }} precision={2} min={0.01} max={deposit / 100} prefix="¥" />
+          </Form.Item>
+          <Form.Item name="note" label="原因（买家和平台都能看到）" rules={[{ required: true, message: '请写明原因' }]}>
+            <Input.TextArea rows={3} maxLength={500} placeholder="例如：传说皮肤被分解，账号绑定的手机号被改" />
+          </Form.Item>
+        </Form>
       )}
     </Modal>
   )

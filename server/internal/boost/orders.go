@@ -18,40 +18,43 @@ import (
 
 // Order 是代练或陪玩订单（Kind）。陪玩订单的 Steps 是购买的小时数，FromRank/ToRank 为空。PayStatus 是对应支付订单的状态，方便前端判断能不能继续付款。
 type Order struct {
-	ID            uint64     `json:"id"`
-	OrderNo       string     `json:"order_no"`
-	TenantID      uint64     `json:"tenant_id"`
-	ShopID        uint64     `json:"shop_id"`
-	ShopName      string     `json:"shop_name"`
-	GameID        uint64     `json:"game_id"`
-	GameName      string     `json:"game_name"`
-	ItemID        uint64     `json:"item_id"`
-	Kind          string     `json:"kind"`
-	BuyerID       uint64     `json:"buyer_id"`
-	BoosterID     uint64     `json:"booster_id"`
-	Title         string     `json:"title"`
-	Server        string     `json:"server"`
-	FromRank      string     `json:"from_rank"`
-	ToRank        string     `json:"to_rank"`
-	Steps         int        `json:"steps"`
-	AmountCents   int64      `json:"amount_cents"`
-	RefundedCents int64      `json:"refunded_cents"`
-	CommissionBps int        `json:"commission_bps"`
-	PromisedHours int        `json:"promised_hours"`
-	BuyerNote     string     `json:"buyer_note"`
-	DisputeReason string     `json:"dispute_reason"`
-	Status        string     `json:"status"`
-	PayStatus     string     `json:"pay_status"`
-	HasAccount    bool       `json:"has_account"` // 买家是否交了游戏账号（账号内容不在这里返回）
-	PaidAt        *time.Time `json:"paid_at"`
-	AcceptedAt    *time.Time `json:"accepted_at"`
-	StartedAt     *time.Time `json:"started_at"`  // 陪玩师点“开始陪玩”的时间
-	DeadlineAt    *time.Time `json:"deadline_at"` // 接单时间 + 承诺时长
-	DeliveredAt   *time.Time `json:"delivered_at"`
-	AutoAcceptAt  *time.Time `json:"auto_accept_at"` // 到这个时间买家还没确认就自动验收
-	FinishedAt    *time.Time `json:"finished_at"`
-	Overdue       bool       `json:"overdue"` // 代练中且已过截止时间
-	CreatedAt     time.Time  `json:"created_at"`
+	ID           uint64 `json:"id"`
+	OrderNo      string `json:"order_no"`
+	TenantID     uint64 `json:"tenant_id"`
+	ShopID       uint64 `json:"shop_id"`
+	ShopName     string `json:"shop_name"`
+	GameID       uint64 `json:"game_id"`
+	GameName     string `json:"game_name"`
+	ItemID       uint64 `json:"item_id"`
+	Kind         string `json:"kind"`
+	BuyerID      uint64 `json:"buyer_id"`
+	BoosterID    uint64 `json:"booster_id"`
+	Title        string `json:"title"`
+	Server       string `json:"server"`
+	FromRank     string `json:"from_rank"`
+	ToRank       string `json:"to_rank"`
+	Steps        int    `json:"steps"`
+	AmountCents  int64  `json:"amount_cents"`
+	DepositCents int64  `json:"deposit_cents"` // 租号押金，含在 AmountCents 里
+	// DepositClaimCents 是商家申请扣的押金，等平台裁定
+	DepositClaimCents int64      `json:"deposit_claim_cents"`
+	RefundedCents     int64      `json:"refunded_cents"`
+	CommissionBps     int        `json:"commission_bps"`
+	PromisedHours     int        `json:"promised_hours"`
+	BuyerNote         string     `json:"buyer_note"`
+	DisputeReason     string     `json:"dispute_reason"`
+	Status            string     `json:"status"`
+	PayStatus         string     `json:"pay_status"`
+	HasAccount        bool       `json:"has_account"` // 买家是否交了游戏账号（账号内容不在这里返回）
+	PaidAt            *time.Time `json:"paid_at"`
+	AcceptedAt        *time.Time `json:"accepted_at"`
+	StartedAt         *time.Time `json:"started_at"`  // 陪玩师点“开始陪玩”的时间
+	DeadlineAt        *time.Time `json:"deadline_at"` // 接单时间 + 承诺时长
+	DeliveredAt       *time.Time `json:"delivered_at"`
+	AutoAcceptAt      *time.Time `json:"auto_accept_at"` // 到这个时间买家还没确认就自动验收
+	FinishedAt        *time.Time `json:"finished_at"`
+	Overdue           bool       `json:"overdue"` // 代练中且已过截止时间
+	CreatedAt         time.Time  `json:"created_at"`
 }
 
 // PlaceOrderInput 是买家下单的输入。价格不由客户端传，服务端按商品重新计算。
@@ -61,7 +64,7 @@ type PlaceOrderInput struct {
 	Server   string
 	FromRank string
 	ToRank   string
-	Hours    int         // 陪玩购买的小时数
+	Hours    int         // 陪玩、租号购买的小时数
 	Account  *Credential // 商品要求交号时必填
 	Note     string
 }
@@ -90,6 +93,12 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 			game, err = s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
 			title = fmt.Sprintf("%s 陪玩 %d 小时", game.Name, q.Steps)
 		}
+	} else if kind == KindRental {
+		if it, q, err = s.QuoteRental(ctx, in.ItemID, in.Hours); err == nil {
+			game, err = s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
+			title = fmt.Sprintf("%s 租号 %d 小时", game.Name, q.Steps)
+			in.Server, in.Account = "", nil // 账号是商家的，区服跟着账号走
+		}
 	} else {
 		it, game, q, err = s.QuoteItem(ctx, in.ItemID, in.FromRank, in.ToRank)
 		title = fmt.Sprintf("%s 代练 %s→%s", game.Name, q.FromRank, q.ToRank)
@@ -97,7 +106,7 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	if err != nil {
 		return Order{}, mapErr(err)
 	}
-	if len(game.Attrs.Servers) > 0 && !slices.Contains(game.Attrs.Servers, in.Server) {
+	if kind != KindRental && len(game.Attrs.Servers) > 0 && !slices.Contains(game.Attrs.Servers, in.Server) {
 		return Order{}, invalid("请选择区服")
 	}
 	if it.RequireAccount {
@@ -127,12 +136,17 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	var id uint64
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.m.now()
+		if it.Kind == KindRental {
+			if err := reserveRental(ctx, tx, it.ID); err != nil {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO boost_orders (order_no, tenant_id, shop_id, game_id, item_id, kind, buyer_id, title, server, from_rank, to_rank, steps,
-			   amount_cents, commission_bps, promised_hours, buyer_note, status, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?)`,
+			   amount_cents, deposit_cents, commission_bps, promised_hours, buyer_note, status, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?)`,
 			po.OrderNo, it.TenantID, it.ShopID, it.GameID, it.ID, it.Kind, in.BuyerID, title, in.Server, q.FromRank, q.ToRank, q.Steps,
-			q.AmountCents, bps, q.PromisedHours, in.Note, now, now)
+			q.AmountCents, q.DepositCents, bps, q.PromisedHours, in.Note, now, now)
 		if err != nil {
 			return err
 		}
@@ -182,12 +196,18 @@ func (m *Module) OnPaid(ctx context.Context, tx *sql.Tx, o payment.Order) error 
 		return nil
 	}
 	var id, tenantID, buyerID uint64
-	if err := tx.QueryRowContext(ctx, `SELECT id, tenant_id, buyer_id FROM boost_orders WHERE order_no = ?`, o.OrderNo).
-		Scan(&id, &tenantID, &buyerID); err != nil {
+	var kind string
+	if err := tx.QueryRowContext(ctx, `SELECT id, tenant_id, buyer_id, kind FROM boost_orders WHERE order_no = ?`, o.OrderNo).
+		Scan(&id, &tenantID, &buyerID, &kind); err != nil {
 		return err
 	}
 	if err := m.Service().postPaid(ctx, tx, id, tenantID, o.AmountCents); err != nil {
 		return err
+	}
+	if kind == KindRental {
+		if err := m.startRental(ctx, tx, o.OrderNo, paidAt); err != nil {
+			return err
+		}
 	}
 	return m.addEvent(ctx, tx, id, Actor{UserID: buyerID, Role: "buyer"}, "paid", Evidence{}, m.now())
 }
@@ -203,7 +223,7 @@ func isBoost(o payment.Order) bool {
 
 // orderSelect 带店铺名、游戏名和支付状态。未支付且支付订单已关闭的，状态显示为 closed。
 const orderSelect = `SELECT b.id, b.order_no, b.tenant_id, b.shop_id, s.name, b.game_id, g.name, b.item_id, b.kind, b.buyer_id, IFNULL(b.booster_id, 0),
- b.title, b.server, b.from_rank, b.to_rank, b.steps, b.amount_cents, b.refunded_cents, b.commission_bps, b.promised_hours,
+ b.title, b.server, b.from_rank, b.to_rank, b.steps, b.amount_cents, b.deposit_cents, b.deposit_claim_cents, b.refunded_cents, b.commission_bps, b.promised_hours,
  b.buyer_note, b.dispute_reason, IF(b.status = 'pending_payment' AND p.status = 'closed', 'closed', b.status), p.status,
  EXISTS (SELECT 1 FROM boost_credentials c WHERE c.boost_order_id = b.id),
  b.paid_at, b.accepted_at, b.started_at, b.deadline_at, b.delivered_at, b.auto_accept_at, b.finished_at, b.created_at
@@ -213,7 +233,7 @@ func scanOrder(r interface{ Scan(...any) error }) (Order, error) {
 	var o Order
 	var paid, accepted, started, deadline, delivered, autoAccept, finished sql.NullTime
 	err := r.Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.ShopID, &o.ShopName, &o.GameID, &o.GameName, &o.ItemID, &o.Kind, &o.BuyerID, &o.BoosterID,
-		&o.Title, &o.Server, &o.FromRank, &o.ToRank, &o.Steps, &o.AmountCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
+		&o.Title, &o.Server, &o.FromRank, &o.ToRank, &o.Steps, &o.AmountCents, &o.DepositCents, &o.DepositClaimCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
 		&o.BuyerNote, &o.DisputeReason, &o.Status, &o.PayStatus, &o.HasAccount,
 		&paid, &accepted, &started, &deadline, &delivered, &autoAccept, &finished, &o.CreatedAt)
 	o.PaidAt, o.AcceptedAt, o.StartedAt, o.DeadlineAt = timePtr(paid), timePtr(accepted), timePtr(started), timePtr(deadline)
@@ -236,7 +256,7 @@ func (s *Service) getOrder(ctx context.Context, where string, args ...any) (Orde
 }
 
 func (s *Service) markOverdue(o *Order) {
-	o.Overdue = o.Status == StatusInProgress && o.DeadlineAt != nil && s.m.now().After(*o.DeadlineAt)
+	o.Overdue = o.Status == StatusInProgress && o.Kind != KindRental && o.DeadlineAt != nil && s.m.now().After(*o.DeadlineAt)
 }
 
 func (s *Service) listOrders(ctx context.Context, where string, args ...any) ([]Order, error) {

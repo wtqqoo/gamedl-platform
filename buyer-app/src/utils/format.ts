@@ -31,7 +31,7 @@ export function remain(iso: string | null | undefined) {
 }
 
 export function kindName(k: ItemKind) {
-  return k === 'companion' ? '陪玩' : '代练'
+  return k === 'companion' ? '陪玩' : k === 'rental' ? '租号' : '代练'
 }
 
 // 订单状态文字；陪玩订单的“进行中”按是否已开始分成“待开始”和“陪玩中”
@@ -40,12 +40,16 @@ export function statusText(o: Pick<BoostOrder, 'status' | 'kind' | 'started_at'>
     if (o.status === 'in_progress') return o.started_at ? '陪玩中' : '待开始'
     if (o.status === 'delivered') return '待确认'
   }
+  if (o.kind === 'rental') {
+    if (o.status === 'in_progress') return '租用中'
+    if (o.status === 'delivered') return '待验号'
+  }
   return STATUS_TEXT[o.status] || o.status
 }
 
-// 订单内容一行：代练是“黄金 → 钻石”，陪玩是“2 小时”
+// 订单内容一行：代练是“黄金 → 钻石”，陪玩和租号是“2 小时”
 export function orderSpec(o: Pick<BoostOrder, 'kind' | 'from_rank' | 'to_rank' | 'steps'>) {
-  return o.kind === 'companion' ? `${o.steps} 小时` : `${o.from_rank} → ${o.to_rank}`
+  return o.kind === 'boost' ? `${o.from_rank} → ${o.to_rank}` : `${o.steps} 小时`
 }
 
 export const STATUS_TEXT: Record<BoostStatus, string> = {
@@ -74,6 +78,11 @@ const EVENT: Record<string, string> = {
   assigned: '商家派单',
   accepted: '打手接单',
   started: '开始陪玩',
+  returned: '提前归还账号',
+  expired: '租期结束，账号已收回',
+  deposit_claimed: '商家申请扣押金',
+  deposit_released: '验号通过',
+  rental_conflict: '账号已被租走，自动退款',
   credential_viewed: '打手查看了账号',
   progress: '更新进度',
   delivered: '提交验收',

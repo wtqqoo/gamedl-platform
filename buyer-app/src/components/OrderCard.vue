@@ -7,7 +7,7 @@
     <view class="row" style="gap: 12px">
       <view class="col grow" style="gap: 4px">
         <text class="t14 b ellipsis">{{ order.game_name }}{{ kindName(order.kind) }}</text>
-        <view v-if="order.kind === 'companion'" class="row t12 muted" style="gap: 6px">
+        <view v-if="order.kind !== 'boost'" class="row t12 muted" style="gap: 6px">
           <text v-if="order.server">{{ order.server }}</text>
           <text>{{ order.steps }} 小时</text>
         </view>
@@ -45,9 +45,11 @@ const hint = computed(() => {
     case 'waiting':
       return o.kind === 'companion' ? '等陪玩师接单' : '等打手接单'
     case 'in_progress':
+      if (o.kind === 'rental') return o.deadline_at ? `${remain(o.deadline_at)}后到期` : ''
       if (o.kind === 'companion' && !o.overdue) return o.started_at ? '陪玩中' : '陪玩师会按备注联系你约时间'
       return o.overdue ? '已超过承诺时间' : o.deadline_at ? `约 ${remain(o.deadline_at)} 内完成` : ''
     case 'delivered':
+      if (o.kind === 'rental') return '商家验号中，之后退押金'
       return o.auto_accept_at ? `${remain(o.auto_accept_at)}后自动确认` : '请验收'
     case 'disputed':
       return '等平台处理'

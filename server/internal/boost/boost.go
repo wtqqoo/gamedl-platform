@@ -1,5 +1,5 @@
 // Package boost 是代练业务：店铺发布代练商品（按段位分段定价），买家下单、付款，生成代练订单。
-// 陪玩（按小时计价）共用同一套商品、订单和流转，用 kind 区分，差别见 companion.go。
+// 陪玩（按小时计价）和租号（按小时计价加押金）共用同一套商品、订单和流转，用 kind 区分，差别见 companion.go 和 rental.go。
 //
 // 资金走 common/payment：下单时用 CreateCustomOrder 建一笔归属卖方租户的支付订单，
 // 支付成功时 payment 在同一事务里回调 OnPaid，把代练订单从“待支付”改成“待接单”，钱记进租户的冻结中。
@@ -72,7 +72,9 @@ type Config struct {
 	AutoAcceptAfter time.Duration
 	// CompanionAutoAcceptAfter：陪玩结束后这么久买家不确认也不申诉，自动验收。默认 24 小时。
 	CompanionAutoAcceptAfter time.Duration
-	Now                      func() time.Time
+	// RentalCheckAfter：租号归还后商家这么久不验号，自动退押金。默认 24 小时。
+	RentalCheckAfter time.Duration
+	Now              func() time.Time
 }
 
 type Module struct {
@@ -94,6 +96,9 @@ func New(cfg Config) (*Module, error) {
 	}
 	if cfg.CompanionAutoAcceptAfter == 0 {
 		cfg.CompanionAutoAcceptAfter = 24 * time.Hour
+	}
+	if cfg.RentalCheckAfter == 0 {
+		cfg.RentalCheckAfter = 24 * time.Hour
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now

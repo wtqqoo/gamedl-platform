@@ -22,13 +22,15 @@ import (
 //
 //	GET  /market/shops/:slug/boost-items?game=wzry   店铺的代练和陪玩商品（不需要登录）
 //	POST /market/boost/quote {item_id, from_rank, to_rank}  代练报价（不需要登录）
-//	POST /market/boost/quote {item_id, hours}        陪玩报价（不需要登录）
-//	POST /market/boost/orders                        下单（需登录），代练传段位，陪玩传 hours；再用 /pay/orders/:order_no/pay 付款
+//	POST /market/boost/quote {item_id, hours}        陪玩、租号报价（不需要登录）
+//	POST /market/boost/orders                        下单（需登录），代练传段位，陪玩和租号传 hours；再用 /pay/orders/:order_no/pay 付款
 //	GET  /me/boost-orders?status=&keyword=&before_id=&limit=  我的代练订单（倒序翻页，见 list.go）
 //	GET  /me/boost-orders/:id                        订单详情（含操作记录）
 //	POST /me/boost-orders/:id/confirm                验收，订单完成
 //	POST /me/boost-orders/:id/dispute {note, images} 申诉，等平台裁定
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
+//	GET  /me/boost-orders/:id/account                租号：租期内查看账号密码（每次查看都会记录）
+//	POST /me/boost-orders/:id/return                 租号：提前归还
 //
 // 打手端（登录用户本人是打手）：
 //
@@ -50,6 +52,8 @@ import (
 //	GET  /boost-orders/:id                           订单详情          staff
 //	POST /boost-orders/:id/assign {booster_id}       派单              admin
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
+//	POST /boost-orders/:id/release-deposit           租号验号通过，退还押金  admin
+//	POST /boost-orders/:id/claim-deposit {amount_cents, note, images}  租号申请扣押金，转平台裁定  admin
 //	GET  /dashboard?days=7|30|90                     经营看板：本店的成交、到手收入、抽佣、退款，打手排行，待办  admin
 //	GET  /export?from=2026-12-01&to=2026-12-31       对账表 Excel（汇总、订单、资金流水、提现），日期是北京时间，都含  admin
 //
@@ -70,6 +74,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/confirm", auth, m.handleConfirm)
 	r.POST("/me/boost-orders/:id/dispute", auth, m.handleDispute)
 	r.POST("/me/boost-orders/:id/cancel", auth, m.handleCancel)
+	r.GET("/me/boost-orders/:id/account", auth, m.handleRentalAccount)
+	r.POST("/me/boost-orders/:id/return", auth, m.handleReturn)
 
 	bg := r.Group("/booster", auth)
 	bg.GET("/pool", m.handlePool)
@@ -93,6 +99,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.GET("/export", admin, m.handleTenantExport)
 	con.POST("/boost-orders/:id/assign", admin, m.handleAssign)
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
+	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
+	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
 
 	adm := r.Group("/admin", auth, identity.RequireRole(market.PlatformAdmin))
 	adm.GET("/boost-orders", m.handlePlatformOrders)
@@ -112,6 +120,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusNotFound, "不存在或已下架")
 	case errors.Is(err, ErrNotOffered):
 		abort(c, http.StatusBadRequest, "该店铺不接这个段位区间或时长")
+	case errors.Is(err, ErrRented):
+		abort(c, http.StatusConflict, "这个账号正在出租中，请稍后再来")
 	case errors.Is(err, ErrWrongState):
 		abort(c, http.StatusConflict, "订单当前状态不能执行这个操作")
 	case errors.Is(err, ErrNotBooster):
@@ -184,7 +194,7 @@ func (m *Module) handleQuote(c *gin.Context) {
 	var q Quote
 	var err error
 	if req.Hours > 0 {
-		_, q, err = m.Service().QuoteCompanion(c.Request.Context(), req.ItemID, req.Hours)
+		q, err = m.Service().QuoteHours(c.Request.Context(), req.ItemID, req.Hours)
 	} else {
 		_, _, q, err = m.Service().QuoteItem(c.Request.Context(), req.ItemID, req.FromRank, req.ToRank)
 	}
@@ -343,6 +353,27 @@ func (m *Module) handleTenantRefund(c *gin.Context) {
 	writeOrder(c, o, err)
 }
 
+func (m *Module) handleReleaseDeposit(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().ReleaseDeposit(c.Request.Context(), market.TenantFrom(c), id, actor(c, "tenant"))
+		writeOrder(c, o, err)
+	}
+}
+
+func (m *Module) handleClaimDeposit(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var req refundReq
+	if !bind(c, &req) {
+		return
+	}
+	o, err := m.Service().ClaimDeposit(c.Request.Context(), market.TenantFrom(c), id, req.AmountCents,
+		actor(c, "tenant"), Evidence{Note: req.Note, Images: req.Images})
+	writeOrder(c, o, err)
+}
+
 // ---------- 订单流转公共 ----------
 
 // orderDetail 是订单详情加操作记录。
@@ -392,6 +423,24 @@ func bindEvidence(c *gin.Context) (Evidence, bool) {
 func (m *Module) handleConfirm(c *gin.Context) {
 	if id, ok := idParam(c); ok {
 		o, err := m.Service().Confirm(c.Request.Context(), uid(c), id)
+		writeOrder(c, o, err)
+	}
+}
+
+func (m *Module) handleRentalAccount(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		cred, err := m.Service().RentalAccount(c.Request.Context(), uid(c), id)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, cred)
+	}
+}
+
+func (m *Module) handleReturn(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		o, err := m.Service().ReturnRental(c.Request.Context(), uid(c), id)
 		writeOrder(c, o, err)
 	}
 }

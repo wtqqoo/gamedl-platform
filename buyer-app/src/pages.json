@@ -25,6 +25,12 @@
       }
     },
     {
+      "path": "pages/order/rental",
+      "style": {
+        "navigationBarTitleText": "租号"
+      }
+    },
+    {
       "path": "pages/orders/list",
       "style": {
         "navigationBarTitleText": "我的订单",

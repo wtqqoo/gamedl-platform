@@ -46,15 +46,21 @@
                 <text class="badge">一次 {{ it.min_hours }}–{{ it.max_hours }} 小时</text>
                 <text class="badge">不需要游戏账号</text>
               </view>
+              <view v-else-if="it.kind === 'rental'" class="row" style="gap: 8px; flex-wrap: wrap">
+                <text class="badge">租号</text>
+                <text class="badge">押金 ¥{{ yuan(it.deposit_cents) }}</text>
+                <text class="badge">一次 {{ it.min_hours }}–{{ it.max_hours }} 小时</text>
+                <text v-if="it.rented" class="badge accent">出租中</text>
+              </view>
               <view v-else class="row" style="gap: 8px; flex-wrap: wrap">
                 <text class="badge">代练</text>
                 <text class="badge">每段约 {{ it.hours_per_step }} 小时</text>
                 <text v-if="it.require_account" class="badge">需要提供游戏账号</text>
               </view>
               <view class="row between hairline-top" style="padding-top: 12px">
-                <text v-if="it.kind === 'companion'" class="t14 b num accent">¥{{ yuan(it.hour_price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每小时</text></text>
+                <text v-if="it.kind !== 'boost'" class="t14 b num accent">¥{{ yuan(it.hour_price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每小时</text></text>
                 <text v-else class="t14 b num accent">¥{{ yuan(minPrice(it)) }} 起<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每段</text></text>
-                <view class="btn dark-btn small">{{ it.kind === 'companion' ? '选时长下单' : '选段位下单' }}</view>
+                <view class="btn dark-btn small">{{ btnText(it) }}</view>
               </view>
             </view>
           </view>
@@ -83,7 +89,7 @@ const items = ref<BoostItem[]>([])
 const loading = ref(true)
 const itemsLoading = ref(false)
 const kind = ref<ItemKind | ''>('')
-const kinds = computed(() => (['boost', 'companion'] as const).filter((k) => items.value.some((it) => it.kind === k)))
+const kinds = computed(() => (['boost', 'companion', 'rental'] as const).filter((k) => items.value.some((it) => it.kind === k)))
 const shown = computed(() => items.value.filter((it) => !kind.value || it.kind === kind.value))
 
 function minPrice(it: BoostItem) {
@@ -109,7 +115,7 @@ onLoad(async (q) => {
   try {
     const r = await api.shop(slug.value)
     shop.value = r.shop
-    games.value = (r.games || []).filter((g) => g.boost_enabled || g.companion_enabled)
+    games.value = (r.games || []).filter((g) => g.boost_enabled || g.companion_enabled || g.rental_enabled)
     uni.setNavigationBarTitle({ title: r.shop.name })
     const want = String(q?.game || '')
     const first = games.value.find((g) => g.game.code === want) || games.value[0]
@@ -121,8 +127,17 @@ onLoad(async (q) => {
   }
 })
 
+function btnText(it: BoostItem) {
+  if (it.kind === 'rental') return it.rented ? '出租中' : '选时长租号'
+  return it.kind === 'companion' ? '选时长下单' : '选段位下单'
+}
+
 function order(it: BoostItem) {
-  const page = it.kind === 'companion' ? 'companion' : 'create'
+  if (it.kind === 'rental' && it.rented) {
+    uni.showToast({ title: '这个号正在出租中，晚点再来', icon: 'none' })
+    return
+  }
+  const page = { boost: 'create', companion: 'companion', rental: 'rental' }[it.kind]
   go(`/pages/order/${page}?slug=${encodeURIComponent(slug.value)}&item=${it.id}`)
 }
 </script>

@@ -17,13 +17,35 @@
               <text class="tl b num" style="color: var(--a9)">¥{{ yuan(o.amount_cents) }}</text>
             </view>
             <text class="t14" style="color: #b0b4ba">{{ hint }}</text>
-            <view v-if="o.kind !== 'companion'" class="row" style="gap: 12px">
+            <view v-if="o.kind === 'boost'" class="row" style="gap: 12px">
               <text class="t14 b">{{ o.from_rank }}</text>
               <view class="row grow" style="gap: 4px">
                 <view v-for="i in o.steps" :key="i" class="seg" :class="{ done: segDone }" />
               </view>
               <text class="t14 b">{{ o.to_rank }}</text>
             </view>
+          </view>
+
+          <view v-if="o.kind === 'rental' && o.status === 'in_progress'" class="surface col" style="padding: 16px; gap: 12px">
+            <view class="row between" style="gap: 12px; align-items: baseline">
+              <text class="t14 b">游戏账号</text>
+              <text class="t12 muted">租期内可以查看，每次查看都会记录</text>
+            </view>
+            <view v-if="cred" class="col" style="gap: 8px">
+              <view class="field">
+                <text class="field-label">账号</text>
+                <text class="grow num" style="user-select: all">{{ cred.account }}</text>
+                <text class="t14 accent press" @tap="copy(cred.account)">复制</text>
+              </view>
+              <view class="field">
+                <text class="field-label">密码</text>
+                <text class="grow num" style="user-select: all">{{ cred.password }}</text>
+                <text class="t14 accent press" @tap="copy(cred.password)">复制</text>
+              </view>
+              <text v-if="cred.note" class="t12 muted">{{ cred.note }}</text>
+            </view>
+            <view v-else class="btn dark-btn press" style="height: 44px" @tap="showAccount">查看账号密码</view>
+            <text class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
           </view>
 
           <Timeline :events="o.events || []" />
@@ -74,12 +96,12 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Timeline from '@/components/Timeline.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
-import { api, type BoostOrderDetail } from '@/api'
+import { api, type BoostOrderDetail, type Credential } from '@/api'
 import { dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
 import { toastError } from '@/utils/request'
-import { cancelOrder, confirmOrder } from '@/utils/actions'
+import { cancelOrder, confirmOrder, returnRental } from '@/utils/actions'
 
 const id = ref(0)
 const o = ref<BoostOrderDetail | null>(null)
@@ -90,6 +112,19 @@ let fromPay = false
 // 微信里付款先跳公众号授权，授权完回到这里：ok 就自动接着付款
 let wxAuth = ''
 const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
+const cred = ref<Credential | null>(null)
+
+async function showAccount() {
+  try {
+    cred.value = await api.rentalAccount(id.value)
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+function copy(text: string) {
+  uni.setClipboardData({ data: text })
+}
 
 const segDone = computed(() => ['delivered', 'completed'].includes(o.value?.status || ''))
 
@@ -102,14 +137,17 @@ const hint = computed(() => {
     case 'waiting':
       return `已付款，等待${v.kind === 'companion' ? '陪玩师' : '打手'}接单。24 小时没人接单会自动全额退款`
     case 'in_progress':
+      if (v.kind === 'rental') return `租用中，${remain(v.deadline_at)}后到期（${dateTime(v.deadline_at)}），到期自动收回`
       if (v.kind === 'companion' && !v.overdue) {
         return v.started_at ? `陪玩中，${dateTime(v.started_at)} 开始` : `陪玩师已接单，会按你的备注联系你约时间。需在 ${remain(v.deadline_at)} 内陪完`
       }
       return v.overdue ? '已超过承诺完成时间，可以联系商家或申请平台介入' : `打手代练中，预计 ${remain(v.deadline_at)} 内完成`
     case 'delivered':
+      if (v.kind === 'rental') return `账号已归还，商家验号后退还押金 ¥${yuan(v.deposit_cents)}。${v.auto_accept_at ? remain(v.auto_accept_at) + '后商家没处理会自动退' : ''}`
       if (v.kind === 'companion') return `陪玩师已结束陪玩，没问题请确认完成。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认完成' : ''}`
       return `打手已提交验收，请上号确认。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认完成' : ''}`
     case 'completed':
+      if (v.kind === 'rental') return v.refunded_cents > 0 ? `订单已完成，押金 ¥${yuan(v.refunded_cents)} 已原路退回` : '订单已完成'
       return v.refunded_cents > 0 ? `订单已完成，其中 ¥${yuan(v.refunded_cents)} 已退回` : '订单已完成，感谢使用'
     case 'disputed':
       return '你已申请平台介入，平台处理后会通知你'
@@ -133,7 +171,13 @@ const info = computed(() => {
     ['游戏', v.game_name],
   ]
   if (v.server) rows.push(['区服', v.server])
-  if (v.kind === 'companion') {
+  if (v.kind === 'rental') {
+    rows.push(['租期', `${v.steps} 小时`])
+    if (v.deadline_at) rows.push(['到期时间', dateTime(v.deadline_at)])
+    rows.push(['租金', '¥' + yuan(v.amount_cents - v.deposit_cents)])
+    rows.push(['押金', '¥' + yuan(v.deposit_cents)])
+    if (v.deposit_claim_cents) rows.push(['商家申请扣押金', '¥' + yuan(v.deposit_claim_cents)])
+  } else if (v.kind === 'companion') {
     rows.push(['时长', `${v.steps} 小时`])
     if (v.started_at) rows.push(['开始时间', dateTime(v.started_at)])
   } else {
@@ -157,8 +201,14 @@ const actions = computed(() => {
     case 'waiting':
       return [{ key: 'cancel', text: '取消订单', primary: false }]
     case 'in_progress':
+      if (o.value?.kind === 'rental')
+        return [
+          { key: 'dispute', text: '申请平台介入', primary: false },
+          { key: 'return', text: '提前归还', primary: true },
+        ]
       return [{ key: 'dispute', text: '申请平台介入', primary: false }]
     case 'delivered':
+      if (o.value?.kind === 'rental') return []
       return [
         { key: 'dispute', text: '申请平台介入', primary: false },
         { key: 'confirm', text: '确认完成', primary: true },
@@ -229,6 +279,8 @@ async function run(key: string) {
     await cancelOrder(v.id)
   } else if (key === 'confirm') {
     await confirmOrder(v.id)
+  } else if (key === 'return') {
+    if (await returnRental(v.id)) cred.value = null
   } else if (key === 'dispute') {
     disputing.value = true
     return

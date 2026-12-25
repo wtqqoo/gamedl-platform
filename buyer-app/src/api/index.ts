@@ -33,10 +33,11 @@ export interface ShopGame {
   cover_url: string
   boost_enabled: boolean
   companion_enabled: boolean
+  rental_enabled: boolean
 }
 
-// boost 代练（按段位计价） / companion 陪玩（按小时计价）
-export type ItemKind = 'boost' | 'companion'
+// boost 代练（按段位计价） / companion 陪玩（按小时计价） / rental 租号（按小时计价加押金）
+export type ItemKind = 'boost' | 'companion' | 'rental'
 
 export interface BoostItem {
   id: number
@@ -46,6 +47,9 @@ export interface BoostItem {
   hour_price_cents: number
   min_hours: number
   max_hours: number
+  deposit_cents: number
+  has_account: boolean
+  rented: boolean // 租号正在出租中
   title: string
   description: string
   step_prices: Record<string, number>
@@ -60,6 +64,7 @@ export interface Quote {
   steps: number
   amount_cents: number
   promised_hours: number
+  deposit_cents: number
   breakdown: { from: string; to: string; cents: number }[]
 }
 
@@ -88,6 +93,8 @@ export interface BoostOrder {
   to_rank: string
   steps: number
   amount_cents: number
+  deposit_cents: number // 租号押金，含在 amount_cents 里
+  deposit_claim_cents: number
   refunded_cents: number
   promised_hours: number
   buyer_note: string
@@ -216,6 +223,8 @@ export const api = {
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
+  rentalAccount: (id: number) => request<Credential>(`/me/boost-orders/${id}/account`),
+  returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),
 

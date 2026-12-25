@@ -93,16 +93,17 @@ type locked struct {
 	PromisedHours int
 	Kind          string
 	StartedAt     sql.NullTime
+	DepositCents  int64
 }
 
 func lockOrder(ctx context.Context, tx *sql.Tx, id uint64) (locked, error) {
 	var o locked
 	err := tx.QueryRowContext(ctx,
 		`SELECT id, order_no, tenant_id, buyer_id, IFNULL(booster_id, 0), status, amount_cents, refunded_cents, commission_bps, promised_hours,
-		   kind, started_at
+		   kind, started_at, deposit_cents
 		 FROM boost_orders WHERE id = ? FOR UPDATE`, id).
 		Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.BuyerID, &o.BoosterID, &o.Status, &o.AmountCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
-			&o.Kind, &o.StartedAt)
+			&o.Kind, &o.StartedAt, &o.DepositCents)
 	return o, mapErr(err)
 }
 
@@ -187,6 +188,9 @@ func (s *Service) Assign(ctx context.Context, tenantID, id, boosterID uint64, a 
 			if o.TenantID != tenantID {
 				return ErrNotFound
 			}
+			if o.Kind == KindRental {
+				return ErrWrongState // 租号付款即发货，不用接单
+			}
 			return inStatus(o, StatusWaiting)
 		},
 		func(tx *sql.Tx, o locked, now time.Time) error { return startWork(ctx, tx, o, boosterID, now) })
@@ -211,6 +215,9 @@ func (s *Service) Accept(ctx context.Context, userID, id uint64) (Order, error) 
 		func(o locked) error {
 			if b.TenantID == 0 || o.TenantID != b.TenantID {
 				return ErrNotFound
+			}
+			if o.Kind == KindRental {
+				return ErrWrongState // 租号付款即发货，不用接单
 			}
 			return inStatus(o, StatusWaiting)
 		},
@@ -315,7 +322,17 @@ func (s *Service) finish(ctx context.Context, tx *sql.Tx, o locked, now time.Tim
 
 // Confirm 买家确认验收，订单完成（之后进入结算）。
 func (s *Service) Confirm(ctx context.Context, buyerID, id uint64) (Order, error) {
-	return s.step(ctx, id, Actor{UserID: buyerID, Role: "buyer"}, "confirmed", Evidence{}, buyerOwns(buyerID, StatusDelivered),
+	owns := buyerOwns(buyerID, StatusDelivered)
+	return s.step(ctx, id, Actor{UserID: buyerID, Role: "buyer"}, "confirmed", Evidence{},
+		func(o locked) error {
+			if err := owns(o); err != nil {
+				return err
+			}
+			if o.Kind == KindRental {
+				return ErrWrongState // 租号由商家验号
+			}
+			return nil
+		},
 		func(tx *sql.Tx, o locked, now time.Time) error { return s.finish(ctx, tx, o, now) })
 }
 
@@ -505,8 +522,9 @@ func (m *Module) OnRefundFinished(ctx context.Context, tx *sql.Tx, po payment.Or
 
 // SweepResult 是一次自动处理的结果。
 type SweepResult struct {
-	AutoRefunded  int
-	AutoConfirmed int
+	AutoRefunded   int
+	AutoConfirmed  int // 含租号自动退押金
+	RentalsExpired int
 }
 
 // Sweep 处理超时订单：付款后 AcceptTimeout 内无人接单的自动全额退款；交付后到点没确认的自动验收。
@@ -514,7 +532,7 @@ type SweepResult struct {
 func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	var res SweepResult
 	now := s.m.now()
-	ids, err := s.ids(ctx, `SELECT id FROM boost_orders WHERE status = 'waiting' AND paid_at <= ? ORDER BY id LIMIT 200`, now.Add(-s.m.cfg.AcceptTimeout))
+	ids, err := s.ids(ctx, `SELECT id FROM boost_orders WHERE status = 'waiting' AND (paid_at <= ? OR kind = 'rental') ORDER BY id LIMIT 200`, now.Add(-s.m.cfg.AcceptTimeout))
 	if err != nil {
 		return res, err
 	}
@@ -528,7 +546,7 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 			slog.Error("boost: auto refund", "order", id, "err", err)
 		}
 	}
-	ids, err = s.ids(ctx, `SELECT id FROM boost_orders WHERE status = 'delivered' AND auto_accept_at <= ? ORDER BY id LIMIT 200`, now)
+	ids, err = s.ids(ctx, `SELECT id FROM boost_orders WHERE status = 'delivered' AND kind <> 'rental' AND auto_accept_at <= ? ORDER BY id LIMIT 200`, now)
 	if err != nil {
 		return res, err
 	}
@@ -544,7 +562,7 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 			slog.Error("boost: auto confirm", "order", id, "err", err)
 		}
 	}
-	return res, nil
+	return res, s.sweepRentals(ctx, now, &res)
 }
 
 // RunSweeper 每隔 every 调用一次 Sweep，直到 ctx 结束。
@@ -614,7 +632,7 @@ func (s *Service) Pool(ctx context.Context, userID uint64) ([]Order, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status = 'waiting' ORDER BY b.paid_at, b.id LIMIT 200`, b.TenantID)
+	return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status = 'waiting' AND b.kind <> 'rental' ORDER BY b.paid_at, b.id LIMIT 200`, b.TenantID)
 }
 
 // BoosterOrders 列出打手接过的订单。
