@@ -4,7 +4,7 @@
       <text class="page-title tx b">我的订单</text>
       <view v-if="auth.refresh" class="osearch">
         <Icon name="search" :size="18" color="#8B8D98" />
-        <input v-model="keyword" class="input" placeholder-class="placeholder" placeholder="搜订单号、店铺或游戏" confirm-type="search" @confirm="search" />
+        <input v-model="keyword" class="input" placeholder-class="placeholder" placeholder="搜订单号、店铺或游戏" confirm-type="search" @confirm="onConfirm" />
         <text v-if="keyword" class="clear t14 muted press" @tap="clearSearch">×</text>
       </view>
       <view class="filters">
@@ -70,6 +70,12 @@ function pick(key: string) {
   filter.value = key
   list.loading.value = true
   list.reload()
+}
+
+// 回车时用事件里的值：v-model 可能还没来得及更新
+function onConfirm(e: Event) {
+  keyword.value = String((e as unknown as { detail: { value: string } }).detail?.value ?? keyword.value)
+  search()
 }
 
 function search() {
