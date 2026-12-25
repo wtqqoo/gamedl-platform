@@ -70,6 +70,8 @@ import (
 //	POST /boost-orders/:id/release-deposit           租号验号通过，退还押金  admin
 //	POST /boost-orders/:id/claim-deposit {amount_cents, note, images}  租号申请扣押金，转平台裁定  admin
 //	GET  /reviews?before_id=&limit=                  买家评价（这个商家所有店铺）  staff
+//	GET  /greetings                                  每个店铺的下单欢迎语  admin
+//	PUT  /shops/:sid/greeting {content}               设置下单欢迎语，付款后自动以店铺身份发到订单消息，空字符串关闭  admin
 //	GET  /booster-earnings                           每个打手的待结算和已结算收入  admin
 //	GET  /booster-earnings/:bid/orders               打手待结算的订单和每单收入    admin
 //	POST /booster-settlements {booster_id, expected_cents, note}  登记给打手的结算（线下打款后）  admin
@@ -143,6 +145,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
 	con.GET("/reviews", staff, m.handleTenantReviews)
+	con.GET("/greetings", admin, m.handleShopGreetings)
+	con.PUT("/shops/:sid/greeting", admin, m.handleSetShopGreeting)
 	con.GET("/booster-earnings", admin, m.handleTenantEarnings)
 	con.GET("/booster-earnings/:bid/orders", admin, m.handleUnsettled)
 	con.POST("/booster-settlements", admin, m.handleSettle)

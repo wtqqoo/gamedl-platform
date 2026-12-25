@@ -5,6 +5,7 @@ import { useTenant } from '../../layouts/TenantLayout'
 import type { WebhookSettings } from '../../api'
 import { errMsg, time } from '../../format'
 import { playChime, setSoundEnabled, soundEnabled } from '../../components/NoticeBell'
+import ShopGreetings from '../../components/ShopGreetings'
 
 const PLATFORM = { wecom: '企业微信', dingtalk: '钉钉', feishu: '飞书' }
 
@@ -258,6 +259,7 @@ function Settings() {
           提示音只在这台电脑的这个浏览器上生效。浏览器要求先在页面上点一下才能出声。
         </Typography.Paragraph>
       </Card>
+      <ShopGreetings />
     </Flex>
   )
 }

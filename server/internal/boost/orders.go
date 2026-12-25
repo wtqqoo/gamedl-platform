@@ -237,7 +237,11 @@ func (m *Module) OnPaid(ctx context.Context, tx *sql.Tx, o payment.Order) error 
 			return err
 		}
 	}
-	return m.addEvent(ctx, tx, id, Actor{UserID: buyerID, Role: "buyer"}, "paid", Evidence{}, m.now())
+	if err := m.addEvent(ctx, tx, id, Actor{UserID: buyerID, Role: "buyer"}, "paid", Evidence{}, m.now()); err != nil {
+		return err
+	}
+	m.sendGreeting(ctx, tx, id)
+	return nil
 }
 
 func isBoost(o payment.Order) bool {

@@ -41,6 +41,14 @@ export interface Member {
   created_at: string
 }
 
+// 店铺的下单欢迎语：付款后自动以店铺身份发到订单消息里，空表示不发
+export interface ShopGreeting {
+  shop_id: number
+  shop_name: string
+  content: string
+  updated_at: string | null
+}
+
 export interface Booster {
   id: number
   user_id: number
@@ -420,6 +428,8 @@ export function tenantApi(tid: number) {
     setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
     hideBooster: (bid: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { listed: false } }),
     earnings: () => items(request<{ items: BoosterEarning[] }>(`${t}/booster-earnings`)),
+    greetings: () => items(request<{ items: ShopGreeting[] }>(`${t}/greetings`)),
+    setGreeting: (shopId: number, content: string) => request<ShopGreeting>(`${t}/shops/${shopId}/greeting`, { method: 'PUT', body: { content } }),
     unsettled: (bid: number) => items(request<{ items: EarningOrder[] }>(`${t}/booster-earnings/${bid}/orders`)),
     settle: (booster_id: number, expected_cents: number, note: string) =>
       request<Settlement>(`${t}/booster-settlements`, { method: 'POST', body: { booster_id, expected_cents, note } }),

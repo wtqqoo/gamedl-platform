@@ -1277,6 +1277,42 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/greetings:
+    get:
+      tags: [租户后台]
+      summary: 每个店铺的下单欢迎语，没设置的 content 为空（admin）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 欢迎语
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ShopGreeting'}
+  /console/tenants/{tid}/shops/{sid}/greeting:
+    put:
+      tags: [租户后台]
+      summary: 设置下单欢迎语（admin）。买家付款后自动以店铺身份发到订单消息里，最多 300 字，不能留联系方式；空字符串关闭
+      parameters:
+        - {$ref: '#/components/parameters/TID'}
+        - {name: sid, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: {type: string}
+      responses:
+        '200':
+          description: 设置后的欢迎语
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShopGreeting'}
   /console/tenants/{tid}/booster-earnings:
     get:
       tags: [租户后台]
@@ -2153,6 +2189,13 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    ShopGreeting:
+      type: object
+      properties:
+        shop_id: {type: integer}
+        shop_name: {type: string}
+        content: {type: string}
+        updated_at: {type: string, format: date-time, nullable: true}
     BoostMessage:
       type: object
       properties:
