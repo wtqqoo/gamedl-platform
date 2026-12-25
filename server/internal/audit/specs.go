@@ -177,7 +177,7 @@ var Specs = []Spec{
 		IDFromResponse: true, Fields: []string{"nickname"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "添加打手 " + d.str("nickname") + "（" + d.str("phone") + "）" }},
 	{Method: "PATCH", Path: "/console/tenants/:tid/boosters/:bid", Action: "booster.status", Label: "修改打手", Target: "booster",
-		IDParam: "bid", Fields: []string{"status", "share_bps"}, Lookup: `SELECT tenant_id, nickname FROM boosters WHERE id = ?`,
+		IDParam: "bid", Fields: []string{"status", "share_bps", "listed"}, Lookup: `SELECT tenant_id, nickname FROM boosters WHERE id = ?`,
 		Summary: func(d Detail) string {
 			var parts []string
 			if st := d.str("status"); st != "" {
@@ -185,6 +185,9 @@ var Specs = []Spec{
 			}
 			if v, ok := d.Fields["share_bps"].(float64); ok {
 				parts = append(parts, fmt.Sprintf("打手 %s 的分成改为 %g%%", d.Ref, v/100))
+			}
+			if _, ok := d.Fields["listed"]; ok {
+				parts = append(parts, "撤下打手 "+d.Ref+" 的陪玩师主页")
 			}
 			return strings.Join(parts, "，")
 		}},

@@ -49,6 +49,9 @@ export interface Booster {
   status: 'active' | 'suspended'
   credit_score: number
   share_bps: number // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
+  avatar_url: string
+  intro: string
+  listed: boolean // 陪玩师主页公开在店铺页，买家可以点名。由打手自己在 App 里设置，店铺只能撤下
   created_at: string
 }
 
@@ -179,6 +182,8 @@ export interface BoostOrder {
   kind: ItemKind
   buyer_id: number
   booster_id: number
+  designated_booster_id: number // 买家点名的陪玩师，只能派给 Ta
+  designated_nickname: string
   title: string
   server: string
   from_rank: string
@@ -413,6 +418,7 @@ export function tenantApi(tid: number) {
     addBooster: (phone: string, nickname: string) => request<Booster>(`${t}/boosters`, { method: 'POST', body: { phone, nickname } }),
     setBooster: (bid: number, status: Booster['status']) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { status } }),
     setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
+    hideBooster: (bid: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { listed: false } }),
     earnings: () => items(request<{ items: BoosterEarning[] }>(`${t}/booster-earnings`)),
     unsettled: (bid: number) => items(request<{ items: EarningOrder[] }>(`${t}/booster-earnings/${bid}/orders`)),
     settle: (booster_id: number, expected_cents: number, note: string) =>

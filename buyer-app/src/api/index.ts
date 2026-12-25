@@ -89,6 +89,8 @@ export type BoostStatus =
 
 export interface BoostOrder {
   reviewed: boolean
+  designated_booster_id: number // 买家点名的陪玩师，0 表示没点名
+  designated_nickname: string
   id: number
   order_no: string
   shop_id: number
@@ -175,6 +177,20 @@ export interface Booster {
   status: 'active' | 'suspended'
   credit_score: number
   share_bps: number
+  avatar_url: string
+  intro: string
+  listed: boolean // 主页公开在店铺页，接受买家点名
+}
+
+// 店铺页上展示的陪玩师
+export interface Companion {
+  id: number
+  nickname: string
+  avatar_url: string
+  intro: string
+  completed: number
+  rating_avg: number
+  rating_count: number
 }
 
 // 打手收入：店铺到手（实收扣掉平台抽佣）× 接单时的分成比例；店铺线下打款后登记结算
@@ -326,7 +342,10 @@ export const api = {
     hours?: number
     account?: { account: string; password: string; note?: string }
     note?: string
+    booster_id?: number // 陪玩点名
   }) => request<BoostOrder>('/market/boost/orders', { method: 'POST', data }),
+  shopCompanions: (slug: string) =>
+    request<{ items: Companion[] }>(`/market/shops/${encodeURIComponent(slug)}/companions`, { auth: false }),
   // 倒序翻页，status 可以传多个；counts 是各状态的订单数
   myOrders: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before)),
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
@@ -362,6 +381,8 @@ export const api = {
   myApplication: () => request<{ application: MerchantApplication | null }>('/me/merchant-application').then((r) => r.application),
   apply: (data: ApplyInput) => request<MerchantApplication>('/me/merchant-application', { method: 'POST', data }),
   myEarnings: () => request<MyEarnings>('/booster/earnings'),
+  setProfile: (data: { avatar_url: string; intro: string; listed: boolean }) =>
+    request<Booster>('/booster/profile', { method: 'PUT', data }),
   start: (id: number) => request<BoostOrder>(`/booster/orders/${id}/start`, { method: 'POST', data: {} }),
   deliver: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/deliver`, { method: 'POST', data: { note, images } }),

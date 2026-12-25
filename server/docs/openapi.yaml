@@ -473,6 +473,23 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200': {$ref: '#/components/responses/ReviewPage'}
+  /market/shops/{slug}/companions:
+    get:
+      tags: [大市场]
+      summary: 店铺公开了主页的陪玩师，按完成单数排，最多 50 位
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: 陪玩师
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Companion'}}
+        '404': {$ref: '#/components/responses/Error'}
   /market/shop-ratings:
     get:
       tags: [大市场]
@@ -578,6 +595,7 @@ paths:
                 hours: {type: integer, description: 陪玩和租号必填，在商品的 min_hours..max_hours 之间；卖号只传 item_id}
                 account: {$ref: '#/components/schemas/Credential'}
                 note: {type: string, description: 陪玩必填：游戏昵称或 ID、方便的时间}
+                booster_id: {type: integer, description: 陪玩可选：点名的陪玩师（店铺陪玩师列表里的 id）。点名单只有 Ta 能接}
       responses:
         '201': {$ref: '#/components/responses/BoostOrder'}
   /me/boost-orders:
@@ -764,6 +782,28 @@ paths:
       parameters: [{$ref: '#/components/parameters/ID'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/profile:
+    put:
+      tags: [代练-打手]
+      summary: 修改我的陪玩师主页。公开（listed）前要先有头像；介绍不能留联系方式
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                avatar_url: {type: string, description: 用途 shop 上传的图片}
+                intro: {type: string, maxLength: 200}
+                listed: {type: boolean}
+      responses:
+        '200':
+          description: 打手
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booster'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
   /booster/earnings:
     get:
       tags: [代练-打手]
@@ -1055,6 +1095,7 @@ paths:
               properties:
                 status: {type: string, enum: [active, suspended]}
                 share_bps: {type: integer, minimum: 0, maximum: 10000, description: 分成比例（万分比）}
+                listed: {type: boolean, enum: [false], description: 撤下打手的陪玩师主页（重新公开由打手自己操作）}
       responses:
         '200':
           description: 打手
@@ -2252,7 +2293,20 @@ components:
         credit_score: {type: integer}
         deposit_cents: {type: integer}
         share_bps: {type: integer, description: 分成比例（万分比）：店铺到手收入里归打手的部分，默认 7000}
+        avatar_url: {type: string}
+        intro: {type: string, description: 陪玩师自我介绍，最多 200 字，不能留联系方式}
+        listed: {type: boolean, description: 主页公开在店铺页，接受买家点名下单}
         created_at: {type: string, format: date-time}
+    Companion:
+      type: object
+      properties:
+        id: {type: integer, description: 打手 ID，下陪玩单时作 booster_id 传}
+        nickname: {type: string}
+        avatar_url: {type: string}
+        intro: {type: string}
+        completed: {type: integer, description: 完成的陪玩单数}
+        rating_avg: {type: number, description: 陪玩单平均星级，没有评价时为 0}
+        rating_count: {type: integer}
     EarningOrder:
       type: object
       properties:
@@ -2406,6 +2460,8 @@ components:
         kind: {type: string, enum: [boost, companion, rental, sale]}
         buyer_id: {type: integer}
         booster_id: {type: integer}
+        designated_booster_id: {type: integer, description: 买家点名的陪玩师，0 表示没点名}
+        designated_nickname: {type: string}
         title: {type: string}
         server: {type: string}
         from_rank: {type: string}

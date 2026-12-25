@@ -23,6 +23,8 @@ const StatusRefunding = "refunding"
 var (
 	ErrWrongState = errors.New("boost: order state does not allow this")
 	ErrNotBooster = errors.New("boost: not an active booster of this tenant")
+	// ErrDesignated：买家点名了陪玩师，只能派给 Ta
+	ErrDesignated = errors.New("boost: order is designated to another booster")
 )
 
 // Actor 是执行操作的人。Role: buyer / booster / tenant / platform / system。
@@ -94,16 +96,17 @@ type locked struct {
 	Kind          string
 	StartedAt     sql.NullTime
 	DepositCents  int64
+	Designated    uint64 // 买家点名的陪玩师
 }
 
 func lockOrder(ctx context.Context, tx *sql.Tx, id uint64) (locked, error) {
 	var o locked
 	err := tx.QueryRowContext(ctx,
 		`SELECT id, order_no, tenant_id, buyer_id, IFNULL(booster_id, 0), status, amount_cents, refunded_cents, commission_bps, promised_hours,
-		   kind, started_at, deposit_cents
+		   kind, started_at, deposit_cents, IFNULL(designated_booster_id, 0)
 		 FROM boost_orders WHERE id = ? FOR UPDATE`, id).
 		Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.BuyerID, &o.BoosterID, &o.Status, &o.AmountCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
-			&o.Kind, &o.StartedAt, &o.DepositCents)
+			&o.Kind, &o.StartedAt, &o.DepositCents, &o.Designated)
 	return o, mapErr(err)
 }
 
@@ -192,6 +195,9 @@ func (s *Service) Assign(ctx context.Context, tenantID, id, boosterID uint64, a 
 			if o.Kind == KindRental || o.Kind == KindSale {
 				return ErrWrongState // 租号、卖号付款即发货，不用接单
 			}
+			if o.Designated != 0 && o.Designated != boosterID {
+				return ErrDesignated
+			}
 			return inStatus(o, StatusWaiting)
 		},
 		func(tx *sql.Tx, o locked, now time.Time) error { return startWork(ctx, tx, o, boosterID, now) })
@@ -214,8 +220,8 @@ func (s *Service) Accept(ctx context.Context, userID, id uint64) (Order, error) 
 	}
 	return s.step(ctx, id, Actor{UserID: userID, Role: "booster"}, "accepted", Evidence{},
 		func(o locked) error {
-			if b.TenantID == 0 || o.TenantID != b.TenantID {
-				return ErrNotFound
+			if b.TenantID == 0 || o.TenantID != b.TenantID || (o.Designated != 0 && o.Designated != b.ID) {
+				return ErrNotFound // 点名单只有被点的陪玩师能接
 			}
 			if o.Kind == KindRental || o.Kind == KindSale {
 				return ErrWrongState // 租号、卖号付款即发货，不用接单
@@ -633,13 +639,14 @@ func (s *Service) Events(ctx context.Context, id uint64) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// Pool 列出打手所在租户的待接单订单。
+// Pool 列出打手所在租户的待接单订单：没点名的，和点名要自己的。
 func (s *Service) Pool(ctx context.Context, userID uint64) ([]Order, error) {
 	b, err := s.MyBooster(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status = 'waiting' AND b.kind NOT IN ('rental', 'sale') ORDER BY b.paid_at, b.id LIMIT 200`, b.TenantID)
+	return s.listOrders(ctx, `WHERE b.tenant_id = ? AND b.status = 'waiting' AND b.kind NOT IN ('rental', 'sale')
+ AND (b.designated_booster_id IS NULL OR b.designated_booster_id = ?) ORDER BY b.paid_at, b.id LIMIT 200`, b.TenantID, b.ID)
 }
 
 // BoosterOrders 列出打手接过的订单。
