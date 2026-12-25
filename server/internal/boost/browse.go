@@ -20,9 +20,10 @@ type MarketItem struct {
 }
 
 type MarketShop struct {
-	Slug    string `json:"slug"`
-	Name    string `json:"name"`
-	LogoURL string `json:"logo_url"`
+	Slug    string        `json:"slug"`
+	Name    string        `json:"name"`
+	LogoURL string        `json:"logo_url"`
+	Rating  ReviewSummary `json:"rating"`
 }
 
 // BrowseQuery 是市场列表的筛选条件。
@@ -106,6 +107,14 @@ func (s *Service) Browse(ctx context.Context, q BrowseQuery) (MarketPage, error)
 		page.Items, page.HasMore = page.Items[:q.Limit], true
 	}
 	ms := s.m.cfg.Market.Service()
+	ids := make([]uint64, 0, len(page.Items))
+	for _, it := range page.Items {
+		ids = append(ids, it.ShopID)
+	}
+	ratings, err := s.ReviewSummaries(ctx, ids)
+	if err != nil {
+		return MarketPage{}, err
+	}
 	shops := map[uint64]MarketShop{}
 	for i, it := range page.Items {
 		sh, ok := shops[it.ShopID]
@@ -114,7 +123,7 @@ func (s *Service) Browse(ctx context.Context, q BrowseQuery) (MarketPage, error)
 			if err != nil {
 				return MarketPage{}, mapErr(err)
 			}
-			sh = MarketShop{Slug: v.Slug, Name: v.Name, LogoURL: v.LogoURL}
+			sh = MarketShop{Slug: v.Slug, Name: v.Name, LogoURL: v.LogoURL, Rating: ratings[it.ShopID]}
 			shops[it.ShopID] = sh
 		}
 		page.Items[i].Shop = sh
