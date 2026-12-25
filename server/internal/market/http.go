@@ -50,6 +50,9 @@ import (
 //	GET   /admin/games                                   游戏字典（含下架）
 //	POST  /admin/games                                   新增游戏
 //	PUT   /admin/games/:gid                              修改游戏
+//	GET   /admin/banned-words                            违禁词表（见 banned.go）
+//	POST  /admin/banned-words {words}                    加违禁词，已有的跳过
+//	DELETE /admin/banned-words?word=                     删除违禁词
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 
@@ -84,6 +87,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/games", m.handleAdminGames)
 	adm.POST("/games", m.handleCreateGame)
 	adm.PUT("/games/:gid", m.handleUpdateGame)
+	adm.GET("/banned-words", m.handleBannedWords)
+	adm.POST("/banned-words", m.handleAddBannedWords)
+	adm.DELETE("/banned-words", m.handleDeleteBannedWord)
 }
 
 // ---------- 权限 ----------
@@ -618,4 +624,36 @@ func (m *Module) handleUpdateGame(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, g)
+}
+
+func (m *Module) handleBannedWords(c *gin.Context) {
+	words, err := m.Service().BannedWords(c.Request.Context())
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": words})
+}
+
+func (m *Module) handleAddBannedWords(c *gin.Context) {
+	var in struct {
+		Words []string `json:"words"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	n, err := m.Service().AddBannedWords(c.Request.Context(), identity.PrincipalFrom(c).UserID, in.Words)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"added": n})
+}
+
+func (m *Module) handleDeleteBannedWord(c *gin.Context) {
+	if err := m.Service().DeleteBannedWord(c.Request.Context(), c.Query("word")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

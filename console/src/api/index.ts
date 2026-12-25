@@ -508,6 +508,12 @@ export interface MerchantApplication {
   created_at: string
 }
 
+export interface BannedWord {
+  id: number
+  word: string
+  created_at: string
+}
+
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
@@ -525,6 +531,9 @@ export const adminApi = {
   approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
     request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
   rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
+  bannedWords: () => items(request<{ items: BannedWord[] }>('/admin/banned-words')),
+  addBannedWords: (words: string[]) => request<{ added: number }>('/admin/banned-words', { method: 'POST', body: { words } }),
+  deleteBannedWord: (word: string) => request<void>(`/admin/banned-words${qs({ word })}`, { method: 'DELETE' }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 

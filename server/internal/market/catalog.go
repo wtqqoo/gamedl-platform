@@ -216,6 +216,9 @@ func (s *Service) CreateShop(ctx context.Context, tenantID uint64, in ShopInput)
 	if err := in.validate(true); err != nil {
 		return Shop{}, err
 	}
+	if err := s.CheckBanned(ctx, "店铺名称和介绍", in.Name, in.Intro); err != nil {
+		return Shop{}, err
+	}
 	now := s.m.now()
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO shops (tenant_id, slug, name, intro, logo_url, theme, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -229,6 +232,9 @@ func (s *Service) CreateShop(ctx context.Context, tenantID uint64, in ShopInput)
 
 func (s *Service) UpdateShop(ctx context.Context, tenantID, shopID uint64, in ShopInput) (Shop, error) {
 	if err := in.validate(false); err != nil {
+		return Shop{}, err
+	}
+	if err := s.CheckBanned(ctx, "店铺名称和介绍", in.Name, in.Intro); err != nil {
 		return Shop{}, err
 	}
 	if _, err := s.TenantShop(ctx, tenantID, shopID); err != nil {

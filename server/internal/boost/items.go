@@ -157,6 +157,9 @@ func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput)
 	if err := in.validate(sg.Game, in.Kind); err != nil {
 		return Item{}, err
 	}
+	if err := ms.CheckBanned(ctx, "商品标题和介绍", in.Title, in.Description); err != nil {
+		return Item{}, err
+	}
 	prices, _ := json.Marshal(in.StepPrices)
 	now := s.m.now()
 	var id int64
@@ -193,6 +196,9 @@ func (s *Service) UpdateItem(ctx context.Context, tenantID, itemID uint64, in It
 		return Item{}, mapErr(err)
 	}
 	if err := in.validate(g, it.Kind); err != nil {
+		return Item{}, err
+	}
+	if err := s.m.cfg.Market.Service().CheckBanned(ctx, "商品标题和介绍", in.Title, in.Description); err != nil {
 		return Item{}, err
 	}
 	if in.Account != nil && it.Rented {
