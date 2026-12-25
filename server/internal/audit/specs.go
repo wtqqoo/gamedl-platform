@@ -158,6 +158,15 @@ var Specs = []Spec{
 			return strings.Join(parts, "，")
 		}},
 
+	{Method: "POST", Path: "/admin/merchant-applications/:id/approve", Action: "merchant.approve", Label: "通过入驻申请", Target: "merchant_application",
+		IDParam: "id", Fields: []string{"code", "name", "commission_bps"},
+		Lookup:  `SELECT IFNULL(tenant_id, 0), shop_name FROM merchant_applications WHERE id = ?`,
+		Summary: func(d Detail) string { return "通过入驻申请「" + d.Ref + "」，商家代码 " + d.str("code") }},
+	{Method: "POST", Path: "/admin/merchant-applications/:id/reject", Action: "merchant.reject", Label: "拒绝入驻申请", Target: "merchant_application",
+		IDParam: "id", Fields: []string{"reason"},
+		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
+		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
+
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},

@@ -484,6 +484,24 @@ export interface Dashboard {
 }
 
 // 平台后台：/admin，需要平台管理员
+// 商家入驻申请（平台后台带申请人手机号）
+export interface MerchantApplication {
+  id: number
+  user_id: number
+  phone: string
+  shop_name: string
+  contact_name: string
+  game_ids: number[]
+  kinds: ItemKind[]
+  intro: string
+  images: string[]
+  status: 'pending' | 'approved' | 'rejected'
+  reject_reason: string
+  tenant_id: number
+  reviewed_at: string | null
+  created_at: string
+}
+
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
@@ -493,6 +511,14 @@ export const adminApi = {
   patchTenant: (tid: number, body: { status?: Tenant['status']; commission_bps?: number }) => request<Tenant>(`/admin/tenants/${tid}`, { method: 'PATCH', body }),
 
   games: () => items(request<{ items: (Game & { icon_url: string; active: boolean; sort: number })[] }>('/admin/games')),
+  applications: (status: MerchantApplication['status'] | '', before?: number) =>
+    request<{ items: MerchantApplication[] | null; has_more: boolean }>(`/admin/merchant-applications${qs({ status, before_id: before })}`).then((r) => ({
+      items: r.items || [],
+      hasMore: r.has_more,
+    })),
+  approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
+    request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
+  rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 
