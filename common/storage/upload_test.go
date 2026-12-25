@@ -124,6 +124,14 @@ func TestLocalUpload(t *testing.T) {
 	if code := post(f, nil, img); code != 204 {
 		t.Fatalf("upload: %d", code)
 	}
+	// 商家后台在另一个域名，浏览器要看到允许跨域的响应头
+	req, _ := http.NewRequest(http.MethodOptions, f.URL, nil)
+	req.Header.Set("Origin", "http://console.example")
+	pre, err := http.DefaultClient.Do(req)
+	if err != nil || pre.StatusCode != 204 || pre.Header.Get("Access-Control-Allow-Origin") != "*" || pre.Header.Get("Access-Control-Allow-Methods") != "POST" {
+		t.Fatalf("preflight: %v %v", pre, err)
+	}
+	pre.Body.Close()
 	res, err := http.Get(f.FileURL)
 	if err != nil || res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("download: %v %v", res, err)

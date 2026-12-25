@@ -4,6 +4,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import { api as publicApi, type Game, type Shop, type ShopGame } from '../../api'
 import { errMsg, fullTime } from '../../format'
+import { ImageUpload } from '../../components/ImageUpload'
 
 export default function Shops() {
   const { api, can } = useTenant()
@@ -218,8 +219,8 @@ function ShopModal({ shop, onClose, onSaved }: { shop: Shop | 'new' | null; onCl
         <Form.Item name="intro" label="介绍">
           <Input.TextArea rows={2} maxLength={200} />
         </Form.Item>
-        <Form.Item name="logo_url" label="店铺图标地址">
-          <Input placeholder="选填" />
+        <Form.Item name="logo_url" label="店铺图标" extra="选填，建议正方形，买家在首页和店铺页看到">
+          <ImageUpload />
         </Form.Item>
         <Form.Item name="status" label="营业状态">
           <Radio.Group

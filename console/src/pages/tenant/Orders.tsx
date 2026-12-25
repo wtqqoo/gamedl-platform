@@ -7,6 +7,7 @@ import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../a
 import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
 import { LoadMore, usePaged } from '../../usePaged'
+import { ImagesUpload } from '../../components/ImageUpload'
 
 const TABS: { key: string; label: string; status?: BoostStatus[] }[] = [
   { key: 'all', label: '全部' },
@@ -322,7 +323,7 @@ function ClaimModal({ order, onClose, onDone }: { order: BoostOrder | null; onCl
   const deposit = order?.deposit_cents || 0
 
   useEffect(() => {
-    if (order) form.setFieldsValue({ amount: undefined, note: '' })
+    if (order) form.setFieldsValue({ amount: undefined, note: '', images: [] })
   }, [order, form])
 
   const ok = async () => {
@@ -330,7 +331,7 @@ function ClaimModal({ order, onClose, onDone }: { order: BoostOrder | null; onCl
     const v = await form.validateFields()
     setBusy(true)
     try {
-      await api.claimDeposit(order.id, Math.round(v.amount * 100), v.note)
+      await api.claimDeposit(order.id, Math.round(v.amount * 100), v.note, v.images || [])
       message.success('已提交，等平台裁定')
       onClose()
       onDone(order.id)
@@ -361,6 +362,9 @@ function ClaimModal({ order, onClose, onDone }: { order: BoostOrder | null; onCl
           <Form.Item name="note" label="原因（买家和平台都能看到）" rules={[{ required: true, message: '请写明原因' }]}>
             <Input.TextArea rows={3} maxLength={500} placeholder="例如：传说皮肤被分解，账号绑定的手机号被改" />
           </Form.Item>
+          <Form.Item name="images" label="截图（选填，最多 6 张）" extra="例如游戏里的物品记录、登录提示，平台裁定时会看">
+            <ImagesUpload />
+          </Form.Item>
         </Form>
       )}
     </Modal>
@@ -376,7 +380,7 @@ function RefundModal({ order, onClose, onDone }: { order: BoostOrder | null; onC
   const left = order ? order.amount_cents - order.refunded_cents : 0
 
   useEffect(() => {
-    if (order) form.setFieldsValue({ kind: 'full', amount: undefined, note: '' })
+    if (order) form.setFieldsValue({ kind: 'full', amount: undefined, note: '', images: [] })
   }, [order, form])
 
   const ok = async () => {
@@ -384,7 +388,7 @@ function RefundModal({ order, onClose, onDone }: { order: BoostOrder | null; onC
     const v = await form.validateFields()
     setBusy(true)
     try {
-      await api.refund(order.id, v.kind === 'full' ? 0 : Math.round(v.amount * 100), v.note || '')
+      await api.refund(order.id, v.kind === 'full' ? 0 : Math.round(v.amount * 100), v.note || '', v.images || [])
       message.success('退款已提交')
       onClose()
       onDone(order.id)
@@ -424,6 +428,9 @@ function RefundModal({ order, onClose, onDone }: { order: BoostOrder | null; onC
           )}
           <Form.Item name="note" label="说明（买家可以看到）">
             <Input.TextArea rows={3} maxLength={500} placeholder="例如：和买家协商一致，退回未完成的两段" />
+          </Form.Item>
+          <Form.Item name="images" label="截图（选填）">
+            <ImagesUpload />
           </Form.Item>
         </Form>
       )}
