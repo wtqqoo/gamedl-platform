@@ -167,11 +167,23 @@ var Specs = []Spec{
 	{Method: "POST", Path: "/console/tenants/:tid/boosters", Action: "booster.add", Label: "添加打手", Target: "booster",
 		IDFromResponse: true, Fields: []string{"nickname"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "添加打手 " + d.str("nickname") + "（" + d.str("phone") + "）" }},
-	{Method: "PATCH", Path: "/console/tenants/:tid/boosters/:bid", Action: "booster.status", Label: "停用或启用打手", Target: "booster",
-		IDParam: "bid", Fields: []string{"status"}, Lookup: `SELECT tenant_id, nickname FROM boosters WHERE id = ?`,
+	{Method: "PATCH", Path: "/console/tenants/:tid/boosters/:bid", Action: "booster.status", Label: "修改打手", Target: "booster",
+		IDParam: "bid", Fields: []string{"status", "share_bps"}, Lookup: `SELECT tenant_id, nickname FROM boosters WHERE id = ?`,
 		Summary: func(d Detail) string {
-			return map[string]string{"active": "启用", "suspended": "停用"}[d.str("status")] + "打手 " + d.Ref
+			var parts []string
+			if st := d.str("status"); st != "" {
+				parts = append(parts, map[string]string{"active": "启用", "suspended": "停用"}[st]+"打手 "+d.Ref)
+			}
+			if v, ok := d.Fields["share_bps"].(float64); ok {
+				parts = append(parts, fmt.Sprintf("打手 %s 的分成改为 %g%%", d.Ref, v/100))
+			}
+			return strings.Join(parts, "，")
 		}},
+	{Method: "POST", Path: "/console/tenants/:tid/booster-settlements", Action: "booster.settle", Label: "给打手结算", Target: "booster_settlement",
+		IDFromResponse: true, Fields: []string{"booster_id", "note"},
+		Lookup: `SELECT s.tenant_id, CONCAT(b.nickname, '，', s.order_count, ' 单，¥', FORMAT(s.amount_cents / 100, 2))
+ FROM booster_settlements s JOIN boosters b ON b.id = s.booster_id WHERE s.id = ?`,
+		Summary: func(d Detail) string { return "给打手结算：" + d.Ref }},
 
 	{Method: "POST", Path: "/console/tenants/:tid/boost-items", Action: "item.create", Label: "新建商品", Target: "boost_item",
 		IDFromResponse: true, Fields: []string{"title", "step_prices", "active"},

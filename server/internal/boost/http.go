@@ -51,6 +51,7 @@ import (
 //	POST /booster/orders/:id/deliver {note, images}  交付（陪玩是结束陪玩，截图可选），买家超时不验收会自动完成
 //	GET  /booster/orders/:id/messages?after=         订单消息
 //	POST /booster/orders/:id/messages {content, images}  给买家发消息
+//	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算（见 earnings.go）
 //
 // 租户后台（/console/tenants/:tid 下）：
 //
@@ -64,6 +65,10 @@ import (
 //	POST /boost-orders/:id/release-deposit           租号验号通过，退还押金  admin
 //	POST /boost-orders/:id/claim-deposit {amount_cents, note, images}  租号申请扣押金，转平台裁定  admin
 //	GET  /reviews?before_id=&limit=                  买家评价（这个商家所有店铺）  staff
+//	GET  /booster-earnings                           每个打手的待结算和已结算收入  admin
+//	GET  /booster-earnings/:bid/orders               打手待结算的订单和每单收入    admin
+//	POST /booster-settlements {booster_id, expected_cents, note}  登记给打手的结算（线下打款后）  admin
+//	GET  /booster-settlements?booster_id=&before_id=&limit=  结算记录  admin
 //	POST /reviews/:id/reply {reply}                  回复评价，只能一次  admin
 //	GET  /boost-orders/:id/messages?after=           订单消息          staff
 //	POST /boost-orders/:id/messages {content, images}  以店铺身份发消息  staff
@@ -108,6 +113,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.POST("/orders/:id/deliver", m.handleDeliver)
 	bg.GET("/orders/:id/messages", m.messagesHandler(MsgBooster))
 	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
+	bg.GET("/earnings", m.handleMyEarnings)
 
 	mk := m.cfg.Market
 	con := mk.ConsoleGroup(r)
@@ -124,6 +130,10 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
 	con.GET("/reviews", staff, m.handleTenantReviews)
+	con.GET("/booster-earnings", admin, m.handleTenantEarnings)
+	con.GET("/booster-earnings/:bid/orders", admin, m.handleUnsettled)
+	con.POST("/booster-settlements", admin, m.handleSettle)
+	con.GET("/booster-settlements", admin, m.handleSettlements)
 	con.POST("/reviews/:id/reply", admin, m.handleReplyReview)
 	con.GET("/boost-orders/:id/messages", staff, m.messagesHandler(MsgShop))
 	con.POST("/boost-orders/:id/messages", staff, m.sendHandler(MsgShop))
@@ -153,6 +163,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusConflict, "这个账号已经卖出了")
 	case errors.Is(err, ErrRented):
 		abort(c, http.StatusConflict, "这个账号正在出租中，请稍后再来")
+	case errors.Is(err, ErrSettleChanged):
+		abort(c, http.StatusConflict, "待结算金额有变化，请刷新后再结算")
 	case errors.Is(err, ErrWrongState):
 		abort(c, http.StatusConflict, "订单当前状态不能执行这个操作")
 	case errors.Is(err, ErrNotBooster):
@@ -696,6 +708,65 @@ func (m *Module) export(c *gin.Context, tenantID uint64) {
 	c.Header("Content-Disposition", "attachment; filename=\"export.xlsx\"; filename*=UTF-8''"+url.PathEscape(r.Filename()))
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf.Bytes())
+}
+
+// ---------- 打手收入和结算 ----------
+
+func (m *Module) handleMyEarnings(c *gin.Context) {
+	e, err := m.Service().MyEarnings(c.Request.Context(), uid(c))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, e)
+}
+
+func (m *Module) handleTenantEarnings(c *gin.Context) {
+	items, err := m.Service().TenantEarnings(c.Request.Context(), market.TenantFrom(c))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleUnsettled(c *gin.Context) {
+	bid, err := strconv.ParseUint(c.Param("bid"), 10, 64)
+	if err != nil || bid == 0 {
+		abort(c, http.StatusNotFound, "不存在")
+		return
+	}
+	items, err := m.Service().UnsettledOrders(c.Request.Context(), market.TenantFrom(c), bid)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (m *Module) handleSettle(c *gin.Context) {
+	var in SettleInput
+	if !bind(c, &in) {
+		return
+	}
+	st, err := m.Service().Settle(c.Request.Context(), market.TenantFrom(c), uid(c), in)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, st)
+}
+
+func (m *Module) handleSettlements(c *gin.Context) {
+	bid, _ := strconv.ParseUint(c.Query("booster_id"), 10, 64)
+	before, _ := strconv.ParseUint(c.Query("before_id"), 10, 64)
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, more, err := m.Service().Settlements(c.Request.Context(), market.TenantFrom(c), bid, before, limit)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "has_more": more})
 }
 
 // ---------- 订单消息 ----------

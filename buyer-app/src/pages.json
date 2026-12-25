@@ -81,6 +81,12 @@
       }
     },
     {
+      "path": "pages/booster/earnings",
+      "style": {
+        "navigationBarTitleText": "我的收入"
+      }
+    },
+    {
       "path": "pages/booster/task",
       "style": {
         "navigationBarTitleText": "代练任务"

@@ -72,6 +72,7 @@ export default function Boosters() {
         columns={[
           { title: '昵称', dataIndex: 'nickname' },
           { title: '状态', render: (_, b) => (b.status === 'active' ? <Tag color="success">接单中</Tag> : <Tag>已暂停</Tag>) },
+          { title: '分成', align: 'right', render: (_, b) => `${b.share_bps / 100}%` },
           { title: '信用分', dataIndex: 'credit_score', align: 'right' },
           { title: '加入时间', render: (_, b) => fullTime(b.created_at) },
           {

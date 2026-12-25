@@ -33,7 +33,7 @@ import (
 //	DELETE /console/tenants/:tid/members/:uid            移除成员                      owner
 //	GET    /console/tenants/:tid/boosters                打手列表                      staff
 //	POST   /console/tenants/:tid/boosters {phone, nickname} 登记打手                   admin
-//	PATCH  /console/tenants/:tid/boosters/:bid {status}  暂停 / 恢复打手               admin
+//	PATCH  /console/tenants/:tid/boosters/:bid {status, share_bps}  暂停 / 恢复打手，改分成比例（两个都可选）  admin
 //	GET    /console/tenants/:tid/shops                   店铺列表                      staff
 //	POST   /console/tenants/:tid/shops                   开店                          admin
 //	PUT    /console/tenants/:tid/shops/:sid              修改店铺（含装修配置）        admin
@@ -367,7 +367,8 @@ func (m *Module) handleAddBooster(c *gin.Context) {
 }
 
 type boosterStatusReq struct {
-	Status string `json:"status" binding:"required"`
+	Status   *string `json:"status"`
+	ShareBps *int    `json:"share_bps"`
 }
 
 func (m *Module) handleSetBoosterStatus(c *gin.Context) {
@@ -379,7 +380,18 @@ func (m *Module) handleSetBoosterStatus(c *gin.Context) {
 	if !bind(c, &req) {
 		return
 	}
-	b, err := m.Service().SetBoosterStatus(c.Request.Context(), TenantFrom(c), bid, req.Status)
+	if req.Status == nil && req.ShareBps == nil {
+		abort(c, http.StatusBadRequest, "请求格式不正确")
+		return
+	}
+	var b Booster
+	var err error
+	if req.ShareBps != nil {
+		b, err = m.Service().SetBoosterShare(c.Request.Context(), TenantFrom(c), bid, *req.ShareBps)
+	}
+	if err == nil && req.Status != nil {
+		b, err = m.Service().SetBoosterStatus(c.Request.Context(), TenantFrom(c), bid, *req.Status)
+	}
 	if err != nil {
 		writeErr(c, err)
 		return
