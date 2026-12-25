@@ -15,7 +15,7 @@
             <ShopAvatar :shop="shop" :size="56" />
             <view class="col grow" style="gap: 4px">
               <text class="tl b">{{ shop.name }}</text>
-              <text class="t12 muted">{{ shop.intro || '代练店铺' }}</text>
+              <text class="t12 muted">{{ shop.intro || '游戏服务店铺' }}</text>
             </view>
           </view>
           <Assurance />
@@ -28,21 +28,33 @@
             </view>
           </view>
 
+          <view v-if="kinds.length > 1" class="row" style="gap: 8px">
+            <view class="pill press" :class="{ on: kind === '' }" @tap="kind = ''">全部</view>
+            <view v-for="k in kinds" :key="k" class="pill press" :class="{ on: kind === k }" @tap="kind = k">{{ kindName(k) }}</view>
+          </view>
+
           <view v-if="itemsLoading" class="empty">加载中</view>
-          <view v-else-if="!items.length" class="empty">这个游戏暂时没有代练商品</view>
+          <view v-else-if="!shown.length" class="empty">这个游戏暂时没有商品</view>
           <view v-else class="items">
-            <view v-for="it in items" :key="it.id" class="surface item press" @tap="order(it.id)">
+            <view v-for="it in shown" :key="it.id" class="surface item press" @tap="order(it)">
               <view class="col" style="gap: 4px">
                 <text class="t14 b">{{ it.title }}</text>
                 <text v-if="it.description" class="t12 muted">{{ it.description }}</text>
               </view>
-              <view class="row" style="gap: 8px; flex-wrap: wrap">
+              <view v-if="it.kind === 'companion'" class="row" style="gap: 8px; flex-wrap: wrap">
+                <text class="badge">陪玩</text>
+                <text class="badge">一次 {{ it.min_hours }}–{{ it.max_hours }} 小时</text>
+                <text class="badge">不需要游戏账号</text>
+              </view>
+              <view v-else class="row" style="gap: 8px; flex-wrap: wrap">
+                <text class="badge">代练</text>
                 <text class="badge">每段约 {{ it.hours_per_step }} 小时</text>
                 <text v-if="it.require_account" class="badge">需要提供游戏账号</text>
               </view>
               <view class="row between hairline-top" style="padding-top: 12px">
-                <text class="t14 b num accent">¥{{ yuan(minPrice(it)) }} 起<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每段</text></text>
-                <view class="btn dark-btn small">选段位下单</view>
+                <text v-if="it.kind === 'companion'" class="t14 b num accent">¥{{ yuan(it.hour_price_cents) }}<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每小时</text></text>
+                <text v-else class="t14 b num accent">¥{{ yuan(minPrice(it)) }} 起<text class="t12 muted" style="font-weight: 400; margin-left: 4px">每段</text></text>
+                <view class="btn dark-btn small">{{ it.kind === 'companion' ? '选时长下单' : '选段位下单' }}</view>
               </view>
             </view>
           </view>
@@ -53,13 +65,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Assurance from '@/components/Assurance.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
-import { api, type BoostItem, type Shop, type ShopGame } from '@/api'
-import { yuan } from '@/utils/format'
+import { api, type BoostItem, type ItemKind, type Shop, type ShopGame } from '@/api'
+import { kindName, yuan } from '@/utils/format'
 import { go, switchTab } from '@/utils/nav'
 import { toastError } from '@/utils/request'
 
@@ -70,6 +82,9 @@ const gameCode = ref('')
 const items = ref<BoostItem[]>([])
 const loading = ref(true)
 const itemsLoading = ref(false)
+const kind = ref<ItemKind | ''>('')
+const kinds = computed(() => (['boost', 'companion'] as const).filter((k) => items.value.some((it) => it.kind === k)))
+const shown = computed(() => items.value.filter((it) => !kind.value || it.kind === kind.value))
 
 function minPrice(it: BoostItem) {
   const v = Object.values(it.step_prices || {})
@@ -94,7 +109,7 @@ onLoad(async (q) => {
   try {
     const r = await api.shop(slug.value)
     shop.value = r.shop
-    games.value = (r.games || []).filter((g) => g.boost_enabled)
+    games.value = (r.games || []).filter((g) => g.boost_enabled || g.companion_enabled)
     uni.setNavigationBarTitle({ title: r.shop.name })
     const want = String(q?.game || '')
     const first = games.value.find((g) => g.game.code === want) || games.value[0]
@@ -106,8 +121,9 @@ onLoad(async (q) => {
   }
 })
 
-function order(id: number) {
-  go(`/pages/order/create?slug=${encodeURIComponent(slug.value)}&item=${id}`)
+function order(it: BoostItem) {
+  const page = it.kind === 'companion' ? 'companion' : 'create'
+  go(`/pages/order/${page}?slug=${encodeURIComponent(slug.value)}&item=${it.id}`)
 }
 </script>
 

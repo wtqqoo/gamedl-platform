@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"gameplatform/internal/market"
 	"gameplatform/internal/notify"
@@ -31,6 +32,16 @@ var noticeText = map[string]struct{ title, body string }{
 	"resolved_release": {"申诉已处理", "%s，平台判定代练已完成"},
 }
 
+// companionText 是陪玩订单和代练说法不同的通知，其余沿用 noticeText。
+var companionText = map[string]struct{ title, body string }{
+	"paid":             {"有新的陪玩订单", "%s，等待接单"},
+	"assigned":         {"订单已安排陪玩师", "%s，陪玩师会按备注联系你约时间"},
+	"accepted":         {"陪玩师已接单", "%s，陪玩师会按备注联系你约时间"},
+	"started":          {"陪玩已开始", "%s，陪玩师已开始计时"},
+	"delivered":        {"陪玩已结束，请确认", "%s，确认无误后点击验收；超时未处理将自动验收"},
+	"resolved_release": {"申诉已处理", "%s，平台判定陪玩已完成"},
+}
+
 // pushHead 是推到商家群机器人的事件和第一行文字（见 tenantpush）。
 var pushHead = map[string]string{
 	"paid":             "有新的代练订单，等待接单",
@@ -50,19 +61,31 @@ func yuan(cents int64) string {
 }
 
 func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a Actor, typ string) error {
-	text, ok := noticeText[typ]
-	if !ok {
+	_, ok := noticeText[typ]
+	if _, ok2 := companionText[typ]; !ok && !ok2 {
 		return nil
 	}
 	var buyer, tenant, boosterUser uint64
-	var title, orderNo, shop string
+	var title, orderNo, shop, kind string
 	var amount int64
-	if err := tx.QueryRowContext(ctx, `SELECT b.buyer_id, b.tenant_id, IFNULL(u.user_id, 0), b.title, b.order_no, b.amount_cents, s.name
+	if err := tx.QueryRowContext(ctx, `SELECT b.buyer_id, b.tenant_id, IFNULL(u.user_id, 0), b.title, b.order_no, b.amount_cents, s.name, b.kind
  FROM boost_orders b JOIN shops s ON s.id = b.shop_id LEFT JOIN boosters u ON u.id = b.booster_id WHERE b.id = ?`, orderID).
-		Scan(&buyer, &tenant, &boosterUser, &title, &orderNo, &amount, &shop); err != nil {
+		Scan(&buyer, &tenant, &boosterUser, &title, &orderNo, &amount, &shop, &kind); err != nil {
 		return err
 	}
+	text, ok := noticeText[typ]
+	if kind == KindCompanion {
+		if t, ok2 := companionText[typ]; ok2 {
+			text, ok = t, true
+		}
+	}
+	if !ok {
+		return nil
+	}
 	if head, ok := pushHead[typ]; ok && m.cfg.Push != nil {
+		if kind == KindCompanion {
+			head = strings.ReplaceAll(head, "代练", "陪玩")
+		}
 		text := fmt.Sprintf("%s\n店铺：%s\n订单：%s\n金额：%s\n订单号：%s", head, shop, title, yuan(amount), orderNo)
 		if err := m.cfg.Push.Enqueue(ctx, tx, tenant, "boost."+typ, text); err != nil {
 			return err
@@ -97,7 +120,7 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 		}
 	case "assigned":
 		add(buyer, boosterUser)
-	case "accepted", "progress", "delivered":
+	case "accepted", "started", "progress", "delivered":
 		add(buyer)
 	case "confirmed", "auto_confirmed", "disputed", "refunded", "resolved_release":
 		ids, err := staff()

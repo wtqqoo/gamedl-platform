@@ -13,9 +13,10 @@ import (
 	"unicode/utf8"
 
 	"common/payment"
+	"gameplatform/internal/market"
 )
 
-// Order 是代练订单。PayStatus 是对应支付订单的状态，方便前端判断能不能继续付款。
+// Order 是代练或陪玩订单（Kind）。陪玩订单的 Steps 是购买的小时数，FromRank/ToRank 为空。PayStatus 是对应支付订单的状态，方便前端判断能不能继续付款。
 type Order struct {
 	ID            uint64     `json:"id"`
 	OrderNo       string     `json:"order_no"`
@@ -25,6 +26,7 @@ type Order struct {
 	GameID        uint64     `json:"game_id"`
 	GameName      string     `json:"game_name"`
 	ItemID        uint64     `json:"item_id"`
+	Kind          string     `json:"kind"`
 	BuyerID       uint64     `json:"buyer_id"`
 	BoosterID     uint64     `json:"booster_id"`
 	Title         string     `json:"title"`
@@ -43,6 +45,7 @@ type Order struct {
 	HasAccount    bool       `json:"has_account"` // 买家是否交了游戏账号（账号内容不在这里返回）
 	PaidAt        *time.Time `json:"paid_at"`
 	AcceptedAt    *time.Time `json:"accepted_at"`
+	StartedAt     *time.Time `json:"started_at"`  // 陪玩师点“开始陪玩”的时间
 	DeadlineAt    *time.Time `json:"deadline_at"` // 接单时间 + 承诺时长
 	DeliveredAt   *time.Time `json:"delivered_at"`
 	AutoAcceptAt  *time.Time `json:"auto_accept_at"` // 到这个时间买家还没确认就自动验收
@@ -58,6 +61,7 @@ type PlaceOrderInput struct {
 	Server   string
 	FromRank string
 	ToRank   string
+	Hours    int         // 陪玩购买的小时数
 	Account  *Credential // 商品要求交号时必填
 	Note     string
 }
@@ -69,9 +73,29 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	if utf8.RuneCountInString(in.Note) > 500 {
 		return Order{}, invalid("备注最多 500 个字")
 	}
-	it, game, q, err := s.QuoteItem(ctx, in.ItemID, in.FromRank, in.ToRank)
+	kind := KindBoost
+	if it, err := s.GetItem(ctx, in.ItemID); err == nil {
+		kind = it.Kind
+	}
+	var it Item
+	var game market.Game
+	var q Quote
+	var title string
+	var err error
+	if kind == KindCompanion {
+		if in.Note == "" {
+			return Order{}, invalid("请在备注里留下游戏昵称或 ID，以及方便开黑的时间")
+		}
+		if it, q, err = s.QuoteCompanion(ctx, in.ItemID, in.Hours); err == nil {
+			game, err = s.m.cfg.Market.Service().GetGame(ctx, it.GameID)
+			title = fmt.Sprintf("%s 陪玩 %d 小时", game.Name, q.Steps)
+		}
+	} else {
+		it, game, q, err = s.QuoteItem(ctx, in.ItemID, in.FromRank, in.ToRank)
+		title = fmt.Sprintf("%s 代练 %s→%s", game.Name, q.FromRank, q.ToRank)
+	}
 	if err != nil {
-		return Order{}, err
+		return Order{}, mapErr(err)
 	}
 	if len(game.Attrs.Servers) > 0 && !slices.Contains(game.Attrs.Servers, in.Server) {
 		return Order{}, invalid("请选择区服")
@@ -88,7 +112,6 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	if err != nil {
 		return Order{}, mapErr(err)
 	}
-	title := fmt.Sprintf("%s 代练 %s→%s", game.Name, q.FromRank, q.ToRank)
 	meta, _ := json.Marshal(map[string]any{"kind": MetadataKind, "item_id": it.ID})
 	pay := s.m.cfg.Payment.Service()
 	po, err := pay.CreateCustomOrder(ctx, payment.CustomOrder{
@@ -105,10 +128,10 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.m.now()
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO boost_orders (order_no, tenant_id, shop_id, game_id, item_id, buyer_id, title, server, from_rank, to_rank, steps,
+			`INSERT INTO boost_orders (order_no, tenant_id, shop_id, game_id, item_id, kind, buyer_id, title, server, from_rank, to_rank, steps,
 			   amount_cents, commission_bps, promised_hours, buyer_note, status, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?)`,
-			po.OrderNo, it.TenantID, it.ShopID, it.GameID, it.ID, in.BuyerID, title, in.Server, q.FromRank, q.ToRank, q.Steps,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?)`,
+			po.OrderNo, it.TenantID, it.ShopID, it.GameID, it.ID, it.Kind, in.BuyerID, title, in.Server, q.FromRank, q.ToRank, q.Steps,
 			q.AmountCents, bps, q.PromisedHours, in.Note, now, now)
 		if err != nil {
 			return err
@@ -179,21 +202,21 @@ func isBoost(o payment.Order) bool {
 // ---------- 查询 ----------
 
 // orderSelect 带店铺名、游戏名和支付状态。未支付且支付订单已关闭的，状态显示为 closed。
-const orderSelect = `SELECT b.id, b.order_no, b.tenant_id, b.shop_id, s.name, b.game_id, g.name, b.item_id, b.buyer_id, IFNULL(b.booster_id, 0),
+const orderSelect = `SELECT b.id, b.order_no, b.tenant_id, b.shop_id, s.name, b.game_id, g.name, b.item_id, b.kind, b.buyer_id, IFNULL(b.booster_id, 0),
  b.title, b.server, b.from_rank, b.to_rank, b.steps, b.amount_cents, b.refunded_cents, b.commission_bps, b.promised_hours,
  b.buyer_note, b.dispute_reason, IF(b.status = 'pending_payment' AND p.status = 'closed', 'closed', b.status), p.status,
  EXISTS (SELECT 1 FROM boost_credentials c WHERE c.boost_order_id = b.id),
- b.paid_at, b.accepted_at, b.deadline_at, b.delivered_at, b.auto_accept_at, b.finished_at, b.created_at
+ b.paid_at, b.accepted_at, b.started_at, b.deadline_at, b.delivered_at, b.auto_accept_at, b.finished_at, b.created_at
 FROM boost_orders b JOIN shops s ON s.id = b.shop_id JOIN games g ON g.id = b.game_id JOIN payment_orders p ON p.order_no = b.order_no `
 
 func scanOrder(r interface{ Scan(...any) error }) (Order, error) {
 	var o Order
-	var paid, accepted, deadline, delivered, autoAccept, finished sql.NullTime
-	err := r.Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.ShopID, &o.ShopName, &o.GameID, &o.GameName, &o.ItemID, &o.BuyerID, &o.BoosterID,
+	var paid, accepted, started, deadline, delivered, autoAccept, finished sql.NullTime
+	err := r.Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.ShopID, &o.ShopName, &o.GameID, &o.GameName, &o.ItemID, &o.Kind, &o.BuyerID, &o.BoosterID,
 		&o.Title, &o.Server, &o.FromRank, &o.ToRank, &o.Steps, &o.AmountCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
 		&o.BuyerNote, &o.DisputeReason, &o.Status, &o.PayStatus, &o.HasAccount,
-		&paid, &accepted, &deadline, &delivered, &autoAccept, &finished, &o.CreatedAt)
-	o.PaidAt, o.AcceptedAt, o.DeadlineAt = timePtr(paid), timePtr(accepted), timePtr(deadline)
+		&paid, &accepted, &started, &deadline, &delivered, &autoAccept, &finished, &o.CreatedAt)
+	o.PaidAt, o.AcceptedAt, o.StartedAt, o.DeadlineAt = timePtr(paid), timePtr(accepted), timePtr(started), timePtr(deadline)
 	o.DeliveredAt, o.AutoAcceptAt, o.FinishedAt = timePtr(delivered), timePtr(autoAccept), timePtr(finished)
 	return o, mapErr(err)
 }

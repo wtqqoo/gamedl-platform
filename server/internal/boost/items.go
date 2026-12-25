@@ -11,12 +11,17 @@ import (
 	"gameplatform/internal/market"
 )
 
-// Item 是代练商品。StepPrices 的键是段位名，值是从该段位升到下一段位的价格（分）。
+// Item 是商品。Kind 为 boost（代练）时按 StepPrices 计价：键是段位名，值是从该段位升到下一段位的价格（分）。
+// Kind 为 companion（陪玩）时按 HourPriceCents × 小时数计价，小时数在 MinHours..MaxHours 之间（见 companion.go）。
 type Item struct {
 	ID             uint64           `json:"id"`
 	TenantID       uint64           `json:"tenant_id"`
 	ShopID         uint64           `json:"shop_id"`
 	GameID         uint64           `json:"game_id"`
+	Kind           string           `json:"kind"`
+	HourPriceCents int64            `json:"hour_price_cents"`
+	MinHours       int              `json:"min_hours"`
+	MaxHours       int              `json:"max_hours"`
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
 	StepPrices     map[string]int64 `json:"step_prices"`
@@ -29,6 +34,10 @@ type Item struct {
 type ItemInput struct {
 	ShopID         uint64           `json:"shop_id"` // 只在创建时生效
 	GameID         uint64           `json:"game_id"` // 只在创建时生效
+	Kind           string           `json:"kind"`    // 只在创建时生效；空表示代练
+	HourPriceCents int64            `json:"hour_price_cents"`
+	MinHours       int              `json:"min_hours"`
+	MaxHours       int              `json:"max_hours"`
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
 	StepPrices     map[string]int64 `json:"step_prices"`
@@ -40,14 +49,20 @@ type ItemInput struct {
 // maxStepCents 是单段价格上限（1 万元），防止误填。
 const maxStepCents = 1_000_000
 
-// validate 对照游戏的段位表检查商品：价格只能填在“不是最高段位”的段位上。
-func (in *ItemInput) validate(g market.Game) error {
+// validate 检查商品。代练对照游戏的段位表：价格只能填在“不是最高段位”的段位上。
+func (in *ItemInput) validate(g market.Game, kind string) error {
 	in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
 	switch {
 	case in.Title == "" || utf8.RuneCountInString(in.Title) > 64:
 		return invalid("商品标题不能为空，最多 64 个字")
 	case utf8.RuneCountInString(in.Description) > 2000:
 		return invalid("商品介绍最多 2000 个字")
+	}
+	if kind == KindCompanion {
+		return in.validateCompanion()
+	}
+	in.HourPriceCents, in.MinHours, in.MaxHours = 0, 0, 0
+	switch {
 	case in.HoursPerStep < 1 || in.HoursPerStep > 24*30:
 		return invalid("每段承诺时长必须在 1 到 720 小时之间")
 	case len(g.Attrs.Ranks) < 2:
@@ -69,21 +84,27 @@ func (in *ItemInput) validate(g market.Game) error {
 	return nil
 }
 
-const itemCols = `id, tenant_id, shop_id, game_id, title, description, step_prices, hours_per_step, require_account, active, created_at`
+const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, title, description, step_prices, hours_per_step, require_account, active, created_at`
 
 func scanItem(r interface{ Scan(...any) error }) (Item, error) {
 	var it Item
 	var prices []byte
-	err := r.Scan(&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Title, &it.Description, &prices,
-		&it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt)
+	err := r.Scan(&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours,
+		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt)
 	if err == nil {
 		err = json.Unmarshal(prices, &it.StepPrices)
 	}
 	return it, mapErr(err)
 }
 
-// CreateItem 在租户自己的店铺里发布代练商品。店铺必须已上架该游戏并开通代练。
+// CreateItem 在租户自己的店铺里发布代练或陪玩商品。店铺必须已上架该游戏并开通对应业务。
 func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput) (Item, error) {
+	if in.Kind == "" {
+		in.Kind = KindBoost
+	}
+	if in.Kind != KindBoost && in.Kind != KindCompanion {
+		return Item{}, invalid("商品类型只能是代练或陪玩")
+	}
 	ms := s.m.cfg.Market.Service()
 	if _, err := ms.TenantShop(ctx, tenantID, in.ShopID); err != nil {
 		return Item{}, mapErr(err)
@@ -92,18 +113,20 @@ func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput)
 	if err != nil {
 		return Item{}, invalid("店铺还没有上架这个游戏")
 	}
-	if !sg.BoostEnabled {
-		return Item{}, invalid("店铺没有为这个游戏开通代练")
+	if !sg.Offers(in.Kind) {
+		return Item{}, invalid("店铺没有为这个游戏开通" + KindName(in.Kind))
 	}
-	if err := in.validate(sg.Game); err != nil {
+	if err := in.validate(sg.Game, in.Kind); err != nil {
 		return Item{}, err
 	}
 	prices, _ := json.Marshal(in.StepPrices)
 	now := s.m.now()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO boost_items (tenant_id, shop_id, game_id, title, description, step_prices, hours_per_step, require_account, active, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		tenantID, in.ShopID, in.GameID, in.Title, in.Description, prices, in.HoursPerStep, in.RequireAccount, in.Active, now, now)
+		`INSERT INTO boost_items (tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, title, description, step_prices,
+		   hours_per_step, require_account, active, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		tenantID, in.ShopID, in.GameID, in.Kind, in.HourPriceCents, in.MinHours, in.MaxHours, in.Title, in.Description, prices,
+		in.HoursPerStep, in.RequireAccount, in.Active, now, now)
 	if err != nil {
 		return Item{}, mapErr(err)
 	}
@@ -121,14 +144,16 @@ func (s *Service) UpdateItem(ctx context.Context, tenantID, itemID uint64, in It
 	if err != nil {
 		return Item{}, mapErr(err)
 	}
-	if err := in.validate(g); err != nil {
+	if err := in.validate(g, it.Kind); err != nil {
 		return Item{}, err
 	}
 	prices, _ := json.Marshal(in.StepPrices)
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE boost_items SET title = ?, description = ?, step_prices = ?, hours_per_step = ?, require_account = ?, active = ?, updated_at = ?
+		`UPDATE boost_items SET title = ?, description = ?, step_prices = ?, hour_price_cents = ?, min_hours = ?, max_hours = ?,
+		   hours_per_step = ?, require_account = ?, active = ?, updated_at = ?
 		 WHERE id = ? AND tenant_id = ?`,
-		in.Title, in.Description, prices, in.HoursPerStep, in.RequireAccount, in.Active, s.m.now(), itemID, tenantID); err != nil {
+		in.Title, in.Description, prices, in.HourPriceCents, in.MinHours, in.MaxHours,
+		in.HoursPerStep, in.RequireAccount, in.Active, s.m.now(), itemID, tenantID); err != nil {
 		return Item{}, err
 	}
 	return s.TenantItem(ctx, tenantID, itemID)
@@ -147,7 +172,7 @@ func (s *Service) ListTenantItems(ctx context.Context, tenantID uint64) ([]Item,
 	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE tenant_id = ? ORDER BY id`, tenantID)
 }
 
-// ListShopItems 列出店铺上架中的代练商品；gameID 为 0 表示所有游戏。
+// ListShopItems 列出店铺上架中的代练和陪玩商品；gameID 为 0 表示所有游戏。
 func (s *Service) ListShopItems(ctx context.Context, shopID, gameID uint64) ([]Item, error) {
 	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE shop_id = ? AND active AND (? = 0 OR game_id = ?) ORDER BY id`,
 		shopID, gameID, gameID)
@@ -209,23 +234,32 @@ func quote(it Item, ranks []string, from, to string) (Quote, error) {
 	return q, nil
 }
 
-// QuoteItem 给买家报价：商品要上架，店铺要对买家可见，游戏要上架且店铺仍开通代练。
+// QuoteItem 给买家报代练价：商品要上架，店铺要对买家可见，游戏要上架且店铺仍开通代练。
 func (s *Service) QuoteItem(ctx context.Context, itemID uint64, from, to string) (Item, market.Game, Quote, error) {
-	it, err := s.GetItem(ctx, itemID)
-	if err == nil && !it.Active {
-		err = ErrNotFound
-	}
+	it, g, err := s.sellableItem(ctx, itemID, KindBoost)
 	if err != nil {
 		return Item{}, market.Game{}, Quote{}, err
 	}
+	q, err := quote(it, g.Attrs.Ranks, from, to)
+	return it, g, q, err
+}
+
+// sellableItem 取买家能下单的商品：商品上架且类型对，店铺对买家可见，游戏上架且店铺仍开通这项业务。
+func (s *Service) sellableItem(ctx context.Context, itemID uint64, kind string) (Item, market.Game, error) {
+	it, err := s.GetItem(ctx, itemID)
+	if err == nil && (!it.Active || it.Kind != kind) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return Item{}, market.Game{}, err
+	}
 	ms := s.m.cfg.Market.Service()
 	if _, err := ms.VisibleShop(ctx, it.ShopID); err != nil {
-		return Item{}, market.Game{}, Quote{}, mapErr(err)
+		return Item{}, market.Game{}, mapErr(err)
 	}
 	sg, err := ms.ShopGame(ctx, it.ShopID, it.GameID)
-	if err != nil || !sg.BoostEnabled || !sg.Game.Active {
-		return Item{}, market.Game{}, Quote{}, ErrNotFound
+	if err != nil || !sg.Offers(kind) || !sg.Game.Active {
+		return Item{}, market.Game{}, ErrNotFound
 	}
-	q, err := quote(it, sg.Game.Attrs.Ranks, from, to)
-	return it, sg.Game, q, err
+	return it, sg.Game, nil
 }

@@ -4,7 +4,7 @@
       <view class="crumb t14 muted">
         <text class="press" @tap="switchTab('/pages/orders/list')">我的订单</text>
         <text>/</text>
-        <text style="color: var(--s12)">{{ o ? o.game_name + '代练' : '' }}</text>
+        <text style="color: var(--s12)">{{ o ? o.game_name + kindName(o.kind) : '' }}</text>
       </view>
 
       <view v-if="loading" class="empty">加载中</view>
@@ -13,11 +13,11 @@
         <view class="col" style="gap: 16px; min-width: 0">
           <view class="dark status">
             <view class="row between" style="gap: 12px">
-              <text class="tx b">{{ STATUS_TEXT[o.status] }}</text>
+              <text class="tx b">{{ statusText(o) }}</text>
               <text class="tl b num" style="color: var(--a9)">¥{{ yuan(o.amount_cents) }}</text>
             </view>
             <text class="t14" style="color: #b0b4ba">{{ hint }}</text>
-            <view class="row" style="gap: 12px">
+            <view v-if="o.kind !== 'companion'" class="row" style="gap: 12px">
               <text class="t14 b">{{ o.from_rank }}</text>
               <view class="row grow" style="gap: 4px">
                 <view v-for="i in o.steps" :key="i" class="seg" :class="{ done: segDone }" />
@@ -75,7 +75,7 @@ import AppShell from '@/components/AppShell.vue'
 import Timeline from '@/components/Timeline.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
 import { api, type BoostOrderDetail } from '@/api'
-import { STATUS_TEXT, dateTime, remain, yuan } from '@/utils/format'
+import { dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
 import { toastError } from '@/utils/request'
@@ -100,10 +100,14 @@ const hint = computed(() => {
     case 'pending_payment':
       return confirming.value ? '正在确认付款结果' : '订单还没付款，超时未付会自动关闭'
     case 'waiting':
-      return '已付款，等待打手接单。24 小时没人接单会自动全额退款'
+      return `已付款，等待${v.kind === 'companion' ? '陪玩师' : '打手'}接单。24 小时没人接单会自动全额退款`
     case 'in_progress':
+      if (v.kind === 'companion' && !v.overdue) {
+        return v.started_at ? `陪玩中，${dateTime(v.started_at)} 开始` : `陪玩师已接单，会按你的备注联系你约时间。需在 ${remain(v.deadline_at)} 内陪完`
+      }
       return v.overdue ? '已超过承诺完成时间，可以联系商家或申请平台介入' : `打手代练中，预计 ${remain(v.deadline_at)} 内完成`
     case 'delivered':
+      if (v.kind === 'companion') return `陪玩师已结束陪玩，没问题请确认完成。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认完成' : ''}`
       return `打手已提交验收，请上号确认。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认完成' : ''}`
     case 'completed':
       return v.refunded_cents > 0 ? `订单已完成，其中 ¥${yuan(v.refunded_cents)} 已退回` : '订单已完成，感谢使用'
@@ -129,9 +133,14 @@ const info = computed(() => {
     ['游戏', v.game_name],
   ]
   if (v.server) rows.push(['区服', v.server])
-  rows.push(['段位', `${v.from_rank}到${v.to_rank}，${v.steps} 段`])
-  rows.push(['承诺时长', `${v.promised_hours} 小时`])
-  rows.push(['游戏账号', v.has_account ? '已提供，加密保存' : '未提供'])
+  if (v.kind === 'companion') {
+    rows.push(['时长', `${v.steps} 小时`])
+    if (v.started_at) rows.push(['开始时间', dateTime(v.started_at)])
+  } else {
+    rows.push(['段位', `${v.from_rank}到${v.to_rank}，${v.steps} 段`])
+    rows.push(['承诺时长', `${v.promised_hours} 小时`])
+    rows.push(['游戏账号', v.has_account ? '已提供，加密保存' : '未提供'])
+  }
   if (v.buyer_note) rows.push(['备注', v.buyer_note])
   rows.push(['金额', '¥' + yuan(v.amount_cents)])
   if (v.refunded_cents) rows.push(['已退款', '¥' + yuan(v.refunded_cents)])

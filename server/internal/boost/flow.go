@@ -91,14 +91,18 @@ type locked struct {
 	RefundedCents int64
 	CommissionBps int
 	PromisedHours int
+	Kind          string
+	StartedAt     sql.NullTime
 }
 
 func lockOrder(ctx context.Context, tx *sql.Tx, id uint64) (locked, error) {
 	var o locked
 	err := tx.QueryRowContext(ctx,
-		`SELECT id, order_no, tenant_id, buyer_id, IFNULL(booster_id, 0), status, amount_cents, refunded_cents, commission_bps, promised_hours
+		`SELECT id, order_no, tenant_id, buyer_id, IFNULL(booster_id, 0), status, amount_cents, refunded_cents, commission_bps, promised_hours,
+		   kind, started_at
 		 FROM boost_orders WHERE id = ? FOR UPDATE`, id).
-		Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.BuyerID, &o.BoosterID, &o.Status, &o.AmountCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours)
+		Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.BuyerID, &o.BoosterID, &o.Status, &o.AmountCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
+			&o.Kind, &o.StartedAt)
 	return o, mapErr(err)
 }
 
@@ -254,20 +258,34 @@ func (s *Service) Progress(ctx context.Context, userID, id uint64, ev Evidence) 
 	return s.step(ctx, id, Actor{UserID: userID, Role: "booster"}, "progress", ev, s.myOrderAsBooster(b, StatusInProgress), nil)
 }
 
-// Deliver 打手交付，必须附截图。买家在 AutoAcceptAfter 内不确认也不申诉，就自动验收。
+// Deliver 打手交付（陪玩是“结束陪玩”）。代练必须附截图；陪玩截图可选，但要先点过开始。
+// 买家在自动验收时限内（见 autoAcceptAfter）不确认也不申诉，就自动验收。
 func (s *Service) Deliver(ctx context.Context, userID, id uint64, ev Evidence) (Order, error) {
-	if err := s.checkEvidence(&ev, userID, true); err != nil {
+	if err := s.checkEvidence(&ev, userID, false); err != nil {
 		return Order{}, err
 	}
 	b, err := s.MyBooster(ctx, userID)
 	if err != nil {
 		return Order{}, err
 	}
-	return s.step(ctx, id, Actor{UserID: userID, Role: "booster"}, "delivered", ev, s.myOrderAsBooster(b, StatusInProgress),
+	asBooster := s.myOrderAsBooster(b, StatusInProgress)
+	return s.step(ctx, id, Actor{UserID: userID, Role: "booster"}, "delivered", ev,
+		func(o locked) error {
+			if err := asBooster(o); err != nil {
+				return err
+			}
+			switch {
+			case o.Kind == KindCompanion && !o.StartedAt.Valid:
+				return invalid("请先点“开始陪玩”")
+			case o.Kind != KindCompanion && len(ev.Images) == 0:
+				return invalid("请上传至少一张截图")
+			}
+			return nil
+		},
 		func(tx *sql.Tx, o locked, now time.Time) error {
 			_, err := tx.ExecContext(ctx,
 				`UPDATE boost_orders SET status = 'delivered', delivered_at = ?, auto_accept_at = ?, updated_at = ? WHERE id = ?`,
-				now, now.Add(s.m.cfg.AutoAcceptAfter), now, o.ID)
+				now, now.Add(s.m.autoAcceptAfter(o.Kind)), now, o.ID)
 			return err
 		})
 }

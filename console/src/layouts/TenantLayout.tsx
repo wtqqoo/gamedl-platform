@@ -40,8 +40,8 @@ export function useTenant() {
 
 const MENU = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: '经营看板', min: 'admin' as Role },
-  { key: 'orders', icon: <ProfileOutlined />, label: '代练订单' },
-  { key: 'items', icon: <TagsOutlined />, label: '代练商品' },
+  { key: 'orders', icon: <ProfileOutlined />, label: '订单' },
+  { key: 'items', icon: <TagsOutlined />, label: '商品' },
   { key: 'shops', icon: <ShopOutlined />, label: '店铺和游戏' },
   { key: 'boosters', icon: <ThunderboltOutlined />, label: '打手' },
   { key: 'members', icon: <TeamOutlined />, label: '成员' },

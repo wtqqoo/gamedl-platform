@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import type { BoostStatus } from './api'
+import type { BoostOrder, BoostStatus, ItemKind } from './api'
 
 export const yuan = (cents: number) => {
   const s = (cents / 100).toFixed(2)
@@ -12,7 +12,7 @@ export const fullTime = (iso?: string | null) => (iso ? dayjs(iso).format('YYYY-
 export const STATUS: Record<BoostStatus, { text: string; color: string }> = {
   pending_payment: { text: '待支付', color: 'default' },
   waiting: { text: '待接单', color: 'orange' },
-  in_progress: { text: '代练中', color: 'processing' },
+  in_progress: { text: '进行中', color: 'processing' },
   delivered: { text: '待验收', color: 'cyan' },
   completed: { text: '已完成', color: 'success' },
   disputed: { text: '申诉中', color: 'red' },
@@ -21,12 +21,27 @@ export const STATUS: Record<BoostStatus, { text: string; color: string }> = {
   closed: { text: '已关闭', color: 'default' },
 }
 
+export const kindName = (k: ItemKind) => (k === 'companion' ? '陪玩' : '代练')
+
+// 订单状态；陪玩的进行中按是否已开始分成“待开始”和“陪玩中”
+export const statusOf = (o: Pick<BoostOrder, 'status' | 'kind' | 'started_at'>) => {
+  const st = STATUS[o.status]
+  if (o.kind === 'companion' && o.status === 'in_progress') return { ...st, text: o.started_at ? '陪玩中' : '待开始' }
+  if (o.status === 'in_progress') return { ...st, text: '代练中' }
+  return st
+}
+
+// 订单内容：代练“黄金 到 钻石，3 段”，陪玩“陪玩 2 小时”
+export const orderSpec = (o: Pick<BoostOrder, 'kind' | 'from_rank' | 'to_rank' | 'steps'>) =>
+  o.kind === 'companion' ? `陪玩 ${o.steps} 小时` : `${o.from_rank} 到 ${o.to_rank}，${o.steps} 段`
+
 export const ROLE = { owner: '店主', admin: '管理员', staff: '客服' } as const
 
 const EVENT: Record<string, string> = {
   paid: '买家付款',
   assigned: '商家派单',
   accepted: '打手接单',
+  started: '开始陪玩',
   credential_viewed: '打手查看账号',
   progress: '上报进度',
   delivered: '提交验收',

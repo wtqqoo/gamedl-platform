@@ -468,7 +468,7 @@ paths:
   /market/boost/quote:
     post:
       tags: [大市场]
-      summary: 代练报价
+      summary: 报价。代练传 from_rank、to_rank；陪玩传 hours
       security: []
       requestBody:
         required: true
@@ -476,11 +476,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [item_id, from_rank, to_rank]
+              required: [item_id]
               properties:
                 item_id: {type: integer}
-                from_rank: {type: string}
-                to_rank: {type: string}
+                from_rank: {type: string, description: 代练}
+                to_rank: {type: string, description: 代练}
+                hours: {type: integer, description: 陪玩小时数；大于 0 时按陪玩报价}
       responses:
         '200':
           description: 报价
@@ -492,21 +493,22 @@ paths:
   /market/boost/orders:
     post:
       tags: [代练-买家]
-      summary: 下代练单（金额以服务端报价为准），然后用 /pay/orders/{order_no}/pay 付款
+      summary: 下代练或陪玩单（金额以服务端报价为准），然后用 /pay/orders/{order_no}/pay 付款
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [item_id, from_rank, to_rank]
+              required: [item_id]
               properties:
                 item_id: {type: integer}
                 server: {type: string, description: 区服，游戏有区服时必填}
-                from_rank: {type: string}
-                to_rank: {type: string}
+                from_rank: {type: string, description: 代练必填}
+                to_rank: {type: string, description: 代练必填}
+                hours: {type: integer, description: 陪玩必填，在商品的 min_hours..max_hours 之间}
                 account: {$ref: '#/components/schemas/Credential'}
-                note: {type: string}
+                note: {type: string, description: 陪玩必填：游戏昵称或 ID、方便的时间}
       responses:
         '201': {$ref: '#/components/responses/BoostOrder'}
   /me/boost-orders:
@@ -595,10 +597,17 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/Evidence'}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/orders/{id}/start:
+    post:
+      tags: [代练-打手]
+      summary: 陪玩订单开始陪玩（只能点一次，记录开始时间）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
   /booster/orders/{id}/deliver:
     post:
       tags: [代练-打手]
-      summary: 交付（至少一张截图），买家超时不验收会自动完成
+      summary: 交付（代练至少一张截图；陪玩是结束陪玩，截图可选、要先开始），买家超时不验收会自动完成
       parameters: [{$ref: '#/components/parameters/ID'}]
       requestBody: {$ref: '#/components/requestBodies/Evidence'}
       responses:
@@ -918,6 +927,7 @@ paths:
                 cover_url: {type: string}
                 sort: {type: integer}
                 boost_enabled: {type: boolean}
+                companion_enabled: {type: boolean}
       responses:
         '200':
           description: 店铺游戏
@@ -1504,6 +1514,10 @@ components:
             properties:
               shop_id: {type: integer, description: 只在发布时生效}
               game_id: {type: integer, description: 只在发布时生效}
+              kind: {type: string, enum: [boost, companion], description: 只在发布时生效，默认 boost}
+              hour_price_cents: {type: integer, description: 陪玩每小时价格（分）}
+              min_hours: {type: integer, description: 陪玩一单最少小时数}
+              max_hours: {type: integer, description: 陪玩一单最多小时数（不超过 12）}
               title: {type: string}
               description: {type: string}
               step_prices: {$ref: '#/components/schemas/StepPrices'}
@@ -1815,6 +1829,7 @@ components:
         cover_url: {type: string}
         sort: {type: integer}
         boost_enabled: {type: boolean}
+        companion_enabled: {type: boolean}
     StepPrices:
       type: object
       additionalProperties: {type: integer}
@@ -1826,6 +1841,10 @@ components:
         tenant_id: {type: integer}
         shop_id: {type: integer}
         game_id: {type: integer}
+        kind: {type: string, enum: [boost, companion], description: boost 代练（按段位计价） / companion 陪玩（按小时计价）}
+        hour_price_cents: {type: integer}
+        min_hours: {type: integer}
+        max_hours: {type: integer}
         title: {type: string}
         description: {type: string}
         step_prices: {$ref: '#/components/schemas/StepPrices'}
@@ -1873,13 +1892,14 @@ components:
         game_id: {type: integer}
         game_name: {type: string}
         item_id: {type: integer}
+        kind: {type: string, enum: [boost, companion]}
         buyer_id: {type: integer}
         booster_id: {type: integer}
         title: {type: string}
         server: {type: string}
         from_rank: {type: string}
         to_rank: {type: string}
-        steps: {type: integer}
+        steps: {type: integer, description: 代练的段数；陪玩的小时数}
         amount_cents: {type: integer}
         refunded_cents: {type: integer}
         commission_bps: {type: integer}
@@ -1891,6 +1911,7 @@ components:
         has_account: {type: boolean}
         paid_at: {type: string, format: date-time, nullable: true}
         accepted_at: {type: string, format: date-time, nullable: true}
+        started_at: {type: string, format: date-time, nullable: true, description: 陪玩开始时间}
         deadline_at: {type: string, format: date-time, nullable: true}
         delivered_at: {type: string, format: date-time, nullable: true}
         auto_accept_at: {type: string, format: date-time, nullable: true}
@@ -1903,7 +1924,7 @@ components:
         id: {type: integer}
         actor_id: {type: integer}
         actor_role: {type: string, enum: [buyer, booster, tenant, platform, system]}
-        type: {type: string, description: 'paid、assigned、accepted、credential_viewed、progress、delivered、confirmed、auto_confirmed、disputed、refund_requested、refunded、refund_failed、resolved_release 等'}
+        type: {type: string, description: 'paid、assigned、accepted、started、credential_viewed、progress、delivered、confirmed、auto_confirmed、disputed、refund_requested、refunded、refund_failed、resolved_release 等'}
         note: {type: string}
         images: {type: array, items: {type: string}}
         created_at: {type: string, format: date-time}

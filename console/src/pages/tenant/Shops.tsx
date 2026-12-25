@@ -67,9 +67,18 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
 
   const byGame = Object.fromEntries(list.map((g) => [g.game.id, g]))
 
-  const setBoost = async (g: Game, on: boolean) => {
+  // 接口是整条覆盖，所以带上这条游戏现有的设置，只改要开关的那一项
+  const setService = async (g: Game, change: Pick<ShopGame, 'boost_enabled'> | Pick<ShopGame, 'companion_enabled'>) => {
+    const cur = byGame[g.id]
     try {
-      await api.setShopGame(shop.id, g.id, { boost_enabled: on, display_name: byGame[g.id]?.display_name || '' })
+      await api.setShopGame(shop.id, g.id, {
+        display_name: cur?.display_name || '',
+        cover_url: cur?.cover_url || '',
+        sort: cur?.sort || 0,
+        boost_enabled: !!cur?.boost_enabled,
+        companion_enabled: !!cur?.companion_enabled,
+        ...change,
+      })
       load()
     } catch (e) {
       message.error(errMsg(e))
@@ -118,14 +127,22 @@ function ShopBlock({ shop, games, onEdit }: { shop: Shop; games: Game[]; onEdit:
           },
           {
             title: '代练',
-            render: (_, g) => <Switch checked={!!byGame[g.id]?.boost_enabled} disabled={!can('admin')} onChange={(v) => setBoost(g, v)} />,
+            render: (_, g) => (
+              <Switch checked={!!byGame[g.id]?.boost_enabled} disabled={!can('admin')} onChange={(v) => setService(g, { boost_enabled: v })} />
+            ),
+          },
+          {
+            title: '陪玩',
+            render: (_, g) => (
+              <Switch checked={!!byGame[g.id]?.companion_enabled} disabled={!can('admin')} onChange={(v) => setService(g, { companion_enabled: v })} />
+            ),
           },
           {
             title: '操作',
             render: (_, g) =>
               can('admin') &&
               byGame[g.id] && (
-                <Popconfirm title="下架这个游戏？买家将看不到它的代练商品。" onConfirm={() => remove(g)}>
+                <Popconfirm title="下架这个游戏？买家将看不到它的代练和陪玩商品。" onConfirm={() => remove(g)}>
                   <Button type="link" size="small" danger>
                     下架
                   </Button>

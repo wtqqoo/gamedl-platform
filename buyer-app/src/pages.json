@@ -19,6 +19,12 @@
       }
     },
     {
+      "path": "pages/order/companion",
+      "style": {
+        "navigationBarTitleText": "陪玩下单"
+      }
+    },
+    {
       "path": "pages/orders/list",
       "style": {
         "navigationBarTitleText": "我的订单",

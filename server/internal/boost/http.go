@@ -16,13 +16,14 @@ import (
 	"gameplatform/internal/market"
 )
 
-// RegisterRoutes 挂载代练接口：
+// RegisterRoutes 挂载代练和陪玩接口（两者共用，商品和订单上的 kind 区分：boost 代练 / companion 陪玩）：
 //
 // 买家端：
 //
-//	GET  /market/shops/:slug/boost-items?game=wzry   店铺的代练商品（不需要登录）
-//	POST /market/boost/quote {item_id, from_rank, to_rank}  报价（不需要登录）
-//	POST /market/boost/orders                        下单（需登录），返回代练订单；再用 /pay/orders/:order_no/pay 付款
+//	GET  /market/shops/:slug/boost-items?game=wzry   店铺的代练和陪玩商品（不需要登录）
+//	POST /market/boost/quote {item_id, from_rank, to_rank}  代练报价（不需要登录）
+//	POST /market/boost/quote {item_id, hours}        陪玩报价（不需要登录）
+//	POST /market/boost/orders                        下单（需登录），代练传段位，陪玩传 hours；再用 /pay/orders/:order_no/pay 付款
 //	GET  /me/boost-orders?status=&keyword=&before_id=&limit=  我的代练订单（倒序翻页，见 list.go）
 //	GET  /me/boost-orders/:id                        订单详情（含操作记录）
 //	POST /me/boost-orders/:id/confirm                验收，订单完成
@@ -37,7 +38,8 @@ import (
 //	POST /booster/orders/:id/accept                  接单
 //	GET  /booster/orders/:id/credential              查看游戏账号（每次查看都会记录）
 //	POST /booster/orders/:id/progress {note, images} 上报进度（至少一张截图）
-//	POST /booster/orders/:id/deliver {note, images}  交付，买家超时不验收会自动完成
+//	POST /booster/orders/:id/start                   陪玩：开始陪玩（记录开始时间）
+//	POST /booster/orders/:id/deliver {note, images}  交付（陪玩是结束陪玩，截图可选），买家超时不验收会自动完成
 //
 // 租户后台（/console/tenants/:tid 下）：
 //
@@ -76,6 +78,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.POST("/orders/:id/accept", m.handleAccept)
 	bg.GET("/orders/:id/credential", m.handleCredential)
 	bg.POST("/orders/:id/progress", m.handleProgress)
+	bg.POST("/orders/:id/start", m.handleStart)
 	bg.POST("/orders/:id/deliver", m.handleDeliver)
 
 	mk := m.cfg.Market
@@ -108,7 +111,7 @@ func writeErr(c *gin.Context, err error) {
 	case errors.Is(err, ErrNotFound):
 		abort(c, http.StatusNotFound, "不存在或已下架")
 	case errors.Is(err, ErrNotOffered):
-		abort(c, http.StatusBadRequest, "该店铺不接这个段位区间的代练")
+		abort(c, http.StatusBadRequest, "该店铺不接这个段位区间或时长")
 	case errors.Is(err, ErrWrongState):
 		abort(c, http.StatusConflict, "订单当前状态不能执行这个操作")
 	case errors.Is(err, ErrNotBooster):
@@ -168,8 +171,9 @@ func (m *Module) handleShopItems(c *gin.Context) {
 
 type quoteReq struct {
 	ItemID   uint64 `json:"item_id" binding:"required"`
-	FromRank string `json:"from_rank" binding:"required,max=64"`
-	ToRank   string `json:"to_rank" binding:"required,max=64"`
+	FromRank string `json:"from_rank" binding:"max=64"`
+	ToRank   string `json:"to_rank" binding:"max=64"`
+	Hours    int    `json:"hours" binding:"min=0,max=100"`
 }
 
 func (m *Module) handleQuote(c *gin.Context) {
@@ -177,7 +181,13 @@ func (m *Module) handleQuote(c *gin.Context) {
 	if !bind(c, &req) {
 		return
 	}
-	_, _, q, err := m.Service().QuoteItem(c.Request.Context(), req.ItemID, req.FromRank, req.ToRank)
+	var q Quote
+	var err error
+	if req.Hours > 0 {
+		_, q, err = m.Service().QuoteCompanion(c.Request.Context(), req.ItemID, req.Hours)
+	} else {
+		_, _, q, err = m.Service().QuoteItem(c.Request.Context(), req.ItemID, req.FromRank, req.ToRank)
+	}
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -188,8 +198,9 @@ func (m *Module) handleQuote(c *gin.Context) {
 type placeOrderReq struct {
 	ItemID   uint64      `json:"item_id" binding:"required"`
 	Server   string      `json:"server" binding:"max=64"`
-	FromRank string      `json:"from_rank" binding:"required,max=64"`
-	ToRank   string      `json:"to_rank" binding:"required,max=64"`
+	FromRank string      `json:"from_rank" binding:"max=64"`
+	ToRank   string      `json:"to_rank" binding:"max=64"`
+	Hours    int         `json:"hours" binding:"min=0,max=100"`
 	Account  *Credential `json:"account"`
 	Note     string      `json:"note" binding:"max=2000"`
 }
@@ -201,7 +212,7 @@ func (m *Module) handlePlaceOrder(c *gin.Context) {
 	}
 	o, err := m.Service().PlaceOrder(c.Request.Context(), PlaceOrderInput{
 		BuyerID: identity.PrincipalFrom(c).UserID, ItemID: req.ItemID, Server: req.Server,
-		FromRank: req.FromRank, ToRank: req.ToRank, Account: req.Account, Note: req.Note,
+		FromRank: req.FromRank, ToRank: req.ToRank, Hours: req.Hours, Account: req.Account, Note: req.Note,
 	})
 	if err != nil {
 		writeErr(c, err)
@@ -464,6 +475,15 @@ func (m *Module) handleProgress(c *gin.Context) {
 		return
 	}
 	o, err := m.Service().Progress(c.Request.Context(), uid(c), id, ev)
+	writeOrder(c, o, err)
+}
+
+func (m *Module) handleStart(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	o, err := m.Service().Start(c.Request.Context(), uid(c), id)
 	writeOrder(c, o, err)
 }
 

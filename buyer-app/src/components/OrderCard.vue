@@ -2,12 +2,16 @@
   <view class="surface ocard press" @tap="emit('open', order.id)">
     <view class="row between" style="gap: 12px">
       <text class="t12 muted ellipsis">{{ order.shop_name }}</text>
-      <text class="badge" :class="statusTone(order.status)">{{ STATUS_TEXT[order.status] }}</text>
+      <text class="badge" :class="statusTone(order.status)">{{ statusText(order) }}</text>
     </view>
     <view class="row" style="gap: 12px">
       <view class="col grow" style="gap: 4px">
-        <text class="t14 b ellipsis">{{ order.game_name }}代练</text>
-        <view class="row t12 muted" style="gap: 6px">
+        <text class="t14 b ellipsis">{{ order.game_name }}{{ kindName(order.kind) }}</text>
+        <view v-if="order.kind === 'companion'" class="row t12 muted" style="gap: 6px">
+          <text v-if="order.server">{{ order.server }}</text>
+          <text>{{ order.steps }} 小时</text>
+        </view>
+        <view v-else class="row t12 muted" style="gap: 6px">
           <text v-if="order.server">{{ order.server }}</text>
           <text>{{ order.from_rank }}</text>
           <Icon name="arrow" :size="14" color="#8B8D98" />
@@ -28,7 +32,7 @@
 import { computed } from 'vue'
 import Icon from './Icon.vue'
 import type { BoostOrder } from '@/api'
-import { STATUS_TEXT, remain, statusTone, yuan } from '@/utils/format'
+import { kindName, remain, statusText, statusTone, yuan } from '@/utils/format'
 
 const props = defineProps<{ order: BoostOrder }>()
 const emit = defineEmits<{ open: [id: number] }>()
@@ -39,8 +43,9 @@ const hint = computed(() => {
     case 'pending_payment':
       return '还没付款'
     case 'waiting':
-      return '等打手接单'
+      return o.kind === 'companion' ? '等陪玩师接单' : '等打手接单'
     case 'in_progress':
+      if (o.kind === 'companion' && !o.overdue) return o.started_at ? '陪玩中' : '陪玩师会按备注联系你约时间'
       return o.overdue ? '已超过承诺时间' : o.deadline_at ? `约 ${remain(o.deadline_at)} 内完成` : ''
     case 'delivered':
       return o.auto_accept_at ? `${remain(o.auto_accept_at)}后自动确认` : '请验收'

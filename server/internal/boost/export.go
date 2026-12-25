@@ -72,7 +72,7 @@ var (
 		ledger.Clearing: "平台收款", ledger.Commission: "抽佣收入",
 	}
 	orderStatus = map[string]string{
-		StatusPendingPayment: "待支付", StatusWaiting: "待接单", StatusInProgress: "代练中", StatusDelivered: "待验收",
+		StatusPendingPayment: "待支付", StatusWaiting: "待接单", StatusInProgress: "进行中", StatusDelivered: "待验收",
 		StatusCompleted: "已完成", StatusDisputed: "申诉中", StatusRefunding: "退款中", StatusRefunded: "已退款",
 	}
 	withdrawStatus = map[string]string{
@@ -549,15 +549,15 @@ func (s *Service) exportOrders(ctx context.Context, b *book, r ExportRange) erro
 	if platform {
 		cols = append(cols, col{"商家", 20, false})
 	}
-	cols = append(cols, []col{{"店铺", 16, false}, {"游戏", 12, false}, {"商品", 28, false}, {"区服", 10, false}, {"起始段位", 10, false},
-		{"目标段位", 10, false}, {"买家ID", 10, false}, {"打手", 12, false}, {"状态", 10, false}, {"订单金额", 12, true}, {"已退款", 12, true},
+	cols = append(cols, []col{{"店铺", 16, false}, {"游戏", 12, false}, {"业务", 8, false}, {"商品", 28, false}, {"区服", 10, false},
+		{"起始段位", 10, false}, {"目标段位", 10, false}, {"时长（小时）", 10, false}, {"买家ID", 10, false}, {"打手", 12, false}, {"状态", 10, false}, {"订单金额", 12, true}, {"已退款", 12, true},
 		{"抽佣比例", 10, false}, {"平台抽佣", 12, true}, {"商家到手", 12, true}, {"完成或退款时间", 20, false}}...)
 	sh, err := b.sheet("订单", cols)
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT b.order_no, b.paid_at, IFNULL(tn.name, ''), s.name, g.name, b.title, b.server, b.from_rank, b.to_rank,
- b.buyer_id, IFNULL(bs.nickname, ''), b.status, b.amount_cents, b.refunded_cents, b.commission_bps, `+fmt.Sprintf(settleOf, ledger.Commission)+`, `+
+	rows, err := s.db.QueryContext(ctx, `SELECT b.order_no, b.paid_at, IFNULL(tn.name, ''), s.name, g.name, b.kind, b.title, b.server, b.from_rank, b.to_rank,
+ b.steps, b.buyer_id, IFNULL(bs.nickname, ''), b.status, b.amount_cents, b.refunded_cents, b.commission_bps, `+fmt.Sprintf(settleOf, ledger.Commission)+`, `+
 		fmt.Sprintf(settleOf, ledger.Available)+`, b.finished_at
 FROM boost_orders b JOIN shops s ON s.id = b.shop_id JOIN games g ON g.id = b.game_id LEFT JOIN tenants tn ON tn.id = b.tenant_id
 LEFT JOIN boosters bs ON bs.id = b.booster_id
@@ -567,13 +567,14 @@ WHERE b.paid_at >= ? AND b.paid_at < ? AND (? = 0 OR b.tenant_id = ?) ORDER BY b
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var no, tenant, shop, game, title, server, from, to, booster, status string
+		var no, tenant, shop, game, kind, title, server, from, to, booster, status string
+		var steps int
 		var paid time.Time
 		var finished sql.NullTime
 		var buyer uint64
 		var amount, refunded, commission, income int64
 		var bps int
-		if err := rows.Scan(&no, &paid, &tenant, &shop, &game, &title, &server, &from, &to, &buyer, &booster, &status, &amount, &refunded, &bps,
+		if err := rows.Scan(&no, &paid, &tenant, &shop, &game, &kind, &title, &server, &from, &to, &steps, &buyer, &booster, &status, &amount, &refunded, &bps,
 			&commission, &income, &finished); err != nil {
 			return err
 		}
@@ -581,7 +582,11 @@ WHERE b.paid_at >= ? AND b.paid_at < ? AND (? = 0 OR b.tenant_id = ?) ORDER BY b
 		if platform {
 			vals = append(vals, tenant)
 		}
-		vals = append(vals, shop, game, title, server, from, to, buyer, booster, label(orderStatus, status), amount, refunded,
+		var hours any = ""
+		if kind == KindCompanion {
+			hours = steps
+		}
+		vals = append(vals, shop, game, KindName(kind), title, server, from, to, hours, buyer, booster, label(orderStatus, status), amount, refunded,
 			fmt.Sprintf("%g%%", float64(bps)/100), commission, income, bjNull(finished))
 		if err := sh.add(vals...); err != nil {
 			return err

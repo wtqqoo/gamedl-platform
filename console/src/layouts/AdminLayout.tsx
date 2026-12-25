@@ -16,7 +16,7 @@ import { useSession } from '../session'
 const MENU = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: '运营看板' },
   { key: 'disputes', icon: <AlertOutlined />, label: '申诉处理' },
-  { key: 'orders', icon: <ProfileOutlined />, label: '代练订单' },
+  { key: 'orders', icon: <ProfileOutlined />, label: '订单' },
   { key: 'withdrawals', icon: <BankOutlined />, label: '提现审核' },
   { key: 'tenants', icon: <ShopOutlined />, label: '商家' },
   { key: 'games', icon: <AppstoreOutlined />, label: '游戏目录' },

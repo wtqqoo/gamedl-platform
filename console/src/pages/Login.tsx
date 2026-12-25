@@ -175,7 +175,7 @@ export default function Login() {
         <Typography.Title level={2} style={{ color: '#fff', margin: 0 }}>
           商家后台
         </Typography.Title>
-        <Typography.Text style={{ color: 'rgba(255,255,255,0.65)' }}>管理店铺、代练商品和订单，查看收入和提现</Typography.Text>
+        <Typography.Text style={{ color: 'rgba(255,255,255,0.65)' }}>管理店铺、代练陪玩商品和订单，查看收入和提现</Typography.Text>
       </Flex>
       <Flex align="center" justify="center" style={{ width: 480, background: '#fff' }}>
         <div style={{ width: 360 }}>
