@@ -628,6 +628,13 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/Evidence'}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /me/boost-orders/{id}/urge:
+    post:
+      tags: [代练-买家]
+      summary: 催单。待接单的提醒商家，代练中、陪玩中的提醒打手和商家；租号、卖号不能催。付款 10 分钟后才能催，同一笔一小时一次（太快返回 400 和还要等多久）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
   /me/boost-orders/{id}/cancel:
     post:
       tags: [代练-买家]
