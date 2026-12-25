@@ -5,7 +5,7 @@
       <view class="home-head">
         <view class="search grow">
           <Icon name="search" :size="18" color="#8B8D98" />
-          <input v-model="keyword" class="input" placeholder-class="placeholder" :placeholder="searchHint" confirm-type="search" />
+          <input v-model="keyword" class="input" placeholder-class="placeholder" :placeholder="searchHint" confirm-type="search" @confirm="searchAll" />
         </view>
         <view class="iconbtn press" @tap="openMessages">
           <Icon name="bell" />
@@ -17,7 +17,7 @@
         <text class="tx b">代练 · 陪玩 · 租号 · 买号</text>
         <view class="search" style="width: 320px; height: 40px">
           <Icon name="search" :size="18" color="#8B8D98" />
-          <input v-model="keyword" class="input" :placeholder="searchHint" placeholder-class="placeholder" />
+          <input v-model="keyword" class="input" :placeholder="searchHint" placeholder-class="placeholder" confirm-type="search" @confirm="searchAll" />
         </view>
       </view>
 
@@ -39,7 +39,10 @@
           </view>
         </view>
         <view v-if="itemsLoading && !items.length" class="empty">加载中</view>
-        <view v-else-if="!items.length" class="empty">{{ keyword ? '没有找到相关商品' : `${game.name}还没有${bizLabel}商品` }}</view>
+        <view v-else-if="!items.length" class="empty">
+          <text>{{ keyword ? '没有找到相关商品' : `${game.name}还没有${bizLabel}商品` }}</text>
+          <text v-if="keyword.trim()" class="accent press search-all" @tap="searchAll">在全部游戏里搜“{{ keyword.trim() }}”</text>
+        </view>
         <view v-else class="market">
           <ItemCard v-for="it in items" :key="it.id" :item="it" :shop-name="it.shop.name" :rating="it.shop.rating" @open="openItem(it, it.shop.slug)" />
         </view>
@@ -74,7 +77,10 @@
           <text v-if="shops.length" class="t14 muted">{{ shops.length }} 家</text>
         </view>
         <view v-if="loading" class="empty">加载中</view>
-        <view v-else-if="!filtered.length" class="empty">{{ keyword ? '没有找到相关店铺' : '这个游戏还没有店铺' }}</view>
+        <view v-else-if="!filtered.length" class="empty">
+          <text>{{ keyword ? '没有找到相关店铺' : '这个游戏还没有店铺' }}</text>
+          <text v-if="keyword.trim()" class="accent press search-all" @tap="searchAll">在全部游戏里搜“{{ keyword.trim() }}”</text>
+        </view>
         <view v-else class="shops">
           <view v-for="s in filtered" :key="s.id" class="surface shop press" @tap="openShop(s.slug)">
             <ShopAvatar :shop="s" class="shop-logo" />
@@ -136,7 +142,7 @@ const hasMore = ref(false)
 const itemsLoading = ref(false)
 let itemsSeq = 0
 const bizLabel = computed(() => BIZ.find((b) => b.key === biz.value)?.label || '')
-const searchHint = computed(() => (biz.value === 'boost' ? '搜店铺' : `搜${bizLabel.value}`))
+const searchHint = computed(() => (biz.value === 'boost' ? '搜店铺，回车搜全站' : `搜${bizLabel.value}，回车搜全站`))
 
 async function loadItems(more = false) {
   if (biz.value === 'boost' || !gameCode.value || (more && itemsLoading.value)) return
@@ -189,6 +195,12 @@ const filtered = computed(() => {
   if (!k) return shops.value
   return shops.value.filter((s) => s.name.includes(k) || (s.intro || '').includes(k))
 })
+
+// 回车或点“在全部游戏里搜”：去全站搜索，游戏、店铺、商品一起搜
+function searchAll() {
+  const k = keyword.value.trim()
+  go('/pages/search/search' + (k ? '?q=' + encodeURIComponent(k) : ''))
+}
 
 async function pickGame(code: string) {
   gameCode.value = code
@@ -379,6 +391,10 @@ function scrollToShops() {
 }
 .go-text {
   display: none;
+}
+.search-all {
+  display: block;
+  margin-top: 8px;
 }
 @media (min-width: 768px) {
   .hero {
