@@ -33,7 +33,7 @@
       </view>
 
       <view class="surface col">
-        <view v-for="(m, i) in MENU" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="switchTab(m.url)">
+        <view v-for="(m, i) in MENU" :key="m.text" class="menu press" :class="{ 'hairline-top': i > 0 }" @tap="m.tab ? switchTab(m.url) : go(m.url)">
           <Icon :name="m.icon" />
           <text class="t14 grow">{{ m.text }}</text>
           <Icon name="chevron" :size="18" color="#8B8D98" />
@@ -71,8 +71,9 @@ import { auth, clearAuth, displayName, maskPhone } from '@/utils/auth'
 import { go, goLogin, switchTab } from '@/utils/nav'
 
 const MENU = [
-  { icon: 'orders', text: '我的订单', url: '/pages/orders/list' },
-  { icon: 'message', text: '消息通知', url: '/pages/messages/list' },
+  { icon: 'orders', text: '我的订单', url: '/pages/orders/list', tab: true },
+  { icon: 'message', text: '消息通知', url: '/pages/messages/list', tab: true },
+  { icon: 'heart', text: '我的收藏', url: '/pages/me/favorites', tab: false },
 ]
 const LEGAL = [
   { text: '用户协议', url: '/pages/legal/legal?doc=terms' },

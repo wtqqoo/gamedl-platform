@@ -110,7 +110,7 @@ import ReviewSheet from '@/components/ReviewSheet.vue'
 import OrderChat from '@/components/OrderChat.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
 import { CONTACT_HIDDEN, canReview as canReviewOrder, dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
-import { switchTab } from '@/utils/nav'
+import { go, switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
 import { ApiError, toastError } from '@/utils/request'
 import { cancelOrder, confirmOrder, returnRental } from '@/utils/actions'
@@ -254,8 +254,13 @@ const actions = computed(() => {
           { key: 'return', text: '提前归还', primary: true },
         ]
       return [{ key: 'dispute', text: '申请平台介入', primary: false }]
-    case 'completed':
-      return canReview.value ? [{ key: 'review', text: '评价', primary: true }] : []
+    case 'completed': {
+      const again = { key: 'again', text: o.value?.kind === 'sale' ? '再逛逛这家店' : '再来一单', primary: !canReview.value }
+      return canReview.value ? [again, { key: 'review', text: '评价', primary: true }] : [again]
+    }
+    case 'refunded':
+    case 'closed':
+      return [{ key: 'again', text: '重新下单', primary: true }]
     case 'delivered':
       if (o.value?.kind === 'rental') return []
       return [
@@ -340,6 +345,12 @@ async function run(key: string) {
     if (await returnRental(v.id)) cred.value = null
   } else if (key === 'review') {
     reviewing.value = true
+    return
+  } else if (key === 'again') {
+    // 回到同一个商品的下单页；卖号的账号已经卖出，回店铺看看别的号
+    const page = { boost: 'create', companion: 'companion', rental: 'rental', sale: '' }[v.kind]
+    const slug = encodeURIComponent(v.shop_slug)
+    go(page ? `/pages/order/${page}?slug=${slug}&item=${v.item_id}` : `/pages/shop/shop?slug=${slug}`)
     return
   } else if (key === 'dispute') {
     disputing.value = true

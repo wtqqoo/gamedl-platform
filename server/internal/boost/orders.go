@@ -60,6 +60,7 @@ type Order struct {
 	Reviewed          bool       `json:"reviewed"` // 买家已评价
 	Overdue           bool       `json:"overdue"`  // 代练中且已过截止时间
 	CreatedAt         time.Time  `json:"created_at"`
+	ShopSlug          string     `json:"shop_slug"` // 买家“再来一单”回到店铺的商品页用
 }
 
 // PlaceOrderInput 是买家下单的输入。价格不由客户端传，服务端按商品重新计算。
@@ -255,7 +256,7 @@ const orderSelect = `SELECT b.id, b.order_no, b.tenant_id, b.shop_id, s.name, b.
  b.buyer_note, b.dispute_reason, IF(b.status = 'pending_payment' AND p.status = 'closed', 'closed', b.status), p.status,
  EXISTS (SELECT 1 FROM boost_credentials c WHERE c.boost_order_id = b.id),
  EXISTS (SELECT 1 FROM boost_reviews r WHERE r.order_id = b.id),
- b.paid_at, b.accepted_at, b.started_at, b.deadline_at, b.delivered_at, b.auto_accept_at, b.finished_at, b.created_at
+ b.paid_at, b.accepted_at, b.started_at, b.deadline_at, b.delivered_at, b.auto_accept_at, b.finished_at, b.created_at, s.slug
 FROM boost_orders b JOIN shops s ON s.id = b.shop_id JOIN games g ON g.id = b.game_id JOIN payment_orders p ON p.order_no = b.order_no `
 
 func scanOrder(r interface{ Scan(...any) error }) (Order, error) {
@@ -264,7 +265,7 @@ func scanOrder(r interface{ Scan(...any) error }) (Order, error) {
 	err := r.Scan(&o.ID, &o.OrderNo, &o.TenantID, &o.ShopID, &o.ShopName, &o.GameID, &o.GameName, &o.ItemID, &o.Kind, &o.BuyerID, &o.BoosterID,
 		&o.DesignatedBoosterID, &o.DesignatedNickname, &o.Title, &o.Server, &o.FromRank, &o.ToRank, &o.Steps, &o.AmountCents, &o.DepositCents, &o.DepositClaimCents, &o.RefundedCents, &o.CommissionBps, &o.PromisedHours,
 		&o.BuyerNote, &o.DisputeReason, &o.Status, &o.PayStatus, &o.HasAccount, &o.Reviewed,
-		&paid, &accepted, &started, &deadline, &delivered, &autoAccept, &finished, &o.CreatedAt)
+		&paid, &accepted, &started, &deadline, &delivered, &autoAccept, &finished, &o.CreatedAt, &o.ShopSlug)
 	o.PaidAt, o.AcceptedAt, o.StartedAt, o.DeadlineAt = timePtr(paid), timePtr(accepted), timePtr(started), timePtr(deadline)
 	o.DeliveredAt, o.AutoAcceptAt, o.FinishedAt = timePtr(delivered), timePtr(autoAccept), timePtr(finished)
 	return o, mapErr(err)

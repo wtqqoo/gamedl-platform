@@ -18,6 +18,7 @@ const PATHS: Record<string, string> = {
   home: '<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3Z"/>',
   orders: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   message: '<path d="M4 5h16v11H9l-5 4Z"/>',
+  heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   logo: '<path d="M4 17 10 11 14 15 20 7"/><path d="M15 7h5v5"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
