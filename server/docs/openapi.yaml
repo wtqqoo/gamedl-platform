@@ -359,6 +359,12 @@ paths:
             schema: {type: object}
       responses:
         '204': {description: 已上传}
+    options:
+      tags: [上传]
+      summary: 本地直传的跨域预检（商家后台和上传地址不同源时浏览器会先发）
+      security: []
+      responses:
+        '204': {description: 允许 POST，任意来源}
   /storage/files/{key}:
     get:
       tags: [上传]
