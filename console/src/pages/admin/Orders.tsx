@@ -6,6 +6,7 @@ import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus } fr
 import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
 import { LoadMore, usePaged } from '../../usePaged'
+import { ImagesUpload } from '../../components/ImageUpload'
 
 const TABS: { key: string; label: string; status?: BoostStatus }[] = [
   { key: 'all', label: '全部' },
@@ -168,7 +169,7 @@ function ResolveModal({ order, onClose, onDone }: { order: BoostOrder | null; on
   const left = order ? order.amount_cents - order.refunded_cents : 0
 
   useEffect(() => {
-    if (order) form.setFieldsValue({ kind: 'release', amount: undefined, note: '' })
+    if (order) form.setFieldsValue({ kind: 'release', amount: undefined, note: '', images: [] })
   }, [order, form])
 
   const ok = async () => {
@@ -177,7 +178,7 @@ function ResolveModal({ order, onClose, onDone }: { order: BoostOrder | null; on
     const cents = v.kind === 'release' ? 0 : v.kind === 'full' ? order.amount_cents : Math.round(v.amount * 100)
     setBusy(true)
     try {
-      await adminApi.resolve(order.id, cents, v.note)
+      await adminApi.resolve(order.id, cents, v.note, v.images || [])
       message.success('已裁定')
       onClose()
       onDone()
@@ -217,6 +218,9 @@ function ResolveModal({ order, onClose, onDone }: { order: BoostOrder | null; on
           )}
           <Form.Item name="note" label="裁定说明（买家和商家都能看到）" rules={[{ required: true, message: '请填写裁定说明' }]}>
             <Input.TextArea rows={3} maxLength={500} placeholder="例如：截图显示已打到钻石，未到星耀，退回最后一段的费用" />
+          </Form.Item>
+          <Form.Item name="images" label="截图（选填）">
+            <ImagesUpload />
           </Form.Item>
         </Form>
       )}

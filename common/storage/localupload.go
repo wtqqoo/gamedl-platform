@@ -63,12 +63,23 @@ func (l *LocalUploader) KeyOf(url string) (string, bool) {
 }
 
 // RegisterRoutes 挂载 POST /storage/upload 和 GET /storage/files/*key。
+// 上传允许任意来源跨域（商家后台和买家网页可能不在同一个域名），凭证靠表单里的签名，不靠 Cookie。
 func (l *LocalUploader) RegisterRoutes(r gin.IRouter) {
+	r.OPTIONS("/storage/upload", func(c *gin.Context) {
+		corsUpload(c)
+		c.Header("Access-Control-Allow-Methods", "POST")
+		c.Header("Access-Control-Allow-Headers", "*")
+		c.Header("Access-Control-Max-Age", "86400")
+		c.Status(http.StatusNoContent)
+	})
 	r.POST("/storage/upload", l.handleUpload)
 	r.GET("/storage/files/*key", l.handleFile)
 }
 
+func corsUpload(c *gin.Context) { c.Header("Access-Control-Allow-Origin", "*") }
+
 func (l *LocalUploader) handleUpload(c *gin.Context) {
+	corsUpload(c)
 	key, ct := c.PostForm("key"), c.PostForm("Content-Type")
 	max, _ := strconv.ParseInt(c.PostForm("max"), 10, 64)
 	exp, _ := strconv.ParseInt(c.PostForm("expires"), 10, 64)

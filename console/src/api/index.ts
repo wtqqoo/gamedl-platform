@@ -322,10 +322,10 @@ export function tenantApi(tid: number) {
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
     releaseDeposit: (id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/release-deposit`, { method: 'POST', body: {} }),
-    claimDeposit: (id: number, amount_cents: number, note: string) =>
-      request<BoostOrder>(`${t}/boost-orders/${id}/claim-deposit`, { method: 'POST', body: { amount_cents, note } }),
-    refund: (id: number, amount_cents: number, note: string) =>
-      request<BoostOrder>(`${t}/boost-orders/${id}/refund`, { method: 'POST', body: { amount_cents, note } }),
+    claimDeposit: (id: number, amount_cents: number, note: string, images: string[] = []) =>
+      request<BoostOrder>(`${t}/boost-orders/${id}/claim-deposit`, { method: 'POST', body: { amount_cents, note, images } }),
+    refund: (id: number, amount_cents: number, note: string, images: string[] = []) =>
+      request<BoostOrder>(`${t}/boost-orders/${id}/refund`, { method: 'POST', body: { amount_cents, note, images } }),
 
     items: () => items(request<{ items: BoostItem[] }>(`${t}/boost-items`)),
     createItem: (body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items`, { method: 'POST', body }),
@@ -421,7 +421,8 @@ export const adminApi = {
 
   orders: (q: OrderQuery, before?: number) => orderPage(request(`/admin/boost-orders${orderQS(q, before)}`)),
   order: (id: number) => request<BoostOrderDetail>(`/admin/boost-orders/${id}`),
-  resolve: (id: number, refund_cents: number, note: string) => request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note } }),
+  resolve: (id: number, refund_cents: number, note: string, images: string[] = []) =>
+    request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note, images } }),
 
   withdrawals: (status: Withdrawal['status'], before?: number) =>
     request<{ items: Withdrawal[] | null; has_more: boolean; payout_channels: string[] | null }>(`/admin/withdrawals${qs({ status, before_id: before })}`).then((r) => ({

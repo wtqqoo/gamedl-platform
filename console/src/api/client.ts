@@ -143,3 +143,33 @@ export async function download(path: string, fallbackName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
   return name
 }
+
+// uploadImage 上传一张图片，返回图片地址：先向后端要直传凭证，再把文件直接传到存储（生产是 OSS，开发是本服务）。
+// purpose：evidence 是订单截图，shop 是店铺图片。
+export async function uploadImage(file: File, purpose: 'evidence' | 'shop'): Promise<string> {
+  const form = await request<{ url: string; fields: Record<string, string>; file_url: string; max_bytes: number }>('/uploads', {
+    method: 'POST',
+    body: { purpose, content_type: file.type },
+  })
+  if (file.size > form.max_bytes) throw new ApiError(400, `图片不能超过 ${Math.floor(form.max_bytes / 1024 / 1024)} MB`)
+  const body = new FormData()
+  Object.entries(form.fields).forEach(([k, v]) => body.append(k, v))
+  body.append('file', file) // 文件字段要放在最后
+  let res: Response
+  try {
+    res = await fetch(form.url, { method: 'POST', body })
+  } catch {
+    throw new ApiError(0, '图片上传失败，请检查网络')
+  }
+  if (!res.ok) {
+    let msg = '图片上传失败'
+    try {
+      const j = await res.json()
+      if (j?.error) msg = String(j.error)
+    } catch {
+      // OSS 出错返回 XML，用默认提示
+    }
+    throw new ApiError(res.status, msg)
+  }
+  return form.file_url
+}
