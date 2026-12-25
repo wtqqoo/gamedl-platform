@@ -1,4 +1,4 @@
--- 订单消息：买家、打手（陪玩师）、店铺在订单里沟通。编号跳过 000008（留给买家评价那个 PR）。
+-- 订单消息：买家、打手（陪玩师）、店铺在订单里沟通。
 CREATE TABLE boost_messages (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   order_id    BIGINT UNSIGNED NOT NULL,

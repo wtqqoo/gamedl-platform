@@ -63,7 +63,7 @@ export interface BoostItem {
 
 // 首页跨店铺列表里的商品，带上所属店铺
 export interface MarketItem extends BoostItem {
-  shop: { slug: string; name: string; logo_url: string }
+  shop: { slug: string; name: string; logo_url: string; rating: ReviewSummary }
 }
 
 export interface Quote {
@@ -88,6 +88,7 @@ export type BoostStatus =
   | 'closed'
 
 export interface BoostOrder {
+  reviewed: boolean
   id: number
   order_no: string
   shop_id: number
@@ -132,6 +133,28 @@ export interface BoostEvent {
 
 export interface BoostOrderDetail extends BoostOrder {
   events: BoostEvent[]
+  review: Review | null
+}
+
+export interface Review {
+  id: number
+  order_id: number
+  shop_id: number
+  kind: ItemKind
+  title: string
+  rating: number
+  content: string
+  reply: string
+  replied_at: string | null
+  buyer_name: string
+  created_at: string
+}
+
+// 店铺评分：avg 保留一位小数，good_rate 是 4 星及以上的百分比
+export interface ReviewSummary {
+  count: number
+  avg: number
+  good_rate: number
 }
 
 export interface Notification {
@@ -255,6 +278,15 @@ export const api = {
   myOrders: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before)),
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
+  review: (id: number, rating: number, content: string) =>
+    request<Review>(`/me/boost-orders/${id}/review`, { method: 'POST', data: { rating, content } }),
+  shopReviews: (slug: string, before = 0) =>
+    request<{ summary?: ReviewSummary; items: Review[]; has_more: boolean }>(
+      `/market/shops/${encodeURIComponent(slug)}/reviews?limit=10` + (before ? `&before_id=${before}` : ''),
+      { auth: false },
+    ),
+  shopRatings: (ids: number[]) =>
+    request<{ ratings: Record<string, ReviewSummary> }>(`/market/shop-ratings?ids=${ids.join(',')}`, { auth: false }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
   rentalAccount: (id: number) => request<Credential>(`/me/boost-orders/${id}/account`),
   returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),

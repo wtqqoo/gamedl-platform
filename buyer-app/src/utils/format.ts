@@ -113,3 +113,9 @@ export function actorText(role: string, viewer: 'buyer' | 'booster' = 'buyer') {
 export function eventNote(note: string) {
   return (note || '').replace(/(\d+) 分/g, (_, c) => '¥' + yuan(Number(c)))
 }
+
+// 订单完成后 30 天内、还没评价过可以评价（和服务端规则一致）
+export function canReview(o: Pick<BoostOrder, 'status' | 'reviewed' | 'finished_at'>) {
+  if (o.status !== 'completed' || o.reviewed || !o.finished_at) return false
+  return Date.now() - new Date(o.finished_at).getTime() < 30 * 24 * 3600 * 1000
+}

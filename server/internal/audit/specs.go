@@ -101,6 +101,9 @@ var Specs = []Spec{
 		Summary: func(d Detail) string {
 			return withNote(orderRef(d)+" 申请扣押金 "+d.money("amount_cents"), d.str("note"))
 		}},
+	{Method: "POST", Path: "/console/tenants/:tid/reviews/:id/reply", Action: "boost.review_reply", Label: "回复评价",
+		Target: "boost_review", IDParam: "id", Fields: []string{"reply"}, Lookup: `SELECT tenant_id, order_id FROM boost_reviews WHERE id = ?`,
+		Summary: func(d Detail) string { return "回复评价 #" + d.ID + "：" + d.str("reply") }},
 	{Method: "POST", Path: "/admin/boost-orders/:id/resolve", Action: "boost.resolve", Label: "裁定申诉", Target: "boost_order",
 		IDParam: "id", Fields: []string{"refund_cents", "note"}, Lookup: orderLookup,
 		Summary: func(d Detail) string {

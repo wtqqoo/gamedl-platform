@@ -2,7 +2,10 @@
   <view class="surface item press" @tap="emit('open', item)">
     <view class="col" style="gap: 4px">
       <text class="t14 b">{{ item.title }}</text>
-      <text v-if="shopName" class="t12 accent">{{ shopName }}</text>
+      <view v-if="shopName" class="row" style="gap: 6px; align-items: center">
+        <text class="t12 accent">{{ shopName }}</text>
+        <text v-if="rating && rating.count" class="t12 muted num">★ {{ rating.avg.toFixed(1) }} · {{ rating.count }} 条评价</text>
+      </view>
       <text v-if="item.description" class="t12 muted">{{ item.description }}</text>
     </view>
     <view v-if="item.kind === 'companion'" class="row" style="gap: 8px; flex-wrap: wrap">
@@ -36,11 +39,11 @@
 </template>
 
 <script setup lang="ts">
-import type { BoostItem } from '@/api'
+import type { BoostItem, ReviewSummary } from '@/api'
 import { yuan } from '@/utils/format'
 
 // 商品卡片：店铺页和首页跨店铺列表共用。shopName 有值时在标题下显示所属店铺。
-defineProps<{ item: BoostItem; shopName?: string }>()
+defineProps<{ item: BoostItem; shopName?: string; rating?: ReviewSummary }>()
 const emit = defineEmits<{ open: [item: BoostItem] }>()
 
 function minPrice(it: BoostItem) {

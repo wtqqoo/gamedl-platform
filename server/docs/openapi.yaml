@@ -461,6 +461,33 @@ paths:
                 properties:
                   shop: {$ref: '#/components/schemas/Shop'}
                   games: {type: array, items: {$ref: '#/components/schemas/ShopGame'}}
+  /market/shops/{slug}/reviews:
+    get:
+      tags: [大市场]
+      summary: 店铺的买家评价（新的在前，买家名字打码），第一页带评分汇总
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': {$ref: '#/components/responses/ReviewPage'}
+  /market/shop-ratings:
+    get:
+      tags: [大市场]
+      summary: 批量取店铺评分（首页店铺列表用），没有评价的店铺不在结果里
+      security: []
+      parameters:
+        - {name: ids, in: query, required: true, schema: {type: string}, description: 店铺 ID，逗号分隔，最多 100 个}
+      responses:
+        '200':
+          description: 按店铺 ID 的评分
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ratings: {type: object, additionalProperties: {$ref: '#/components/schemas/ReviewSummary'}}
   /market/shops/{slug}/boost-items:
     get:
       tags: [大市场]
@@ -505,6 +532,7 @@ paths:
                                 slug: {type: string}
                                 name: {type: string}
                                 logo_url: {type: string}
+                                rating: {$ref: '#/components/schemas/ReviewSummary'}
   /market/boost/quote:
     post:
       tags: [大市场]
@@ -655,6 +683,27 @@ paths:
       parameters: [{$ref: '#/components/parameters/ID'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /me/boost-orders/{id}/review:
+    post:
+      tags: [代练-买家]
+      summary: 评价已完成的订单（1 到 5 星，完成后 30 天内，只能评一次，不能改）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: {type: integer, minimum: 1, maximum: 5}
+                content: {type: string, maxLength: 500}
+      responses:
+        '201':
+          description: 评价
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Review'}
   /me/boost-orders/{id}/messages:
     get:
       tags: [代练-买家]
@@ -1131,6 +1180,36 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/reviews:
+    get:
+      tags: [租户后台]
+      summary: 买家评价（这个商家所有店铺，新的在前，带订单号）（staff）
+      parameters:
+        - $ref: '#/components/parameters/TID'
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': {$ref: '#/components/responses/ReviewPage'}
+  /console/tenants/{tid}/reviews/{id}/reply:
+    post:
+      tags: [租户后台]
+      summary: 回复评价，只能回复一次（admin），买家会收到通知
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reply]
+              properties:
+                reply: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: 评价
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Review'}
   /console/tenants/{tid}/boost-orders/{id}/messages:
     get:
       tags: [租户后台]
@@ -1793,6 +1872,17 @@ components:
               - type: object
                 properties:
                   events: {type: array, items: {$ref: '#/components/schemas/BoostEvent'}}
+                  review: {$ref: '#/components/schemas/Review'}
+    ReviewPage:
+      description: 一页评价
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              summary: {$ref: '#/components/schemas/ReviewSummary'}
+              items: {type: array, items: {$ref: '#/components/schemas/Review'}}
+              has_more: {type: boolean, description: 后面还有，用最后一条的 id 作 before_id 取下一页}
     PayOrder:
       description: 支付订单
       content:
@@ -2099,6 +2189,28 @@ components:
         finished_at: {type: string, format: date-time, nullable: true}
         overdue: {type: boolean, description: 代练中且已过截止时间}
         created_at: {type: string, format: date-time}
+    Review:
+      type: object
+      properties:
+        id: {type: integer}
+        order_id: {type: integer}
+        order_no: {type: string, description: 只在商家后台返回}
+        shop_id: {type: integer}
+        item_id: {type: integer}
+        kind: {type: string}
+        title: {type: string, description: 订单标题}
+        rating: {type: integer, minimum: 1, maximum: 5}
+        content: {type: string}
+        reply: {type: string, description: 店铺回复，没回复时为空}
+        replied_at: {type: string, format: date-time, nullable: true}
+        buyer_name: {type: string, description: 打码后的买家名字}
+        created_at: {type: string, format: date-time}
+    ReviewSummary:
+      type: object
+      properties:
+        count: {type: integer}
+        avg: {type: number, description: 平均星级，保留一位小数}
+        good_rate: {type: integer, description: 4 星及以上的百分比}
     BoostEvent:
       type: object
       properties:

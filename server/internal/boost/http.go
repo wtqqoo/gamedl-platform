@@ -30,6 +30,9 @@ import (
 //	GET  /me/boost-orders/:id                        订单详情（含操作记录）
 //	POST /me/boost-orders/:id/confirm                验收，订单完成
 //	POST /me/boost-orders/:id/dispute {note, images} 申诉，等平台裁定
+//	POST /me/boost-orders/:id/review {rating, content}  评价已完成的订单（1 到 5 星，30 天内，只能一次，见 reviews.go）
+//	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
+//	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
@@ -60,6 +63,8 @@ import (
 //	POST /boost-orders/:id/refund {amount_cents, note}  退款（0 为退全部剩余）  admin
 //	POST /boost-orders/:id/release-deposit           租号验号通过，退还押金  admin
 //	POST /boost-orders/:id/claim-deposit {amount_cents, note, images}  租号申请扣押金，转平台裁定  admin
+//	GET  /reviews?before_id=&limit=                  买家评价（这个商家所有店铺）  staff
+//	POST /reviews/:id/reply {reply}                  回复评价，只能一次  admin
 //	GET  /boost-orders/:id/messages?after=           订单消息          staff
 //	POST /boost-orders/:id/messages {content, images}  以店铺身份发消息  staff
 //	GET  /dashboard?days=7|30|90                     经营看板：本店的成交、到手收入、抽佣、退款，打手排行，待办  admin
@@ -86,6 +91,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/cancel", auth, m.handleCancel)
 	r.GET("/me/boost-orders/:id/account", auth, m.handleRentalAccount)
 	r.POST("/me/boost-orders/:id/return", auth, m.handleReturn)
+	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
+	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)
+	r.GET("/market/shop-ratings", m.handleShopRatings)
 	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
 	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
 
@@ -115,6 +123,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
+	con.GET("/reviews", staff, m.handleTenantReviews)
+	con.POST("/reviews/:id/reply", admin, m.handleReplyReview)
 	con.GET("/boost-orders/:id/messages", staff, m.messagesHandler(MsgShop))
 	con.POST("/boost-orders/:id/messages", staff, m.sendHandler(MsgShop))
 
@@ -137,6 +147,8 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusNotFound, "不存在或已下架")
 	case errors.Is(err, ErrNotOffered):
 		abort(c, http.StatusBadRequest, "该店铺不接这个段位区间或时长")
+	case errors.Is(err, ErrReviewed):
+		abort(c, http.StatusConflict, "已经评价过了")
 	case errors.Is(err, ErrSold):
 		abort(c, http.StatusConflict, "这个账号已经卖出了")
 	case errors.Is(err, ErrRented):
@@ -402,6 +414,7 @@ func (m *Module) handleClaimDeposit(c *gin.Context) {
 type orderDetail struct {
 	Order
 	Events []Event `json:"events"`
+	Review *Review `json:"review"` // 买家的评价，没评价时为 null
 }
 
 func (m *Module) writeDetail(c *gin.Context, o Order, err error) {
@@ -414,7 +427,12 @@ func (m *Module) writeDetail(c *gin.Context, o Order, err error) {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, orderDetail{Order: o, Events: evs})
+	rv, err := m.Service().OrderReview(c.Request.Context(), o.ID, false)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, orderDetail{Order: o, Events: evs, Review: rv})
 }
 
 func writeOrder(c *gin.Context, o Order, err error) {
