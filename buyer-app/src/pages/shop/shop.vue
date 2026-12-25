@@ -44,6 +44,16 @@
             <view v-for="k in kinds" :key="k" class="pill press" :class="{ on: kind === k }" @tap="kind = k">{{ kindName(k) }}</view>
           </view>
 
+          <view v-if="pickable.length" class="surface col" style="padding: 16px; gap: 12px">
+            <view class="row between" style="align-items: baseline">
+              <text class="t14 b">陪玩师</text>
+              <text class="t12 muted">点名下单，只有 Ta 能接</text>
+            </view>
+            <view class="companions">
+              <CompanionCard v-for="c in pickable" :key="c.id" :c="c" action="点 Ta ›" @pick="pickCompanion" />
+            </view>
+          </view>
+
           <view v-if="itemsLoading" class="empty">加载中</view>
           <view v-else-if="!shown.length" class="empty">这个游戏暂时没有商品</view>
           <view v-else class="items">
@@ -73,11 +83,12 @@ import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Assurance from '@/components/Assurance.vue'
 import ItemCard from '@/components/ItemCard.vue'
+import CompanionCard from '@/components/CompanionCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import Icon from '@/components/Icon.vue'
 import ReviewItem from '@/components/ReviewItem.vue'
 import Stars from '@/components/Stars.vue'
-import { api, type BoostItem, type FavoriteState, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
+import { api, type BoostItem, type Companion, type FavoriteState, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
 import { kindName } from '@/utils/format'
 import { requireLogin, switchTab } from '@/utils/nav'
 import { isLoggedIn } from '@/utils/auth'
@@ -127,6 +138,15 @@ async function toggleFavorite() {
   }
 }
 
+// 陪玩师：当前游戏有陪玩商品、没筛到别的业务时展示；点 Ta 进这个游戏的陪玩下单页并选好人
+const companions = ref<Companion[]>([])
+const companionItem = computed(() => items.value.find((it) => it.kind === 'companion'))
+const pickable = computed(() => (companionItem.value && (!kind.value || kind.value === 'companion') ? companions.value : []))
+function pickCompanion(c: Companion) {
+  const it = companionItem.value
+  if (it) uni.navigateTo({ url: `/pages/order/companion?slug=${encodeURIComponent(slug.value)}&item=${it.id}&booster=${c.id}` })
+}
+
 async function pickGame(code: string) {
   gameCode.value = code
   itemsLoading.value = true
@@ -152,6 +172,7 @@ onLoad(async (q) => {
     const want = String(q?.game || '')
     const first = games.value.find((g) => g.game.code === want) || games.value[0]
     loadReviews()
+    api.shopCompanions(slug.value).then((r) => (companions.value = r.items), () => {})
     if (first) await pickGame(first.game.code)
   } catch (e) {
     toastError(e)
@@ -196,6 +217,16 @@ function order(it: BoostItem) {
   background: #fff1e6;
   box-shadow: none;
   color: var(--a11);
+}
+.companions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 768px) {
+  .companions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .items {
   display: grid;

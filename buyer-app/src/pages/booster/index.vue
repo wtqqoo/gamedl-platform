@@ -22,6 +22,14 @@
             <text class="t14 accent">我的收入 ›</text>
           </view>
         </view>
+        <view class="surface profile press" @tap="go('/pages/booster/profile')">
+          <image v-if="booster.avatar_url" class="face" :src="booster.avatar_url" mode="aspectFill" />
+          <view class="col grow" style="gap: 2px">
+            <text class="t14 b">陪玩师主页</text>
+            <text class="t12 muted">{{ booster.listed ? '已公开在店铺页，买家可以点名找你' : '还没公开，公开后买家可以点名找你' }}</text>
+          </view>
+          <text class="t14 accent">{{ booster.listed ? '编辑' : '去设置' }} ›</text>
+        </view>
         <view class="seg-tabs">
           <view v-for="t in TABS" :key="t.key" class="seg-tab press" :class="{ on: tab === t.key }" @tap="switchTab(t.key)">
             <text>{{ t.text }}</text>
@@ -46,6 +54,7 @@
               <text class="tl b">{{ o.to_rank }}</text>
               <text class="t12 muted">{{ o.steps }} 段</text>
             </view>
+            <text v-if="o.designated_booster_id" class="t12 b accent">买家点名要你</text>
             <text v-if="o.buyer_note" class="t12 muted">买家备注：{{ o.buyer_note }}</text>
             <view class="row between hairline-top" style="padding-top: 12px; gap: 12px">
               <text class="t12" :class="o.overdue ? 'accent' : 'muted'">{{ timeHint(o) }}</text>
@@ -119,7 +128,7 @@ function timeHint(o: BoostOrder) {
 async function load() {
   if (!requireLogin()) return
   try {
-    if (!booster.value) booster.value = (await api.myTenants()).booster
+    booster.value = (await api.myTenants()).booster // 每次进来都刷新：主页可能刚改过
   } catch (e) {
     toastError(e)
   } finally {
@@ -175,6 +184,18 @@ function accept(o: BoostOrder) {
 </script>
 
 <style lang="scss" scoped>
+.profile {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.profile .face {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+}
 .earn {
   padding: 16px;
   display: flex;

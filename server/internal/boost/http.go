@@ -33,6 +33,7 @@ import (
 //	POST /me/boost-orders/:id/review {rating, content}  评价已完成的订单（1 到 5 星，30 天内，只能一次，见 reviews.go）
 //	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
 //	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
+//	GET  /market/shops/:slug/companions              店铺公开了主页的陪玩师（见 companions.go）
 //	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
@@ -40,6 +41,9 @@ import (
 //	POST /me/boost-orders/:id/messages {content, images}  给店铺和打手发消息
 //
 // 打手端（登录用户本人是打手）：
+//
+//	GET  /me/merchant-application                    我最近的商家入驻申请（没有时 application 为 null，见 apply.go）
+//	POST /me/merchant-application {shop_name, contact_name, game_ids, kinds, intro, images}  提交入驻申请
 //
 //	GET  /booster/pool                               本租户待接的订单
 //	GET  /booster/orders?status=&before_id=&limit=   我接的订单（倒序翻页）
@@ -52,6 +56,7 @@ import (
 //	GET  /booster/orders/:id/messages?after=         订单消息
 //	POST /booster/orders/:id/messages {content, images}  给买家发消息
 //	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算（见 earnings.go）
+//	PUT  /booster/profile {avatar_url, intro, listed} 修改我的陪玩师主页，listed 公开到店铺页、接受点名
 //
 // 租户后台（/console/tenants/:tid 下）：
 //
@@ -81,6 +86,9 @@ import (
 //	GET  /admin/boost-orders/:id                     订单详情
 //	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
 //	GET  /admin/boost-orders/:id/messages            订单消息（只读，处理申诉时看）
+//	GET  /admin/merchant-applications?status=pending&before_id=&limit=  入驻申请
+//	POST /admin/merchant-applications/:id/approve {code, name, commission_bps}  通过：开通商家和第一个店铺
+//	POST /admin/merchant-applications/:id/reject {reason}  不通过
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
 func (m *Module) RegisterRoutes(r gin.IRouter) {
@@ -99,8 +107,12 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
 	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)
 	r.GET("/market/shop-ratings", m.handleShopRatings)
+	r.GET("/market/shops/:slug/companions", m.handleShopCompanions)
 	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
 	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
+
+	r.GET("/me/merchant-application", auth, m.handleMyApplication)
+	r.POST("/me/merchant-application", auth, m.handleApply)
 
 	bg := r.Group("/booster", auth)
 	bg.GET("/pool", m.handlePool)
@@ -114,6 +126,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.GET("/orders/:id/messages", m.messagesHandler(MsgBooster))
 	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
 	bg.GET("/earnings", m.handleMyEarnings)
+	bg.PUT("/profile", m.handleSetProfile)
 
 	mk := m.cfg.Market
 	con := mk.ConsoleGroup(r)
@@ -143,6 +156,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/boost-orders/:id", m.handlePlatformOrder)
 	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
 	adm.GET("/boost-orders/:id/messages", m.messagesHandler(""))
+	adm.GET("/merchant-applications", m.handleApplications)
+	adm.POST("/merchant-applications/:id/approve", m.handleApprove)
+	adm.POST("/merchant-applications/:id/reject", m.handleReject)
 	adm.GET("/dashboard", m.handleDashboard)
 	adm.GET("/export", m.handleExport)
 }
@@ -165,8 +181,17 @@ func writeErr(c *gin.Context, err error) {
 		abort(c, http.StatusConflict, "这个账号正在出租中，请稍后再来")
 	case errors.Is(err, ErrSettleChanged):
 		abort(c, http.StatusConflict, "待结算金额有变化，请刷新后再结算")
+	case errors.Is(err, ErrApplyPending):
+		abort(c, http.StatusConflict, "你已经提交过申请，正在审核")
+	case errors.Is(err, market.ErrDuplicate):
+		abort(c, http.StatusConflict, "商家代码已被占用，请换一个")
+	case errors.Is(err, market.ErrInvalid):
+		msg, _ := strings.CutPrefix(err.Error(), market.ErrInvalid.Error()+": ")
+		abort(c, http.StatusBadRequest, msg)
 	case errors.Is(err, ErrWrongState):
 		abort(c, http.StatusConflict, "订单当前状态不能执行这个操作")
+	case errors.Is(err, ErrDesignated):
+		abort(c, http.StatusConflict, "买家点名要了别的陪玩师，只能派给 Ta")
 	case errors.Is(err, ErrNotBooster):
 		abort(c, http.StatusForbidden, "你不是这家店的在职打手")
 	case errors.Is(err, ErrInvalid):
@@ -252,13 +277,14 @@ func (m *Module) handleQuote(c *gin.Context) {
 }
 
 type placeOrderReq struct {
-	ItemID   uint64      `json:"item_id" binding:"required"`
-	Server   string      `json:"server" binding:"max=64"`
-	FromRank string      `json:"from_rank" binding:"max=64"`
-	ToRank   string      `json:"to_rank" binding:"max=64"`
-	Hours    int         `json:"hours" binding:"min=0,max=168"`
-	Account  *Credential `json:"account"`
-	Note     string      `json:"note" binding:"max=2000"`
+	ItemID    uint64      `json:"item_id" binding:"required"`
+	Server    string      `json:"server" binding:"max=64"`
+	FromRank  string      `json:"from_rank" binding:"max=64"`
+	ToRank    string      `json:"to_rank" binding:"max=64"`
+	Hours     int         `json:"hours" binding:"min=0,max=168"`
+	BoosterID uint64      `json:"booster_id"` // 陪玩单可选：点名的陪玩师
+	Account   *Credential `json:"account"`
+	Note      string      `json:"note" binding:"max=2000"`
 }
 
 func (m *Module) handlePlaceOrder(c *gin.Context) {
@@ -269,6 +295,7 @@ func (m *Module) handlePlaceOrder(c *gin.Context) {
 	o, err := m.Service().PlaceOrder(c.Request.Context(), PlaceOrderInput{
 		BuyerID: identity.PrincipalFrom(c).UserID, ItemID: req.ItemID, Server: req.Server,
 		FromRank: req.FromRank, ToRank: req.ToRank, Hours: req.Hours, Account: req.Account, Note: req.Note,
+		BoosterID: req.BoosterID,
 	})
 	if err != nil {
 		writeErr(c, err)
@@ -812,4 +839,79 @@ func (m *Module) sendHandler(role string) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusCreated, msg)
 	}
+}
+
+// ---------- 商家入驻 ----------
+
+func (m *Module) handleMyApplication(c *gin.Context) {
+	a, err := m.Service().MyApplication(c.Request.Context(), uid(c))
+	if errors.Is(err, ErrNotFound) {
+		c.JSON(http.StatusOK, gin.H{"application": nil})
+		return
+	}
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"application": a})
+}
+
+func (m *Module) handleApply(c *gin.Context) {
+	var in ApplyInput
+	if !bind(c, &in) {
+		return
+	}
+	a, err := m.Service().Apply(c.Request.Context(), uid(c), in)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, a)
+}
+
+func (m *Module) handleApplications(c *gin.Context) {
+	before, _ := strconv.ParseUint(c.Query("before_id"), 10, 64)
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, more, err := m.Service().Applications(c.Request.Context(), c.Query("status"), before, limit)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "has_more": more})
+}
+
+func (m *Module) handleApprove(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in ApproveInput
+	if !bind(c, &in) {
+		return
+	}
+	a, err := m.Service().ApproveApplication(c.Request.Context(), uid(c), id, in)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, a)
+}
+
+func (m *Module) handleReject(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	a, err := m.Service().RejectApplication(c.Request.Context(), uid(c), id, in.Reason)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, a)
 }

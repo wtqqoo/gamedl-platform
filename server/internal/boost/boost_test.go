@@ -432,7 +432,13 @@ func TestSuspendedTenantCannotSell(t *testing.T) {
 // upload 以 user 身份走完整的直传流程，返回图片地址。
 func (h *harness) upload(user string) string {
 	h.t.Helper()
-	f := h.must(200, user, "POST", "/uploads", map[string]any{"purpose": "evidence", "content_type": "image/png"})
+	return h.uploadFor(user, "evidence")
+}
+
+// uploadFor 以 user 的身份按用途上传一张 1x1 的 PNG，返回图片地址。
+func (h *harness) uploadFor(user, purpose string) string {
+	h.t.Helper()
+	f := h.must(200, user, "POST", "/uploads", map[string]any{"purpose": purpose, "content_type": "image/png"})
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	for k, v := range f["fields"].(map[string]any) {

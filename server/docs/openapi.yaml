@@ -23,6 +23,7 @@ tags:
   - name: 大市场
   - name: 代练-买家
   - name: 代练-打手
+  - name: 商家入驻
   - name: 支付
   - name: 租户后台
   - name: 平台后台
@@ -509,6 +510,23 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200': {$ref: '#/components/responses/ReviewPage'}
+  /market/shops/{slug}/companions:
+    get:
+      tags: [大市场]
+      summary: 店铺公开了主页的陪玩师，按完成单数排，最多 50 位
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: 陪玩师
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Companion'}}
+        '404': {$ref: '#/components/responses/Error'}
   /market/shop-ratings:
     get:
       tags: [大市场]
@@ -614,6 +632,7 @@ paths:
                 hours: {type: integer, description: 陪玩和租号必填，在商品的 min_hours..max_hours 之间；卖号只传 item_id}
                 account: {$ref: '#/components/schemas/Credential'}
                 note: {type: string, description: 陪玩必填：游戏昵称或 ID、方便的时间}
+                booster_id: {type: integer, description: 陪玩可选：点名的陪玩师（店铺陪玩师列表里的 id）。点名单只有 Ta 能接}
       responses:
         '201': {$ref: '#/components/responses/BoostOrder'}
   /me/boost-orders:
@@ -655,6 +674,43 @@ paths:
         '200': {$ref: '#/components/responses/BoostOrder'}
 
   # ---------- 代练-打手 ----------
+  /me/merchant-application:
+    get:
+      tags: [商家入驻]
+      summary: 我最近的一份入驻申请；没有申请时 application 为 null
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  application: {allOf: [{$ref: '#/components/schemas/MerchantApplication'}], nullable: true}
+    post:
+      tags: [商家入驻]
+      summary: 提交入驻申请。同时只能有一份待审核；被拒绝后可以再交；已经是店主的不能申请
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shop_name, contact_name, game_ids, kinds]
+              properties:
+                shop_name: {type: string, maxLength: 64}
+                contact_name: {type: string, maxLength: 32}
+                game_ids: {type: array, items: {type: integer}}
+                kinds: {type: array, items: {type: string, enum: [boost, companion, rental, sale]}}
+                intro: {type: string, maxLength: 1000}
+                images: {type: array, items: {type: string}, description: 资质图片，最多 6 张，用途 evidence 上传}
+      responses:
+        '201':
+          description: 申请
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantApplication'}
+        '409': {description: 已经有一份待审核的申请}
   /booster/pool:
     get:
       tags: [代练-打手]
@@ -763,6 +819,28 @@ paths:
       parameters: [{$ref: '#/components/parameters/ID'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/profile:
+    put:
+      tags: [代练-打手]
+      summary: 修改我的陪玩师主页。公开（listed）前要先有头像；介绍不能留联系方式
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                avatar_url: {type: string, description: 用途 shop 上传的图片}
+                intro: {type: string, maxLength: 200}
+                listed: {type: boolean}
+      responses:
+        '200':
+          description: 打手
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booster'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
   /booster/earnings:
     get:
       tags: [代练-打手]
@@ -1054,6 +1132,7 @@ paths:
               properties:
                 status: {type: string, enum: [active, suspended]}
                 share_bps: {type: integer, minimum: 0, maximum: 10000, description: 分成比例（万分比）}
+                listed: {type: boolean, enum: [false], description: 撤下打手的陪玩师主页（重新公开由打手自己操作）}
       responses:
         '200':
           description: 打手
@@ -1633,6 +1712,67 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
       responses:
         '200': {$ref: '#/components/responses/AuditLogs'}
+  /admin/merchant-applications:
+    get:
+      tags: [平台后台]
+      summary: 入驻申请，新的在前（带申请人手机号）
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, approved, rejected]}}
+        - $ref: '#/components/parameters/BeforeID'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/MerchantApplication'}}
+                  has_more: {type: boolean}
+  /admin/merchant-applications/{id}/approve:
+    post:
+      tags: [平台后台]
+      summary: 通过入驻申请：开通商家（申请人是店主），用商家代码建第一个店铺，开通申请的游戏和业务，通知申请人
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: 商家代码，也是第一个店铺的地址}
+                name: {type: string, description: 商家名称，不填用申请的店铺名}
+                commission_bps: {type: integer, description: 不填用平台默认抽佣}
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantApplication'}
+        '409': {description: 商家代码已被占用，或申请已经审核过}
+  /admin/merchant-applications/{id}/reject:
+    post:
+      tags: [平台后台]
+      summary: 拒绝入驻申请，理由会通知申请人
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: 申请
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantApplication'}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -2199,7 +2339,20 @@ components:
         credit_score: {type: integer}
         deposit_cents: {type: integer}
         share_bps: {type: integer, description: 分成比例（万分比）：店铺到手收入里归打手的部分，默认 7000}
+        avatar_url: {type: string}
+        intro: {type: string, description: 陪玩师自我介绍，最多 200 字，不能留联系方式}
+        listed: {type: boolean, description: 主页公开在店铺页，接受买家点名下单}
         created_at: {type: string, format: date-time}
+    Companion:
+      type: object
+      properties:
+        id: {type: integer, description: 打手 ID，下陪玩单时作 booster_id 传}
+        nickname: {type: string}
+        avatar_url: {type: string}
+        intro: {type: string}
+        completed: {type: integer, description: 完成的陪玩单数}
+        rating_avg: {type: number, description: 陪玩单平均星级，没有评价时为 0}
+        rating_count: {type: integer}
     EarningOrder:
       type: object
       properties:
@@ -2214,6 +2367,23 @@ components:
         settlement_id: {type: integer, description: 0 表示还没结算}
         finished_at: {type: string, format: date-time}
         booster_id: {type: integer}
+    MerchantApplication:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        phone: {type: string, description: 申请人手机号，只在平台后台返回}
+        shop_name: {type: string}
+        contact_name: {type: string}
+        game_ids: {type: array, items: {type: integer}}
+        kinds: {type: array, items: {type: string}}
+        intro: {type: string}
+        images: {type: array, items: {type: string}}
+        status: {type: string, enum: [pending, approved, rejected]}
+        reject_reason: {type: string}
+        tenant_id: {type: integer, description: 通过后开通的商家}
+        reviewed_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
     BoosterSettlement:
       type: object
       properties:
@@ -2336,6 +2506,8 @@ components:
         kind: {type: string, enum: [boost, companion, rental, sale]}
         buyer_id: {type: integer}
         booster_id: {type: integer}
+        designated_booster_id: {type: integer, description: 买家点名的陪玩师，0 表示没点名}
+        designated_nickname: {type: string}
         title: {type: string}
         server: {type: string}
         from_rank: {type: string}

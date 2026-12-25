@@ -84,6 +84,12 @@
       "path": "pages/me/favorites",
       "style": {
         "navigationBarTitleText": "我的收藏"
+        }
+      },
+      {
+      "path": "pages/booster/profile",
+      "style": {
+        "navigationBarTitleText": "陪玩师主页"
       }
     },
     {
@@ -96,6 +102,12 @@
       "path": "pages/booster/task",
       "style": {
         "navigationBarTitleText": "代练任务"
+      }
+    },
+    {
+      "path": "pages/merchant/apply",
+      "style": {
+        "navigationBarTitleText": "商家入驻"
       }
     },
     {

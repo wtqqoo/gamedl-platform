@@ -175,6 +175,7 @@ const hint = computed(() => {
     case 'pending_payment':
       return confirming.value ? '正在确认付款结果' : '订单还没付款，超时未付会自动关闭'
     case 'waiting':
+      if (v.designated_nickname) return `已付款，等待你点名的 ${v.designated_nickname} 接单。24 小时没接会自动全额退款，接单前也可以随时取消`
       return `已付款，等待${v.kind === 'companion' ? '陪玩师' : '打手'}接单。24 小时没人接单会自动全额退款`
     case 'in_progress':
       if (v.kind === 'rental') return `租用中，${remain(v.deadline_at)}后到期（${dateTime(v.deadline_at)}），到期自动收回`
@@ -224,6 +225,7 @@ const info = computed(() => {
     if (v.auto_accept_at && v.status === 'delivered') rows.push(['自动确认收货', dateTime(v.auto_accept_at)])
   } else if (v.kind === 'companion') {
     rows.push(['时长', `${v.steps} 小时`])
+    if (v.designated_nickname) rows.push(['点名陪玩师', v.designated_nickname])
     if (v.started_at) rows.push(['开始时间', dateTime(v.started_at)])
   } else {
     rows.push(['段位', `${v.from_rank}到${v.to_rank}，${v.steps} 段`])

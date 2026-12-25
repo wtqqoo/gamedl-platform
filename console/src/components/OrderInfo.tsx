@@ -37,6 +37,7 @@ export default function OrderInfo({
                 : { label: '承诺时长', children: `${o.promised_hours} 小时` },
           ...(o.deposit_claim_cents ? [{ label: '申请扣押金', children: yuan(o.deposit_claim_cents) }] : []),
           ...(o.kind === 'rental' || o.kind === 'sale' ? [] : [{ label: '打手', children: o.booster_id ? boosterName || `#${o.booster_id}` : '未分配' }]),
+          ...(o.designated_booster_id ? [{ label: '买家点名', children: o.designated_nickname }] : []),
           { label: '抽佣', children: `${o.commission_bps / 100}%` },
           { label: '付款时间', children: fullTime(o.paid_at) },
           ...(o.kind === 'sale' ? [] : [{ label: o.kind === 'rental' ? '到期时间' : '截止时间', children: fullTime(o.deadline_at) || '接单后计算' }]),
