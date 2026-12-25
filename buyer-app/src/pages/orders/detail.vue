@@ -26,10 +26,10 @@
             </view>
           </view>
 
-          <view v-if="o.kind === 'rental' && o.status === 'in_progress'" class="surface col" style="padding: 16px; gap: 12px">
+          <view v-if="showCred" class="surface col" style="padding: 16px; gap: 12px">
             <view class="row between" style="gap: 12px; align-items: baseline">
               <text class="t14 b">游戏账号</text>
-              <text class="t12 muted">租期内可以查看，每次查看都会记录</text>
+              <text class="t12 muted">{{ o.kind === 'sale' ? '确认收货前可以查看' : '租期内可以查看' }}，每次查看都会记录</text>
             </view>
             <view v-if="cred" class="col" style="gap: 8px">
               <view class="field">
@@ -45,7 +45,8 @@
               <text v-if="cred.note" class="t12 muted">{{ cred.note }}</text>
             </view>
             <view v-else class="btn dark-btn press" style="height: 44px" @tap="showAccount">查看账号密码</view>
-            <text class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
+            <text v-if="o.kind === 'sale'" class="t12 muted">请尽快登录，修改密码并换绑手机和实名。账号有问题请在确认收货前申请平台介入。</text>
+            <text v-else class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
           </view>
 
           <Timeline :events="o.events || []" />
@@ -126,6 +127,12 @@ function copy(text: string) {
   uni.setClipboardData({ data: text })
 }
 
+// 租号在租期内、买号在确认收货前能看账号密码
+const showCred = computed(() => {
+  const v = o.value
+  return !!v && ((v.kind === 'rental' && v.status === 'in_progress') || (v.kind === 'sale' && v.status === 'delivered'))
+})
+
 const segDone = computed(() => ['delivered', 'completed'].includes(o.value?.status || ''))
 
 const hint = computed(() => {
@@ -143,10 +150,12 @@ const hint = computed(() => {
       }
       return v.overdue ? '已超过承诺完成时间，可以联系商家或申请平台介入' : `打手代练中，预计 ${remain(v.deadline_at)} 内完成`
     case 'delivered':
+      if (v.kind === 'sale') return `账号已发给你，请登录验号，修改密码并换绑手机和实名，没问题点确认收货。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认收货' : ''}`
       if (v.kind === 'rental') return `账号已归还，商家验号后退还押金 ¥${yuan(v.deposit_cents)}。${v.auto_accept_at ? remain(v.auto_accept_at) + '后商家没处理会自动退' : ''}`
       if (v.kind === 'companion') return `陪玩师已结束陪玩，没问题请确认完成。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认完成' : ''}`
       return `打手已提交验收，请上号确认。${v.auto_accept_at ? remain(v.auto_accept_at) + '后自动确认完成' : ''}`
     case 'completed':
+      if (v.kind === 'sale') return v.refunded_cents > 0 ? `交易完成，其中 ¥${yuan(v.refunded_cents)} 已退回` : '交易完成，账号归你了'
       if (v.kind === 'rental') return v.refunded_cents > 0 ? `订单已完成，押金 ¥${yuan(v.refunded_cents)} 已原路退回` : '订单已完成'
       return v.refunded_cents > 0 ? `订单已完成，其中 ¥${yuan(v.refunded_cents)} 已退回` : '订单已完成，感谢使用'
     case 'disputed':
@@ -177,6 +186,9 @@ const info = computed(() => {
     rows.push(['租金', '¥' + yuan(v.amount_cents - v.deposit_cents)])
     rows.push(['押金', '¥' + yuan(v.deposit_cents)])
     if (v.deposit_claim_cents) rows.push(['商家申请扣押金', '¥' + yuan(v.deposit_claim_cents)])
+  } else if (v.kind === 'sale') {
+    rows.push(['商品', v.title])
+    if (v.auto_accept_at && v.status === 'delivered') rows.push(['自动确认收货', dateTime(v.auto_accept_at)])
   } else if (v.kind === 'companion') {
     rows.push(['时长', `${v.steps} 小时`])
     if (v.started_at) rows.push(['开始时间', dateTime(v.started_at)])
@@ -211,7 +223,7 @@ const actions = computed(() => {
       if (o.value?.kind === 'rental') return []
       return [
         { key: 'dispute', text: '申请平台介入', primary: false },
-        { key: 'confirm', text: '确认完成', primary: true },
+        { key: 'confirm', text: o.value?.kind === 'sale' ? '确认收货' : '确认完成', primary: true },
       ]
     default:
       return []
@@ -278,7 +290,7 @@ async function run(key: string) {
   } else if (key === 'cancel') {
     await cancelOrder(v.id)
   } else if (key === 'confirm') {
-    await confirmOrder(v.id)
+    await confirmOrder(v.id, v.kind)
   } else if (key === 'return') {
     if (await returnRental(v.id)) cred.value = null
   } else if (key === 'dispute') {

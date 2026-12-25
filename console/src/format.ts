@@ -21,7 +21,7 @@ export const STATUS: Record<BoostStatus, { text: string; color: string }> = {
   closed: { text: '已关闭', color: 'default' },
 }
 
-export const kindName = (k: ItemKind) => (k === 'companion' ? '陪玩' : k === 'rental' ? '租号' : '代练')
+export const kindName = (k: ItemKind) => ({ boost: '代练', companion: '陪玩', rental: '租号', sale: '卖号' })[k] || '代练'
 
 // 订单状态；陪玩的进行中按是否已开始分成“待开始”和“陪玩中”
 export const statusOf = (o: Pick<BoostOrder, 'status' | 'kind' | 'started_at'>) => {
@@ -29,13 +29,14 @@ export const statusOf = (o: Pick<BoostOrder, 'status' | 'kind' | 'started_at'>) 
   if (o.kind === 'companion' && o.status === 'in_progress') return { ...st, text: o.started_at ? '陪玩中' : '待开始' }
   if (o.kind === 'rental' && o.status === 'in_progress') return { ...st, text: '租用中' }
   if (o.kind === 'rental' && o.status === 'delivered') return { ...st, text: '待验号' }
+  if (o.kind === 'sale' && o.status === 'delivered') return { ...st, text: '待买家收货' }
   if (o.status === 'in_progress') return { ...st, text: '代练中' }
   return st
 }
 
-// 订单内容：代练“黄金 到 钻石，3 段”，陪玩“陪玩 2 小时”
+// 订单内容：代练“黄金 到 钻石，3 段”，陪玩“陪玩 2 小时”，卖号“整号交易”
 export const orderSpec = (o: Pick<BoostOrder, 'kind' | 'from_rank' | 'to_rank' | 'steps'>) =>
-  o.kind === 'boost' ? `${o.from_rank} 到 ${o.to_rank}，${o.steps} 段` : `${kindName(o.kind)} ${o.steps} 小时`
+  o.kind === 'sale' ? '整号交易' : o.kind === 'boost' ? `${o.from_rank} 到 ${o.to_rank}，${o.steps} 段` : `${kindName(o.kind)} ${o.steps} 小时`
 
 export const ROLE = { owner: '店主', admin: '管理员', staff: '客服' } as const
 
@@ -48,8 +49,8 @@ const EVENT: Record<string, string> = {
   expired: '租期结束，账号收回',
   deposit_claimed: '申请扣押金',
   deposit_released: '验号通过',
-  rental_conflict: '账号已被租走，自动退款',
-  credential_viewed: '打手查看账号',
+  rental_conflict: '账号已被占用，自动退款',
+  credential_viewed: '查看账号',
   progress: '上报进度',
   delivered: '提交验收',
   confirmed: '买家确认完成',

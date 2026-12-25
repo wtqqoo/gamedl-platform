@@ -18,7 +18,7 @@
         <view class="olist">
           <OrderCard v-for="o in list.items.value" :key="o.id" :order="o" @open="open">
             <view v-if="o.status === 'pending_payment'" class="btn primary small" @tap.stop="pay(o)">去付款</view>
-            <view v-if="o.status === 'delivered'" class="btn primary small" @tap.stop="confirm(o)">确认完成</view>
+            <view v-if="o.status === 'delivered' && o.kind !== 'rental'" class="btn primary small" @tap.stop="confirm(o)">{{ o.kind === 'sale' ? '确认收货' : '确认完成' }}</view>
           </OrderCard>
         </view>
         <view v-if="list.hasMore.value" class="more t12 muted press" @tap="list.more()">{{ list.loadingMore.value ? '加载中' : '加载更多' }}</view>
@@ -92,7 +92,7 @@ async function pay(o: BoostOrder) {
 }
 
 async function confirm(o: BoostOrder) {
-  if (await confirmOrder(o.id)) load()
+  if (await confirmOrder(o.id, o.kind)) load()
 }
 </script>
 
