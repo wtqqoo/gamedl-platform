@@ -21,9 +21,9 @@ type Booster struct {
 	DepositCents int64  `json:"deposit_cents"`
 	ShareBps     int    `json:"share_bps"` // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
 	// 陪玩师主页：Listed 时出现在店铺页的陪玩师列表里，买家下陪玩单可以点名要 Ta
-	AvatarURL string    `json:"avatar_url"`
-	Intro     string    `json:"intro"`
-	Listed    bool      `json:"listed"`
+	AvatarURL string `json:"avatar_url"`
+	Intro     string `json:"intro"`
+	Listed    bool   `json:"listed"`
 	// OnlineUntil 之前算在线（打手点了“开始接单”），空或已过表示不在线
 	OnlineUntil *time.Time `json:"online_until"`
 	CreatedAt   time.Time  `json:"created_at"`
