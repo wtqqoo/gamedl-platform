@@ -25,7 +25,8 @@ test('打手收入和店铺结算', async ({ browser }) => {
   const ownerCtx = await consoleAs(browser, USERS.owner, PASSWORD)
   const owner = await ownerCtx.newPage()
   await owner.goto(`${CONSOLE}/t/1/payouts`)
-  const row = owner.getByRole('row', { name: /阿强/ })
+  // 只在上面的汇总表里找：结算后下面的结算记录里也会出现阿强
+  const row = owner.locator('.ant-card', { hasText: '待结算合计' }).getByRole('row', { name: /阿强/ })
   await expect(row).toContainText('70%')
   await expect(row).toContainText('2 单')
   await owner.waitForTimeout(500)
