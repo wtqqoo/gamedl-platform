@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, Flex, Image, Input, Typography } from 'antd'
 import type { ItemKind, MessagePage, OrderMessage } from '../api'
-import { errMsg, time } from '../format'
+import { CONTACT_HIDDEN, errMsg, time } from '../format'
 import { ImagesUpload } from './ImageUpload'
 
 // 订单消息。店铺后台传 send 可以回复（店铺成员发的都显示为“店铺”）；平台后台不传，只读。
@@ -58,7 +58,8 @@ export default function OrderChat({
     if (!send || busy || (!text.trim() && !images.length)) return
     setBusy(true)
     try {
-      await send(orderId, text.trim(), images)
+      const m = await send(orderId, text.trim(), images)
+      if (m.content.includes(CONTACT_HIDDEN)) message.warning('消息里的联系方式已隐藏，请在平台内沟通')
       setText('')
       setImages([])
       await refresh()
@@ -107,7 +108,7 @@ export default function OrderChat({
               onChange={(e) => setText(e.target.value)}
               maxLength={500}
               autoSize={{ minRows: 2, maxRows: 5 }}
-              placeholder="以店铺身份回复买家和打手，Ctrl+Enter 发送"
+              placeholder="以店铺身份回复买家和打手，Ctrl+Enter 发送。手机号、微信号、QQ 号会自动隐藏"
               onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && submit()}
             />
             <Flex justify="space-between" align="flex-start" gap={8}>

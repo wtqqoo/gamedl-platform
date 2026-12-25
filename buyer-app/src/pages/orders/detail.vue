@@ -109,7 +109,7 @@ import ReviewItem from '@/components/ReviewItem.vue'
 import ReviewSheet from '@/components/ReviewSheet.vue'
 import OrderChat from '@/components/OrderChat.vue'
 import { api, type BoostOrderDetail, type Credential } from '@/api'
-import { canReview as canReviewOrder, dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
+import { CONTACT_HIDDEN, canReview as canReviewOrder, dateTime, kindName, remain, statusText, yuan } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
 import { ApiError, toastError } from '@/utils/request'
@@ -136,9 +136,10 @@ async function submitReview(rating: number, content: string) {
   if (!o.value) return
   reviewBusy.value = true
   try {
-    await api.review(o.value.id, rating, content)
+    const r = await api.review(o.value.id, rating, content)
     reviewing.value = false
-    uni.showToast({ title: '感谢评价', icon: 'success' })
+    if (r.content.includes(CONTACT_HIDDEN)) uni.showToast({ title: '感谢评价，联系方式已隐藏', icon: 'none', duration: 2500 })
+    else uni.showToast({ title: '感谢评价', icon: 'success' })
     load()
   } catch (e) {
     toastError(e)

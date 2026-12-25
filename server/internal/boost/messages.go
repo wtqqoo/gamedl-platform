@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gameplatform/internal/contact"
 	"gameplatform/internal/media"
 	"gameplatform/internal/notify"
 )
@@ -20,6 +21,7 @@ import (
 //	什么时候  付款后到订单结束后 7 天；未付款、已关闭的订单不能发
 //	通知      买家发：店铺成员和打手；打手发：买家；店铺发：买家和打手。
 //	          同一个人 10 分钟内连发只通知第一条，免得刷屏
+//	联系方式  手机号、微信号、QQ 号自动换成“[联系方式已隐藏]”（见 internal/contact）
 const (
 	MsgBuyer   = "buyer"
 	MsgBooster = "booster"
@@ -110,6 +112,7 @@ func (s *Service) Messages(ctx context.Context, role string, userID, tenantID, i
 // SendMessage 发一条订单消息，并按上面的规则通知对方。
 func (s *Service) SendMessage(ctx context.Context, role string, userID, tenantID, id uint64, in MessageInput) (Message, error) {
 	in.Content = strings.TrimSpace(in.Content)
+	in.Content, _ = contact.Mask(in.Content) // 不让交换联系方式，防止私下交易
 	switch {
 	case in.Content == "" && len(in.Images) == 0:
 		return Message{}, invalid("请输入消息内容")

@@ -16,6 +16,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 
 	"common/identity"
+	"gameplatform/internal/contact"
 	"gameplatform/internal/market"
 	"gameplatform/internal/notify"
 )
@@ -73,6 +74,7 @@ func maskName(name string) string {
 // CreateReview 买家评价自己已完成的订单。
 func (s *Service) CreateReview(ctx context.Context, buyerID, orderID uint64, rating int, content string) (Review, error) {
 	content = strings.TrimSpace(content)
+	content, _ = contact.Mask(content)
 	switch {
 	case rating < 1 || rating > 5:
 		return Review{}, invalid("请选择 1 到 5 星")
@@ -135,6 +137,7 @@ func (s *Service) CreateReview(ctx context.Context, buyerID, orderID uint64, rat
 // ReplyReview 店铺回复评价，只能回复一次。
 func (s *Service) ReplyReview(ctx context.Context, tenantID, reviewID, userID uint64, reply string) (Review, error) {
 	reply = strings.TrimSpace(reply)
+	reply, _ = contact.Mask(reply)
 	if reply == "" || utf8.RuneCountInString(reply) > maxReviewRunes {
 		return Review{}, invalid("回复不能为空，最多 500 个字")
 	}

@@ -28,7 +28,7 @@
         </view>
         <view class="btn small dark-btn press" :class="{ disabled: busy }" @tap="send">{{ busy ? '发送中' : '发送' }}</view>
       </view>
-      <text class="t12 faint">请勿交换联系方式或私下交易。处理申诉时平台会查看订单消息。</text>
+      <text class="t12 faint">请在平台内沟通，手机号、微信号、QQ 号会自动隐藏。处理申诉时平台会查看订单消息。</text>
     </template>
   </view>
 </template>
@@ -36,7 +36,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, type ItemKind, type MsgRole, type OrderMessage } from '@/api'
-import { dateTime } from '@/utils/format'
+import { CONTACT_HIDDEN, dateTime } from '@/utils/format'
 import { toastError } from '@/utils/request'
 import { chooseImages, uploadImage, type PickedImage } from '@/utils/upload'
 
@@ -81,7 +81,8 @@ async function send() {
   try {
     const urls: string[] = []
     for (const p of picked.value) urls.push(await uploadImage(p))
-    await api.sendMessage(props.as, props.orderId, content, urls)
+    const m = await api.sendMessage(props.as, props.orderId, content, urls)
+    if (m.content.includes(CONTACT_HIDDEN)) uni.showToast({ title: '联系方式已隐藏，请在平台内沟通', icon: 'none', duration: 2500 })
     text.value = ''
     picked.value = []
     await refresh()

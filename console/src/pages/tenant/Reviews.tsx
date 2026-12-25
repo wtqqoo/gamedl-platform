@@ -3,7 +3,7 @@ import { App, Button, Card, Flex, Input, Modal, Rate, Table, Tag, Typography } f
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { Review } from '../../api'
-import { errMsg, kindName, time } from '../../format'
+import { CONTACT_HIDDEN, errMsg, kindName, time } from '../../format'
 import { LoadMore, usePaged } from '../../usePaged'
 
 // 买家评价：订单完成后买家打 1 到 5 星，可以写一段话。店铺管理员可以回复一次，买家会收到通知，回复公开显示在店铺页。
@@ -86,8 +86,9 @@ function ReplyModal({ review, onClose, onDone }: { review: Review | null; onClos
     if (!text.trim()) return message.warning('请填写回复')
     setBusy(true)
     try {
-      await api.replyReview(review.id, text.trim())
-      message.success('已回复')
+      const r = await api.replyReview(review.id, text.trim())
+      if (r.reply.includes(CONTACT_HIDDEN)) message.warning('已回复，回复里的联系方式已隐藏')
+      else message.success('已回复')
       setText('')
       onClose()
       onDone()
