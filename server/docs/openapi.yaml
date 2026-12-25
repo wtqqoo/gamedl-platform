@@ -804,6 +804,26 @@ paths:
               schema: {$ref: '#/components/schemas/Booster'}
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
+  /booster/online:
+    put:
+      tags: [代练-打手]
+      summary: 开始或停止接单（陪玩师在线状态）。开始后 8 小时自动下线；被暂停的打手不能上线
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                online: {type: boolean}
+      responses:
+        '200':
+          description: 打手
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booster'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
   /booster/earnings:
     get:
       tags: [代练-打手]
@@ -2296,6 +2316,7 @@ components:
         avatar_url: {type: string}
         intro: {type: string, description: 陪玩师自我介绍，最多 200 字，不能留联系方式}
         listed: {type: boolean, description: 主页公开在店铺页，接受买家点名下单}
+        online_until: {type: string, format: date-time, nullable: true, description: 在线（接单中）到这个时间，空或已过表示不在线}
         created_at: {type: string, format: date-time}
     Companion:
       type: object
@@ -2307,6 +2328,7 @@ components:
         completed: {type: integer, description: 完成的陪玩单数}
         rating_avg: {type: number, description: 陪玩单平均星级，没有评价时为 0}
         rating_count: {type: integer}
+        online: {type: boolean, description: 打手点了“开始接单”且还没自动下线；列表里在线的排前面}
     EarningOrder:
       type: object
       properties:

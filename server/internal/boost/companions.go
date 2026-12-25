@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -27,16 +28,17 @@ type Companion struct {
 	Completed int     `json:"completed"`    // 完成的陪玩单数
 	RatingAvg float64 `json:"rating_avg"`   // 陪玩单的平均星级，没有评价时为 0
 	Ratings   int     `json:"rating_count"` // 评价数
+	Online    bool    `json:"online"`       // 打手点了“开始接单”且还没到自动下线时间
 }
 
-// ShopCompanions 列出店铺公开了主页的在职打手，按完成单数排。
+// ShopCompanions 列出店铺公开了主页的在职打手，在线的在前，再按完成单数排。
 func (s *Service) ShopCompanions(ctx context.Context, tenantID uint64) ([]Companion, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.nickname, d.avatar_url, d.intro,
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.nickname, d.avatar_url, d.intro, IFNULL(d.online_until > ?, FALSE) AS online,
   (SELECT COUNT(*) FROM boost_orders o WHERE o.booster_id = d.id AND o.kind = 'companion' AND o.status = 'completed'),
   IFNULL((SELECT AVG(r.rating) FROM boost_reviews r JOIN boost_orders o ON o.id = r.order_id WHERE o.booster_id = d.id AND o.kind = 'companion'), 0),
   (SELECT COUNT(*) FROM boost_reviews r JOIN boost_orders o ON o.id = r.order_id WHERE o.booster_id = d.id AND o.kind = 'companion')
 FROM boosters d WHERE d.tenant_id = ? AND d.status = 'active' AND d.listed
-ORDER BY 5 DESC, d.id LIMIT 50`, tenantID)
+ORDER BY online DESC, 6 DESC, d.id LIMIT 50`, s.m.now(), tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +46,7 @@ ORDER BY 5 DESC, d.id LIMIT 50`, tenantID)
 	out := []Companion{}
 	for rows.Next() {
 		var c Companion
-		if err := rows.Scan(&c.ID, &c.Nickname, &c.AvatarURL, &c.Intro, &c.Completed, &c.RatingAvg, &c.Ratings); err != nil {
+		if err := rows.Scan(&c.ID, &c.Nickname, &c.AvatarURL, &c.Intro, &c.Online, &c.Completed, &c.RatingAvg, &c.Ratings); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -76,6 +78,44 @@ func (s *Service) SetProfile(ctx context.Context, userID uint64, in ProfileInput
 		return nil, invalid(msg)
 	}
 	return nb, mapErr(err)
+}
+
+// OnlineHours 是“开始接单”后保持在线的时长，到点自动下线，免得忘了关还显示在线。
+const OnlineHours = 8
+
+// SetOnline 打手开始或停止接单（陪玩师在线状态）。被暂停的打手不能上线。
+func (s *Service) SetOnline(ctx context.Context, userID uint64, online bool) (market.Booster, error) {
+	ms := s.m.cfg.Market.Service()
+	b, err := ms.BoosterOfUser(ctx, userID)
+	if err != nil || b.TenantID == 0 {
+		return market.Booster{}, ErrNotBooster
+	}
+	var until *time.Time
+	if online {
+		if b.Status != "active" {
+			return market.Booster{}, invalid("打手身份已被店铺暂停，不能上线接单")
+		}
+		t := s.m.now().Add(OnlineHours * time.Hour)
+		until = &t
+	}
+	nb, err := ms.SetBoosterOnline(ctx, b.ID, until)
+	return nb, mapErr(err)
+}
+
+// PUT /booster/online {online} → 打手信息（online_until 是自动下线时间）
+func (m *Module) handleSetOnline(c *gin.Context) {
+	var in struct {
+		Online bool `json:"online"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	b, err := m.Service().SetOnline(c.Request.Context(), identity.PrincipalFrom(c).UserID, in.Online)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, b)
 }
 
 // GET /market/shops/:slug/companions → {items: [Companion]}

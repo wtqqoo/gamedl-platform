@@ -21,17 +21,19 @@ type Booster struct {
 	DepositCents int64  `json:"deposit_cents"`
 	ShareBps     int    `json:"share_bps"` // 分成比例（万分比）：店铺到手收入里归打手的部分，接单时记到订单上
 	// 陪玩师主页：Listed 时出现在店铺页的陪玩师列表里，买家下陪玩单可以点名要 Ta
-	AvatarURL string    `json:"avatar_url"`
-	Intro     string    `json:"intro"`
-	Listed    bool      `json:"listed"`
-	CreatedAt time.Time `json:"created_at"`
+	AvatarURL string `json:"avatar_url"`
+	Intro     string `json:"intro"`
+	Listed    bool   `json:"listed"`
+	// OnlineUntil 之前算在线（打手点了“开始接单”），空或已过表示不在线
+	OnlineUntil *time.Time `json:"online_until"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
-const boosterCols = `id, user_id, IFNULL(tenant_id, 0), nickname, status, credit_score, deposit_cents, share_bps, avatar_url, intro, listed, created_at`
+const boosterCols = `id, user_id, IFNULL(tenant_id, 0), nickname, status, credit_score, deposit_cents, share_bps, avatar_url, intro, listed, online_until, created_at`
 
 func scanBooster(r interface{ Scan(...any) error }) (Booster, error) {
 	var b Booster
-	err := r.Scan(&b.ID, &b.UserID, &b.TenantID, &b.Nickname, &b.Status, &b.CreditScore, &b.DepositCents, &b.ShareBps, &b.AvatarURL, &b.Intro, &b.Listed, &b.CreatedAt)
+	err := r.Scan(&b.ID, &b.UserID, &b.TenantID, &b.Nickname, &b.Status, &b.CreditScore, &b.DepositCents, &b.ShareBps, &b.AvatarURL, &b.Intro, &b.Listed, &b.OnlineUntil, &b.CreatedAt)
 	return b, mapErr(err)
 }
 
@@ -132,6 +134,15 @@ func (s *Service) SetBoosterProfile(ctx context.Context, boosterID uint64, avata
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET avatar_url = ?, intro = ?, listed = ?, updated_at = ? WHERE id = ?`,
 		avatarURL, intro, listed, s.m.now(), boosterID); err != nil {
+		return Booster{}, err
+	}
+	return s.GetBooster(ctx, boosterID)
+}
+
+// SetBoosterOnline 设置打手在线到什么时候；nil 表示下线。
+func (s *Service) SetBoosterOnline(ctx context.Context, boosterID uint64, until *time.Time) (Booster, error) {
+	if _, err := s.db.ExecContext(ctx, `UPDATE boosters SET online_until = ?, updated_at = ? WHERE id = ?`,
+		until, s.m.now(), boosterID); err != nil {
 		return Booster{}, err
 	}
 	return s.GetBooster(ctx, boosterID)

@@ -1,9 +1,15 @@
 <template>
   <view class="companion press" :class="{ on: selected }" @tap="emit('pick', c)">
-    <image class="face" :src="c.avatar_url" mode="aspectFill" />
+    <view class="face-wrap">
+      <image class="face" :src="c.avatar_url" mode="aspectFill" />
+      <view v-if="c.online" class="online-dot" />
+    </view>
     <view class="col grow" style="gap: 4px; min-width: 0">
       <view class="row between" style="gap: 8px; align-items: baseline">
-        <text class="t14 b">{{ c.nickname }}</text>
+        <view class="row" style="gap: 6px; align-items: center">
+          <text class="t14 b">{{ c.nickname }}</text>
+          <text v-if="c.online" class="online t12">在线</text>
+        </view>
         <text class="t12 muted num">{{ stats }}</text>
       </view>
       <text class="t12 muted intro">{{ c.intro || '这位陪玩师还没写介绍' }}</text>
@@ -39,8 +45,26 @@ const stats = computed(() => {
 .companion.on {
   box-shadow: inset 0 0 0 2px var(--s12);
 }
+.face-wrap {
+  position: relative;
+  flex: none;
+}
+.online-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: #30a46c;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+.online {
+  color: #18794e;
+}
 .face {
   flex: none;
+  display: block;
   width: 48px;
   height: 48px;
   border-radius: 24px;
