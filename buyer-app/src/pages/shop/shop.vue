@@ -16,6 +16,12 @@
             <view class="col grow" style="gap: 4px">
               <text class="tl b">{{ shop.name }}</text>
               <text class="t12 muted">{{ shop.intro || '游戏服务店铺' }}</text>
+              <view v-if="summary && summary.count" class="row rating" style="gap: 6px; align-items: center">
+                <Stars :value="summary.avg" :size="12" />
+                <text class="t12 b num">{{ summary.avg.toFixed(1) }}</text>
+                <text class="t12 muted">{{ summary.count }} 条评价 · 好评 {{ summary.good_rate }}%</text>
+              </view>
+              <text v-else-if="summary" class="t12 faint">还没有评价</text>
             </view>
           </view>
           <Assurance />
@@ -38,6 +44,18 @@
           <view v-else class="items">
             <ItemCard v-for="it in shown" :key="it.id" :item="it" @open="order" />
           </view>
+
+          <view id="reviews" class="surface col" style="padding: 16px; gap: 16px">
+            <view class="row between">
+              <text class="t14 b">买家评价</text>
+              <text v-if="summary && summary.count" class="t12 muted">{{ summary.count }} 条</text>
+            </view>
+            <view v-if="!reviews.length" class="t14 faint">还没有评价，下单完成后可以来评价</view>
+            <view v-for="(r, i) in reviews" :key="r.id" :class="{ 'hairline-top': i > 0 }" :style="i > 0 ? 'padding-top: 16px' : ''">
+              <ReviewItem :review="r" />
+            </view>
+            <view v-if="reviewsMore" class="t14 muted press" style="text-align: center" @tap="loadReviews(true)">更多评价</view>
+          </view>
         </view>
       </view>
     </view>
@@ -51,7 +69,9 @@ import AppShell from '@/components/AppShell.vue'
 import Assurance from '@/components/Assurance.vue'
 import ItemCard from '@/components/ItemCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
-import { api, type BoostItem, type ItemKind, type Shop, type ShopGame } from '@/api'
+import ReviewItem from '@/components/ReviewItem.vue'
+import Stars from '@/components/Stars.vue'
+import { api, type BoostItem, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
 import { kindName } from '@/utils/format'
 import { switchTab } from '@/utils/nav'
 import { toastError } from '@/utils/request'
@@ -66,6 +86,22 @@ const loading = ref(true)
 const itemsLoading = ref(false)
 const kind = ref<ItemKind | ''>('')
 const kinds = computed(() => (['boost', 'companion', 'rental', 'sale'] as const).filter((k) => items.value.some((it) => it.kind === k)))
+const summary = ref<ReviewSummary | null>(null)
+const reviews = ref<Review[]>([])
+const reviewsMore = ref(false)
+
+async function loadReviews(more = false) {
+  try {
+    const before = more && reviews.value.length ? reviews.value[reviews.value.length - 1].id : 0
+    const r = await api.shopReviews(slug.value, before)
+    if (r.summary) summary.value = r.summary
+    reviews.value = more ? [...reviews.value, ...r.items] : r.items
+    reviewsMore.value = r.has_more
+  } catch (e) {
+    toastError(e)
+  }
+}
+
 const shown = computed(() => items.value.filter((it) => !kind.value || it.kind === kind.value))
 
 async function pickGame(code: string) {
@@ -90,6 +126,7 @@ onLoad(async (q) => {
     uni.setNavigationBarTitle({ title: r.shop.name })
     const want = String(q?.game || '')
     const first = games.value.find((g) => g.game.code === want) || games.value[0]
+    loadReviews()
     if (first) await pickGame(first.game.code)
   } catch (e) {
     toastError(e)

@@ -109,6 +109,22 @@ export interface BoostItem {
   created_at: string
 }
 
+// 买家评价：订单完成后 1 到 5 星加文字，店铺可以回复一次
+export interface Review {
+  id: number
+  order_id: number
+  order_no?: string
+  shop_id: number
+  kind: ItemKind
+  title: string
+  rating: number
+  content: string
+  reply: string
+  replied_at: string | null
+  buyer_name: string
+  created_at: string
+}
+
 export type BoostStatus =
   | 'pending_payment'
   | 'waiting'
@@ -166,6 +182,7 @@ export interface BoostEvent {
 
 export interface BoostOrderDetail extends BoostOrder {
   events: BoostEvent[]
+  review: Review | null
 }
 
 export interface Wallet {
@@ -321,6 +338,9 @@ export function tenantApi(tid: number) {
     orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
+    reviews: (before?: number) =>
+      request<{ items: Review[] | null; has_more: boolean }>(`${t}/reviews${qs({ before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
+    replyReview: (id: number, reply: string) => request<Review>(`${t}/reviews/${id}/reply`, { method: 'POST', body: { reply } }),
     releaseDeposit: (id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/release-deposit`, { method: 'POST', body: {} }),
     claimDeposit: (id: number, amount_cents: number, note: string, images: string[] = []) =>
       request<BoostOrder>(`${t}/boost-orders/${id}/claim-deposit`, { method: 'POST', body: { amount_cents, note, images } }),

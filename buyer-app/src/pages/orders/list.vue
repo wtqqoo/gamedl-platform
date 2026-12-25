@@ -19,6 +19,7 @@
           <OrderCard v-for="o in list.items.value" :key="o.id" :order="o" @open="open">
             <view v-if="o.status === 'pending_payment'" class="btn primary small" @tap.stop="pay(o)">去付款</view>
             <view v-if="o.status === 'delivered' && o.kind !== 'rental'" class="btn primary small" @tap.stop="confirm(o)">{{ o.kind === 'sale' ? '确认收货' : '确认完成' }}</view>
+            <view v-if="canReview(o)" class="btn small" @tap.stop="go('/pages/orders/detail?id=' + o.id + '&review=1')">去评价</view>
           </OrderCard>
         </view>
         <view v-if="list.hasMore.value" class="more t12 muted press" @tap="list.more()">{{ list.loadingMore.value ? '加载中' : '加载更多' }}</view>
@@ -38,6 +39,7 @@ import { go, goLogin } from '@/utils/nav'
 import { payOrder } from '@/utils/pay'
 import { toastError } from '@/utils/request'
 import { confirmOrder } from '@/utils/actions'
+import { canReview } from '@/utils/format'
 import { usePaged } from '@/utils/paged'
 
 const FILTERS: { key: string; text: string; status?: BoostStatus[] }[] = [

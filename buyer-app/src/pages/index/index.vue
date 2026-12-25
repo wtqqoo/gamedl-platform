@@ -41,7 +41,7 @@
         <view v-if="itemsLoading && !items.length" class="empty">加载中</view>
         <view v-else-if="!items.length" class="empty">{{ keyword ? '没有找到相关商品' : `${game.name}还没有${bizLabel}商品` }}</view>
         <view v-else class="market">
-          <ItemCard v-for="it in items" :key="it.id" :item="it" :shop-name="it.shop.name" @open="openItem(it, it.shop.slug)" />
+          <ItemCard v-for="it in items" :key="it.id" :item="it" :shop-name="it.shop.name" :rating="it.shop.rating" @open="openItem(it, it.shop.slug)" />
         </view>
         <view v-if="hasMore" class="more t14 press" @tap="loadItems(true)">{{ itemsLoading ? '加载中' : '加载更多' }}</view>
       </view>
@@ -80,7 +80,8 @@
             <ShopAvatar :shop="s" class="shop-logo" />
             <view class="col" style="gap: 4px; min-width: 0">
               <text class="t14 b ellipsis">{{ s.name }}</text>
-              <text class="t12 muted ellipsis">{{ s.intro || '游戏服务店铺' }}</text>
+              <text v-if="ratings[s.id]" class="t12 muted ellipsis num">★ {{ ratings[s.id].avg.toFixed(1) }} · {{ ratings[s.id].count }} 条评价</text>
+              <text v-else class="t12 muted ellipsis">{{ s.intro || '游戏服务店铺' }}</text>
             </view>
             <view class="shop-go row t14 muted">
               <text class="go-text">进店</text>
@@ -101,7 +102,7 @@ import Assurance from '@/components/Assurance.vue'
 import Icon from '@/components/Icon.vue'
 import ItemCard from '@/components/ItemCard.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
-import { api, type Game, type MarketItem, type Shop } from '@/api'
+import { api, type Game, type MarketItem, type ReviewSummary, type Shop } from '@/api'
 import { openItem } from '@/utils/actions'
 import { auth } from '@/utils/auth'
 import { go, switchTab } from '@/utils/nav'
@@ -113,6 +114,7 @@ const shops = ref<Shop[]>([])
 const loading = ref(true)
 const keyword = ref('')
 const unread = ref(0)
+const ratings = ref<Record<number, ReviewSummary>>({})
 
 // 代练按店铺逛（各店分段定价不好直接比）；陪玩、租号、买号跨店铺直接列商品
 type Biz = 'boost' | 'companion' | 'rental' | 'sale'
@@ -195,6 +197,12 @@ async function pickGame(code: string) {
   loading.value = true
   try {
     shops.value = (await api.gameShops(code)).items || []
+    if (shops.value.length) {
+      api
+        .shopRatings(shops.value.slice(0, 100).map((s) => s.id))
+        .then((r) => (ratings.value = Object.fromEntries(Object.entries(r.ratings).map(([k, v]) => [Number(k), v]))))
+        .catch(() => {})
+    }
   } catch (e) {
     shops.value = []
     toastError(e)
