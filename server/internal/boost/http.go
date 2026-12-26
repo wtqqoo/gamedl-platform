@@ -139,6 +139,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.GET("/dashboard", admin, m.handleTenantDashboard)
 	con.GET("/export", admin, m.handleTenantExport)
 	con.POST("/boost-orders/:id/assign", admin, m.handleAssign)
+	con.POST("/boost-orders/:id/reassign", admin, m.handleReassign)
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)

@@ -1235,6 +1235,23 @@ paths:
                 booster_id: {type: integer}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/boost-orders/{id}/reassign:
+    post:
+      tags: [租户后台]
+      summary: 改派（admin）。进行中的代练、陪玩单换给本店另一个在职打手；买家点名的陪玩单不能改派。截止时间不变，分成比例换成新打手的
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [booster_id, reason]
+              properties:
+                booster_id: {type: integer}
+                reason: {type: string, maxLength: 100, description: 改派原因，写进操作记录，买家和原打手都看得到}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
   /console/tenants/{tid}/boost-orders/{id}/refund:
     post:
       tags: [租户后台]

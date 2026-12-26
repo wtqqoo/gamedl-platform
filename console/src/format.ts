@@ -43,6 +43,7 @@ export const ROLE = { owner: '店主', admin: '管理员', staff: '客服' } as 
 const EVENT: Record<string, string> = {
   paid: '买家付款',
   assigned: '商家派单',
+  reassigned: '商家改派',
   accepted: '打手接单',
   started: '开始陪玩',
   returned: '买家提前归还',

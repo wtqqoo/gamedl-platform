@@ -90,6 +90,11 @@ const (
 
 // Specs 是全部要记日志的接口：动钱、改权限、改商家设置、导出数据。
 var Specs = []Spec{
+	{Method: "POST", Path: "/console/tenants/:tid/boost-orders/:id/reassign", Action: "boost.reassign", Label: "改派打手", Target: "boost_order",
+		IDParam: "id", Fields: []string{"booster_id", "reason"}, Lookup: orderLookup,
+		Summary: func(d Detail) string {
+			return withNote(orderRef(d)+" 改派给打手 #"+d.str("booster_id"), d.str("reason"))
+		}},
 	{Method: "POST", Path: "/console/tenants/:tid/boost-orders/:id/refund", Action: "boost.refund", Label: "订单退款", Target: "boost_order",
 		IDParam: "id", Fields: []string{"amount_cents", "note"}, Lookup: orderLookup,
 		Summary: func(d Detail) string { return withNote(orderRef(d)+" 退款 "+d.money("amount_cents"), d.str("note")) }},

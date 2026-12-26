@@ -390,6 +390,8 @@ export function tenantApi(tid: number) {
     orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
+    reassign: (id: number, booster_id: number, reason: string) =>
+      request<BoostOrder>(`${t}/boost-orders/${id}/reassign`, { method: 'POST', body: { booster_id, reason } }),
     reviews: (before?: number) =>
       request<{ items: Review[] | null; has_more: boolean }>(`${t}/reviews${qs({ before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
     replyReview: (id: number, reply: string) => request<Review>(`${t}/reviews/${id}/reply`, { method: 'POST', body: { reply } }),
