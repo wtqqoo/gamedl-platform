@@ -538,9 +538,10 @@ type SweepResult struct {
 	AutoRefunded   int
 	AutoConfirmed  int // 含租号自动退押金
 	RentalsExpired int
+	WaitReminded   int // 付款后迟迟没人接单，提醒了商家
 }
 
-// Sweep 处理超时订单：付款后 AcceptTimeout 内无人接单的自动全额退款；交付后到点没确认的自动验收。
+// Sweep 处理超时订单：付款后 AcceptTimeout 内无人接单的自动全额退款（过了 2 小时先提醒商家）；交付后到点没确认的自动验收。
 // 每笔订单的处理都带状态条件，多个实例同时跑也不会重复处理。由后台定时调用。
 func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	var res SweepResult
@@ -575,6 +576,9 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 			slog.Error("boost: auto confirm", "order", id, "err", err)
 		}
 	}
+	if err := s.sweepWaitRemind(ctx, now, &res); err != nil {
+		return res, err
+	}
 	return res, s.sweepRentals(ctx, now, &res)
 }
 
@@ -589,8 +593,8 @@ func (s *Service) RunSweeper(ctx context.Context, every time.Duration) {
 		case <-t.C:
 			if r, err := s.Sweep(ctx); err != nil {
 				slog.Error("boost: sweep", "err", err)
-			} else if r.AutoRefunded+r.AutoConfirmed > 0 {
-				slog.Info("boost: sweep", "auto_refunded", r.AutoRefunded, "auto_confirmed", r.AutoConfirmed)
+			} else if r.AutoRefunded+r.AutoConfirmed+r.WaitReminded > 0 {
+				slog.Info("boost: sweep", "auto_refunded", r.AutoRefunded, "auto_confirmed", r.AutoConfirmed, "wait_reminded", r.WaitReminded)
 			}
 		}
 	}
