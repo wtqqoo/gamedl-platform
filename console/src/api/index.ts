@@ -143,6 +143,8 @@ export interface BoostItem {
   hours_per_step: number
   require_account: boolean
   active: boolean
+  /** 置顶：店铺页排在最前 */
+  pinned?: boolean
   created_at: string
 }
 
@@ -405,6 +407,7 @@ export function tenantApi(tid: number) {
     items: () => items(request<{ items: BoostItem[] }>(`${t}/boost-items`)),
     createItem: (body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items`, { method: 'POST', body }),
     updateItem: (id: number, body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items/${id}`, { method: 'PUT', body }),
+    pinItem: (id: number, pinned: boolean) => request<BoostItem>(`${t}/boost-items/${id}/pin`, { method: 'PUT', body: { pinned } }),
 
     shops: () => items(request<{ items: Shop[] }>(`${t}/shops`)),
     createShop: (body: Partial<Shop>) => request<Shop>(`${t}/shops`, { method: 'POST', body }),
