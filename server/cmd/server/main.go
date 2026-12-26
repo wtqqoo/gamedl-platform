@@ -252,6 +252,7 @@ func run() error {
 	api := r.Group("/api/v1")
 	// 操作日志要在各模块挂路由之前加上
 	api.Use(au.Middleware())
+	api.GET("/site", siteInfo())
 	accounts.RegisterRoutes(api)
 	imgCaptcha.RegisterRoutes(api)
 	if localUploads != nil {

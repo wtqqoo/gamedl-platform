@@ -5,6 +5,7 @@ import { api, type SecondFactor } from '../api'
 import { ApiError, setTokens } from '../api/client'
 import { useSession } from '../session'
 import { errMsg } from '../format'
+import Beian from '../components/Beian'
 
 export default function Login() {
   const { loggedIn } = useSession()
@@ -177,7 +178,7 @@ export default function Login() {
         </Typography.Title>
         <Typography.Text style={{ color: 'rgba(255,255,255,0.65)' }}>管理店铺、代练陪玩商品和订单，查看收入和提现</Typography.Text>
       </Flex>
-      <Flex align="center" justify="center" style={{ width: 480, background: '#fff' }}>
+      <Flex align="center" justify="center" style={{ width: 480, background: '#fff', position: 'relative' }}>
         <div style={{ width: 360 }}>
           {mfaStep || (
             <>
@@ -219,6 +220,7 @@ export default function Login() {
             </>
           )}
         </div>
+        <Beian style={{ position: 'absolute', left: 0, right: 0, bottom: 20 }} />
       </Flex>
     </Flex>
   )

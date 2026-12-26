@@ -8,7 +8,7 @@
 | 事项 | 说明 |
 |---|---|
 | 云服务器 | 2 核 4G 起步，Ubuntu 22.04 或 24.04，装好 Docker。国内服务器拉不动 Docker Hub 镜像，要在 Docker 里配置镜像加速（阿里云容器镜像服务里有专属加速地址），并在 `.env` 里打开 `GOPROXY`、`NPM_REGISTRY` 两行 |
-| 域名和备案 | 两个子域名，例如 `m.example.com`（买家网页和接口）、`admin.example.com`（后台）。服务器在国内的话，域名要先完成 ICP 备案 |
+| 域名和备案 | 两个子域名，例如 `m.example.com`（买家网页和接口）、`admin.example.com`（后台）。服务器在国内的话，域名要先完成 ICP 备案。备案号填到 `.env` 的 `ICP_NO`（公安联网备案号填 `POLICE_NO`），买家网页底部和后台登录页会显示 |
 | 阿里云 OSS | 存截图和店铺图片。建 Bucket（读写权限选“公共读”），在“跨域设置”里允许两个网页域名、方法 POST、允许头 `*` |
 | 阿里云短信 | 签名和验证码模板，见 [payment-sms-setup.md](payment-sms-setup.md) |
 | 支付 | 微信支付或支付宝至少一个，见 [payment-sms-setup.md](payment-sms-setup.md) |

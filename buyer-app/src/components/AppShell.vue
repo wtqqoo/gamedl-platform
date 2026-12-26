@@ -43,6 +43,16 @@
       <slot />
     </view>
 
+    <!-- #ifdef H5 -->
+    <!-- 网页底部的备案号（国内网站必须显示 ICP 备案号）。没配置时不显示 -->
+    <view v-if="tab && (site?.icp_no || site?.police_no)" class="beian t12">
+      <a v-if="site.icp_no" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">{{ site.icp_no }}</a>
+      <a v-if="site.police_no" :href="'https://beian.mps.gov.cn/#/query/webSearch?code=' + site.police_code" target="_blank" rel="noopener">{{
+        site.police_no
+      }}</a>
+    </view>
+    <!-- #endif -->
+
     <!-- 手机和平板：底部操作栏（例如下单页的合计和付款按钮） -->
     <view v-if="$slots.bar" class="bar" :class="{ 'with-tab': !!tab }">
       <view class="bar-in"><slot name="bar" /></view>
@@ -70,6 +80,7 @@ import Icon from './Icon.vue'
 import { APP_NAME } from '@/config'
 import { api } from '@/api'
 import { auth, displayName } from '@/utils/auth'
+import { loadSite, site } from '@/utils/site'
 import { TABS, back as navBack, goLogin, switchTab, type TabKey } from '@/utils/nav'
 
 const props = defineProps<{
@@ -88,6 +99,9 @@ const name = computed(() => displayName(auth.user))
 const initial = computed(() => name.value.slice(0, 1))
 
 const unread = ref(0)
+// #ifdef H5
+if (props.tab) loadSite()
+// #endif
 onShow(() => {
   if (!auth.refresh) {
     unread.value = 0
@@ -114,6 +128,17 @@ function goBack() {
 .shell-body {
   flex: 1;
   min-width: 0;
+}
+.beian {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 16px var(--gut, 16px) 8px;
+}
+.beian a {
+  color: var(--s9);
+  text-decoration: none;
 }
 
 .topnav {
