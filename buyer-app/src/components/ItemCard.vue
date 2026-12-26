@@ -8,6 +8,10 @@
       </view>
       <text v-if="item.description" class="t12 muted">{{ item.description }}</text>
     </view>
+    <view v-if="item.images?.length" class="row thumbs">
+      <image v-for="u in item.images.slice(0, 3)" :key="u" :src="u" mode="aspectFill" class="thumb" />
+      <text v-if="item.images.length > 3" class="t12 muted">共 {{ item.images.length }} 张</text>
+    </view>
     <view v-if="item.kind === 'companion'" class="row" style="gap: 8px; flex-wrap: wrap">
       <text class="badge">陪玩</text>
       <text class="badge">一次 {{ item.min_hours }}–{{ item.max_hours }} 小时</text>

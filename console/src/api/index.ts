@@ -139,6 +139,7 @@ export interface BoostItem {
   account?: { account: string; password: string; note?: string }
   title: string
   description: string
+  images: string[] // 商品图片，第一张是封面
   step_prices: Record<string, number>
   hours_per_step: number
   require_account: boolean

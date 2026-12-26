@@ -5,6 +5,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import { api as publicApi, type BoostItem, type Game, type ItemKind, type Shop } from '../../api'
 import { errMsg, kindName, yuan } from '../../format'
+import { ImagesUpload } from '../../components/ImageUpload'
 
 export default function Items() {
   const { api, can } = useTenant()
@@ -149,7 +150,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
     if (!item) return
     if (item === 'new') {
       form.resetFields()
-      form.setFieldsValue({ kind: 'boost', shop_id: shops[0]?.id, hours_per_step: 12, require_account: true, active: true, prices: {}, hour_price: 30, min_hours: 1, max_hours: 6, deposit: 50, price: 500 })
+      form.setFieldsValue({ kind: 'boost', shop_id: shops[0]?.id, hours_per_step: 12, require_account: true, active: true, prices: {}, hour_price: 30, min_hours: 1, max_hours: 6, deposit: 50, price: 500, images: [] })
     } else {
       const prices: Record<string, number> = {}
       Object.entries(item.step_prices || {}).forEach(([k, v]) => (prices[k] = v / 100))
@@ -219,6 +220,7 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
   }
 
   const submit = async (body: Partial<BoostItem>) => {
+    body = { ...body, images: form.getFieldValue('images') || [] }
     setBusy(true)
     try {
       if (isNew) await api.createItem(body)
@@ -281,6 +283,9 @@ function ItemDrawer({ item, shops, games, onClose, onSaved }: { item: BoostItem 
         </Form.Item>
         <Form.Item name="description" label="介绍">
           <Input.TextArea rows={2} maxLength={300} placeholder={sale ? '例如：QQ 区，全英雄，120 个皮肤，可换绑手机和实名' : rental ? '例如：微信区星耀二，全英雄，50 个皮肤' : companion ? '例如：技术陪玩，语音开黑' : '例如：上星耀、冲王者，按段计价'} />
+        </Form.Item>
+        <Form.Item name="images" label="图片" extra={`最多 9 张，第一张是封面。${sale || rental ? '放段位、英雄、皮肤截图，买家更敢下单' : '可以放战绩或案例截图'}；图里不要留联系方式。`}>
+          <ImagesUpload max={9} purpose="shop" />
         </Form.Item>
         {hourly && (
           <>
