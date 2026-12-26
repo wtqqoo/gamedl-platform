@@ -252,7 +252,7 @@ func isBoost(o payment.Order) bool {
 // orderSelect 带店铺名、游戏名和支付状态。未支付且支付订单已关闭的，状态显示为 closed。
 const orderSelect = `SELECT b.id, b.order_no, b.tenant_id, b.shop_id, s.name, b.game_id, g.name, b.item_id, b.kind, b.buyer_id, IFNULL(b.booster_id, 0),
  IFNULL(b.designated_booster_id, 0), IFNULL((SELECT d.nickname FROM boosters d WHERE d.id = b.designated_booster_id), ''), b.title, b.server, b.from_rank, b.to_rank, b.steps, b.amount_cents, b.deposit_cents, b.deposit_claim_cents, b.refunded_cents, b.commission_bps, b.promised_hours,
- b.buyer_note, b.dispute_reason, IF(b.status = 'pending_payment' AND p.status = 'closed', 'closed', b.status), p.status,
+ b.buyer_note, b.dispute_reason, ` + shownStatus + `, p.status,
  EXISTS (SELECT 1 FROM boost_credentials c WHERE c.boost_order_id = b.id),
  EXISTS (SELECT 1 FROM boost_reviews r WHERE r.order_id = b.id),
  b.paid_at, b.accepted_at, b.started_at, b.deadline_at, b.delivered_at, b.auto_accept_at, b.finished_at, b.created_at

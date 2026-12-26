@@ -56,3 +56,16 @@ export function openItem(it: BoostItem, shopSlug: string) {
   const page = { boost: 'create', companion: 'companion', rental: 'rental', sale: 'sale' }[it.kind]
   go(`/pages/order/${page}?slug=${encodeURIComponent(shopSlug)}&item=${it.id}`)
 }
+
+// closeUnpaid 取消还没付款的订单。
+export async function closeUnpaid(orderNo: string) {
+  if (!(await ask('取消订单', '还没付款，取消后订单关闭，可以重新下单。', '取消订单'))) return false
+  try {
+    await api.cancelPay(orderNo)
+    uni.showToast({ title: '订单已取消', icon: 'none' })
+    return true
+  } catch (e) {
+    toastError(e)
+    return false
+  }
+}

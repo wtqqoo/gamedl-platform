@@ -113,7 +113,7 @@ import { CONTACT_HIDDEN, canReview as canReviewOrder, dateTime, kindName, remain
 import { switchTab } from '@/utils/nav'
 import { payOrder, waitPaid } from '@/utils/pay'
 import { ApiError, toastError } from '@/utils/request'
-import { cancelOrder, confirmOrder, returnRental } from '@/utils/actions'
+import { cancelOrder, closeUnpaid, confirmOrder, returnRental } from '@/utils/actions'
 
 const id = ref(0)
 const o = ref<BoostOrderDetail | null>(null)
@@ -173,7 +173,7 @@ const hint = computed(() => {
   if (!v) return ''
   switch (v.status) {
     case 'pending_payment':
-      return confirming.value ? '正在确认付款结果' : '订单还没付款，超时未付会自动关闭'
+      return confirming.value ? '正在确认付款结果' : '订单还没付款，30 分钟内未付会自动关闭，也可以取消'
     case 'waiting':
       if (v.designated_nickname) return `已付款，等待你点名的 ${v.designated_nickname} 接单。24 小时没接会自动全额退款，接单前也可以随时取消`
       return `已付款，等待${v.kind === 'companion' ? '陪玩师' : '打手'}接单。24 小时没人接单会自动全额退款`
@@ -244,7 +244,10 @@ const info = computed(() => {
 const actions = computed(() => {
   switch (o.value?.status) {
     case 'pending_payment':
-      return [{ key: 'pay', text: '去付款', primary: true }]
+      return [
+        { key: 'close', text: '取消订单', primary: false },
+        { key: 'pay', text: '去付款', primary: true },
+      ]
     case 'waiting':
       return [{ key: 'cancel', text: '取消订单', primary: false }]
     case 'in_progress':
@@ -332,6 +335,8 @@ async function run(key: string) {
     } catch (e) {
       toastError(e)
     }
+  } else if (key === 'close') {
+    if (!(await closeUnpaid(v.order_no))) return
   } else if (key === 'cancel') {
     await cancelOrder(v.id)
   } else if (key === 'confirm') {
