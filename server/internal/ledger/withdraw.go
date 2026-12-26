@@ -162,7 +162,12 @@ func (s *Service) finish(ctx context.Context, tx *sql.Tx, w Withdrawal, status s
 		return err
 	}
 	kind := map[string]string{WithdrawPaid: "withdraw_paid", WithdrawRejected: "withdraw_rejected"}[status]
-	if _, err := s.Post(ctx, tx, Txn{RefType: "withdrawal", RefID: w.ID, Kind: kind, Memo: note, Legs: legs}); err != nil {
+	// 平台没写备注时也给流水一句说明，商家在资金流水里不会看到空白的一行
+	memo := note
+	if memo == "" {
+		memo = map[string]string{WithdrawPaid: "提现已打款", WithdrawRejected: "提现被驳回，退回可提现"}[status]
+	}
+	if _, err := s.Post(ctx, tx, Txn{RefType: "withdrawal", RefID: w.ID, Kind: kind, Memo: memo, Legs: legs}); err != nil {
 		return err
 	}
 	n := notify.Notice{UserIDs: []uint64{w.RequestedBy}, Kind: "withdrawal." + status, RefType: "withdrawal", RefID: w.ID,

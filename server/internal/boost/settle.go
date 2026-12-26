@@ -22,8 +22,10 @@ const refOrder = "boost_order"
 
 func (s *Service) ledger() *ledger.Service { return s.m.cfg.Ledger.Service() }
 
-func (s *Service) postPaid(ctx context.Context, tx *sql.Tx, id, tenantID uint64, amount int64) error {
-	_, err := s.ledger().Post(ctx, tx, ledger.Txn{RefType: refOrder, RefID: id, Kind: "paid", Memo: "代练订单付款", Legs: []ledger.Leg{
+// 流水说明写上业务和订单号，商家对账时能分清是哪种订单、哪一单。
+
+func (s *Service) postPaid(ctx context.Context, tx *sql.Tx, id, tenantID uint64, kind, orderNo string, amount int64) error {
+	_, err := s.ledger().Post(ctx, tx, ledger.Txn{RefType: refOrder, RefID: id, Kind: "paid", Memo: KindName(kind) + "订单付款 " + orderNo, Legs: []ledger.Leg{
 		{Account: ledger.Platform(ledger.Clearing), Delta: -amount},
 		{Account: ledger.Tenant(tenantID, ledger.Pending), Delta: amount},
 	}})
@@ -32,7 +34,7 @@ func (s *Service) postPaid(ctx context.Context, tx *sql.Tx, id, tenantID uint64,
 
 func (s *Service) postRefund(ctx context.Context, tx *sql.Tx, o locked, rf payment.Refund) error {
 	_, err := s.ledger().Post(ctx, tx, ledger.Txn{RefType: "payment_refund", RefID: rf.ID, Kind: "refund",
-		Memo: "代练订单退款 " + o.OrderNo, Legs: []ledger.Leg{
+		Memo: KindName(o.Kind) + "订单退款 " + o.OrderNo, Legs: []ledger.Leg{
 			{Account: ledger.Tenant(o.TenantID, ledger.Pending), Delta: -rf.AmountCents},
 			{Account: ledger.Platform(ledger.Clearing), Delta: rf.AmountCents},
 		}})
@@ -47,7 +49,7 @@ func (s *Service) settle(ctx context.Context, tx *sql.Tx, o locked) error {
 	}
 	fee := ledger.CommissionOf(net, o.CommissionBps)
 	_, err := s.ledger().Post(ctx, tx, ledger.Txn{RefType: refOrder, RefID: o.ID, Kind: "settle",
-		Memo: fmt.Sprintf("代练订单完成分账，抽佣 %.2f%%", float64(o.CommissionBps)/100), Legs: []ledger.Leg{
+		Memo: fmt.Sprintf("%s订单完成分账 %s，抽佣 %.2f%%", KindName(o.Kind), o.OrderNo, float64(o.CommissionBps)/100), Legs: []ledger.Leg{
 			{Account: ledger.Tenant(o.TenantID, ledger.Pending), Delta: -net},
 			{Account: ledger.Tenant(o.TenantID, ledger.Available), Delta: net - fee},
 			{Account: ledger.Platform(ledger.Commission), Delta: fee},

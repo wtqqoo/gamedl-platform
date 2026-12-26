@@ -224,7 +224,7 @@ func (m *Module) OnPaid(ctx context.Context, tx *sql.Tx, o payment.Order) error 
 		Scan(&id, &tenantID, &buyerID, &kind); err != nil {
 		return err
 	}
-	if err := m.Service().postPaid(ctx, tx, id, tenantID, o.AmountCents); err != nil {
+	if err := m.Service().postPaid(ctx, tx, id, tenantID, kind, o.OrderNo, o.AmountCents); err != nil {
 		return err
 	}
 	switch kind {
