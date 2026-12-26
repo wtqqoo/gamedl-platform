@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Select, Space, Switch, Table, Tag, Typography } from 'antd'
+import { App, Avatar, Button, Card, Drawer, Flex, Form, Input, InputNumber, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { adminApi, type Game } from '../../api'
 import { errMsg } from '../../format'
+import { ImageUpload } from '../../components/ImageUpload'
 
 type AdminGame = Game & { icon_url: string; active: boolean; sort: number }
 
@@ -68,7 +69,22 @@ export default function Games() {
         dataSource={list}
         pagination={false}
         columns={[
-          { title: '游戏', render: (_, g) => <Flex vertical><span>{g.name}</span><Typography.Text type="secondary" style={{ fontSize: 12 }}>{g.code}</Typography.Text></Flex> },
+          {
+            title: '游戏',
+            render: (_, g) => (
+              <Flex gap={12} align="center">
+                <Avatar shape="square" size={36} src={g.icon_url || undefined}>
+                  {g.name.slice(0, 1)}
+                </Avatar>
+                <Flex vertical>
+                  <span>{g.name}</span>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {g.code}
+                  </Typography.Text>
+                </Flex>
+              </Flex>
+            ),
+          },
           { title: '区服', render: (_, g) => (g.attrs?.servers || []).join('、') || '无' },
           { title: '段位（低到高）', render: (_, g) => <Flex wrap gap={4}>{(g.attrs?.ranks || []).map((r) => <Tag key={r}>{r}</Tag>)}</Flex> },
           { title: '排序', dataIndex: 'sort', align: 'right' },
@@ -106,8 +122,8 @@ export default function Games() {
           <Form.Item name="name" label="名称" rules={[{ required: true, message: '请填写游戏名称' }]}>
             <Input maxLength={30} />
           </Form.Item>
-          <Form.Item name="icon_url" label="图标地址">
-            <Input placeholder="选填" />
+          <Form.Item name="icon_url" label="图标" extra="选填，方形图片，显示在买家首页的游戏名前">
+            <ImageUpload />
           </Form.Item>
           <Form.Item name="servers" label="区服" extra="输入后按回车添加，没有区服可以不填">
             <Select mode="tags" open={false} placeholder="例如 微信区、QQ区" />

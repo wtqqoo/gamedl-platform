@@ -23,6 +23,7 @@
 
       <view v-if="games.length" class="games">
         <view v-for="g in games" :key="g.code" class="pill press" :class="{ on: g.code === gameCode }" @tap="pickGame(g.code)">
+          <image v-if="g.icon_url" :src="g.icon_url" class="gicon" mode="aspectFill" />
           {{ g.name }}
         </view>
       </view>
@@ -300,6 +301,14 @@ function scrollToShops() {
 }
 .games::-webkit-scrollbar {
   display: none;
+}
+/* 平台在后台给游戏上传了图标时显示在游戏名前 */
+.gicon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  margin: 0 6px 0 -6px;
+  flex: none;
 }
 .hero {
   display: grid;
