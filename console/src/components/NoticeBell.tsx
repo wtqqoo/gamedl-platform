@@ -61,7 +61,7 @@ export function playChime() {
   })
 }
 
-// 通知点进去的地址：订单打开订单详情，提现打开钱包
+// 通知点进去的地址：订单打开订单详情，提现打开钱包；平台群发通知没有跳转，正文整段显示
 function target(tid: number, n: Notice) {
   if (n.ref_type === 'boost_order') return `/t/${tid}/orders?order=${n.ref_id}`
   if (n.ref_type === 'withdrawal') return `/t/${tid}/wallet`
@@ -214,7 +214,7 @@ export default function NoticeBell({ tid }: { tid: number }) {
                     {time(n.created_at)}
                   </Typography.Text>
                 </Flex>
-                <Typography.Text type="secondary" style={{ fontSize: 13 }} ellipsis={{ tooltip: n.body }}>
+                <Typography.Text type="secondary" style={{ fontSize: 13 }} ellipsis={n.ref_type === 'platform_broadcast' ? false : { tooltip: n.body }}>
                   {n.body}
                 </Typography.Text>
               </Flex>

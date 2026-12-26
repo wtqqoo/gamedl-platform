@@ -23,7 +23,8 @@
               <text class="t14" :class="{ b: !n.read_at }">{{ n.title }}</text>
               <text class="t12 faint num" style="flex: none">{{ dateTime(n.created_at) }}</text>
             </view>
-            <text class="t12 muted">{{ eventNote(n.body) }}</text>
+            <!-- 平台群发通知是人写的正文，不做“N 分”换算金额 -->
+            <text class="t12 muted" style="white-space: pre-wrap">{{ n.ref_type === 'platform_broadcast' ? n.body : eventNote(n.body) }}</text>
           </view>
         </view>
       </view>

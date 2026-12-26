@@ -1736,6 +1736,41 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MerchantApplication'}
+  /admin/broadcasts:
+    get:
+      tags: [平台后台]
+      summary: 群发通知记录（最近 50 条，新的在前），以及现在发出去各会有多少人收到
+      responses:
+        '200':
+          description: 记录和人数
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Broadcast'}}
+                  audience_counts: {type: object, properties: {merchants: {type: integer}, boosters: {type: integer}}}
+    post:
+      tags: [平台后台]
+      summary: 给全部商家成员（正常营业的商家）或全部接单中的打手发一条站内通知，发出后不能撤回
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audience, title, body]
+              properties:
+                audience: {type: string, enum: [merchants, boosters]}
+                title: {type: string, maxLength: 30}
+                body: {type: string, maxLength: 500}
+      responses:
+        '201':
+          description: 发送记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Broadcast'}
+        '400': {description: 参数不对，或现在没有可以收到的人}
   /admin/dashboard:
     get:
       tags: [平台后台]
@@ -2321,6 +2356,15 @@ components:
         settlement_id: {type: integer, description: 0 表示还没结算}
         finished_at: {type: string, format: date-time}
         booster_id: {type: integer}
+    Broadcast:
+      type: object
+      properties:
+        id: {type: integer}
+        audience: {type: string, enum: [merchants, boosters]}
+        title: {type: string}
+        body: {type: string}
+        recipients: {type: integer, description: 实际发给了多少人}
+        created_at: {type: string, format: date-time}
     MerchantApplication:
       type: object
       properties:

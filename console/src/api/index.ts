@@ -508,6 +508,18 @@ export interface MerchantApplication {
   created_at: string
 }
 
+export type BroadcastAudience = 'merchants' | 'boosters'
+
+// 平台群发通知的发送记录
+export interface Broadcast {
+  id: number
+  audience: BroadcastAudience
+  title: string
+  body: string
+  recipients: number
+  created_at: string
+}
+
 export const adminApi = {
   dashboard: (days: number) => request<Dashboard>(`/admin/dashboard?days=${days}`),
   auditLogs: (q: { action?: string; tenant_id?: number }, before?: number) => auditPage(request(`/admin/audit-logs${qs({ ...q, before_id: before })}`)),
@@ -525,6 +537,8 @@ export const adminApi = {
   approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
     request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
   rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
+  broadcasts: () => request<{ items: Broadcast[]; audience_counts: Record<BroadcastAudience, number> }>('/admin/broadcasts'),
+  sendBroadcast: (body: { audience: BroadcastAudience; title: string; body: string }) => request<Broadcast>('/admin/broadcasts', { method: 'POST', body }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),
 
