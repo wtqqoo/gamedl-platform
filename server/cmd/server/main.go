@@ -282,6 +282,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go bst.Service().RunSweeper(ctx, time.Minute)
+	go bst.Service().RunDailyReports(ctx, 5*time.Minute)
 	go runPaymentSync(ctx, pay, led, time.Minute)
 	go monitor.Run(ctx, alertEvery)
 	go push.Run(ctx, 5*time.Second)
