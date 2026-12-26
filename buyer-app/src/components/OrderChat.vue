@@ -5,7 +5,7 @@
       <text class="t12 faint">{{ as === 'buyer' ? '和店铺、' + boosterName + '沟通' : '和买家、店铺沟通' }}</text>
     </view>
     <view v-if="!items.length" class="t14 muted">{{ open ? emptyText : '没有消息' }}</view>
-    <view v-for="m in items" :key="m.id" class="bubble-row" :class="{ mine: m.sender_role === as }">
+    <view v-for="m in items" :key="m.id" class="bubble-row" :class="{ mine: m.sender_role === as, platform: m.sender_role === 'platform' }">
       <text class="t12 faint">{{ m.sender_role === as ? '我' : whoText(m.sender_role) }} · {{ dateTime(m.created_at) }}</text>
       <view class="bubble col">
         <text v-if="m.content" class="t14" style="white-space: pre-wrap; word-break: break-all">{{ m.content }}</text>
@@ -54,6 +54,7 @@ const emptyText = computed(() =>
 )
 
 function whoText(role: string) {
+  if (role === 'platform') return '平台客服'
   return role === 'shop' ? '店铺' : role === 'buyer' ? '买家' : boosterName.value
 }
 
@@ -126,6 +127,11 @@ watch(() => props.status, refresh)
   border-radius: 12px;
   background: var(--s3);
   color: var(--s12);
+}
+/* 平台客服介入时的消息，和店铺、打手的区分开 */
+.bubble-row.platform .bubble {
+  background: #ebf7ee;
+  border: 1px solid #b8e0c2;
 }
 .bubble-row.mine .bubble {
   background: #ffefe3; /* 橙色 a9 的浅底 */

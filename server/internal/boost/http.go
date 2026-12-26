@@ -85,7 +85,8 @@ import (
 //	GET  /admin/boost-orders?status=&keyword=&tenant_id=&before_id=  全平台代练订单（倒序翻页）
 //	GET  /admin/boost-orders/:id                     订单详情
 //	POST /admin/boost-orders/:id/resolve {refund_cents, note, images}  裁定申诉（0 为判给商家）
-//	GET  /admin/boost-orders/:id/messages            订单消息（只读，处理申诉时看）
+//	GET  /admin/boost-orders/:id/messages            订单消息（处理申诉时看）
+//	POST /admin/boost-orders/:id/messages {content, images}  以“平台客服”身份发消息，买家、打手和店铺都收到通知
 //	GET  /admin/merchant-applications?status=pending&before_id=&limit=  入驻申请
 //	POST /admin/merchant-applications/:id/approve {code, name, commission_bps}  通过：开通商家和第一个店铺
 //	POST /admin/merchant-applications/:id/reject {reason}  不通过
@@ -156,6 +157,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.GET("/boost-orders/:id", m.handlePlatformOrder)
 	adm.POST("/boost-orders/:id/resolve", m.handleResolve)
 	adm.GET("/boost-orders/:id/messages", m.messagesHandler(""))
+	adm.POST("/boost-orders/:id/messages", m.sendHandler(MsgPlatform))
 	adm.GET("/merchant-applications", m.handleApplications)
 	adm.POST("/merchant-applications/:id/approve", m.handleApprove)
 	adm.POST("/merchant-applications/:id/reject", m.handleReject)

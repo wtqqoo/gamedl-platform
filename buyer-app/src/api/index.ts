@@ -258,7 +258,7 @@ export type CodePurpose = 'login' | 'delete_account'
 export type MsgRole = 'buyer' | 'booster'
 export interface OrderMessage {
   id: number
-  sender_role: 'buyer' | 'booster' | 'shop'
+  sender_role: 'buyer' | 'booster' | 'shop' | 'platform'
   content: string
   images: string[]
   created_at: string

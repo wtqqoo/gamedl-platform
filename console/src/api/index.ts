@@ -227,7 +227,7 @@ export interface BoostOrderDetail extends BoostOrder {
 // 订单消息：买家、打手（陪玩师）、店铺在订单里沟通，平台只读
 export interface OrderMessage {
   id: number
-  sender_role: 'buyer' | 'booster' | 'shop'
+  sender_role: 'buyer' | 'booster' | 'shop' | 'platform'
   content: string
   images: string[]
   created_at: string
@@ -531,6 +531,8 @@ export const adminApi = {
   orders: (q: OrderQuery, before?: number) => orderPage(request(`/admin/boost-orders${orderQS(q, before)}`)),
   order: (id: number) => request<BoostOrderDetail>(`/admin/boost-orders/${id}`),
   messages: (id: number, after = 0) => request<MessagePage>(`/admin/boost-orders/${id}/messages${qs({ after: after || undefined })}`),
+  sendMessage: (id: number, content: string, images: string[] = []) =>
+    request<OrderMessage>(`/admin/boost-orders/${id}/messages`, { method: 'POST', body: { content, images } }),
   resolve: (id: number, refund_cents: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/admin/boost-orders/${id}/resolve`, { method: 'POST', body: { refund_cents, note, images } }),
 

@@ -113,8 +113,7 @@ func TestMessages(t *testing.T) {
 	if got := msgs(h.must(200, "buyer", "GET", fmt.Sprintf("%s?after=%d", path, third), nil)); len(got) != 2 || got[0] != "shop:有问题随时找店铺" {
 		t.Fatalf("after: %v", got)
 	}
-	// 平台只读
-	h.must(404, "admin", "POST", plat(oid, "/messages"), map[string]any{"content": "x"})
+	// 平台以“平台客服”身份发消息见 TestPlatformMessage
 
 	// 订单结束后 7 天内还能发，之后关闭
 	h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))

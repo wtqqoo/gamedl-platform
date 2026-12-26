@@ -17,15 +17,17 @@ import (
 // 订单消息：买家、接单的打手（陪玩师）和店铺成员在订单里沟通，比如约开黑时间、要登录验证码、
 // 说明账号问题。平台在申诉时也能看到全部消息。
 //
-//	谁能发    买家、接单的打手、店铺成员（平台只读）
+//	谁能发    买家、接单的打手、店铺成员；平台管理员以“平台客服”身份发（处理申诉时向双方要证据、说明裁定）
 //	什么时候  付款后到订单结束后 7 天；未付款、已关闭的订单不能发
-//	通知      买家发：店铺成员和打手；打手发：买家；店铺发：买家和打手。
+//	通知      买家发：店铺成员和打手；打手发：买家；店铺发：买家和打手；平台发：买家、打手和店铺成员。
 //	          同一个人 10 分钟内连发只通知第一条，免得刷屏
 //	联系方式  手机号、微信号、QQ 号自动换成“[联系方式已隐藏]”（见 internal/contact）
 const (
 	MsgBuyer   = "buyer"
 	MsgBooster = "booster"
 	MsgShop    = "shop"
+	// MsgPlatform 是平台客服（平台管理员）。查看时平台传空角色，发送时用这个。
+	MsgPlatform = "platform"
 
 	msgWindow   = 7 * 24 * time.Hour
 	msgQuiet    = 10 * time.Minute
@@ -34,7 +36,7 @@ const (
 
 type Message struct {
 	ID         uint64    `json:"id"`
-	SenderRole string    `json:"sender_role"` // buyer | booster | shop
+	SenderRole string    `json:"sender_role"` // buyer | booster | shop | platform
 	Content    string    `json:"content"`
 	Images     []string  `json:"images"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -178,7 +180,7 @@ func (s *Service) notifyMessage(ctx context.Context, tx *sql.Tx, o Order, role s
 		}
 	}
 	var to []uint64
-	if role == MsgBuyer {
+	if role == MsgBuyer || role == MsgPlatform {
 		members, err := s.m.cfg.Market.Service().ListMembers(ctx, o.TenantID)
 		if err != nil {
 			return err
@@ -187,13 +189,16 @@ func (s *Service) notifyMessage(ctx context.Context, tx *sql.Tx, o Order, role s
 			to = append(to, mb.UserID)
 		}
 		to = append(to, booster)
+		if role == MsgPlatform {
+			to = append(to, o.BuyerID)
+		}
 	} else {
 		to = append(to, o.BuyerID)
 		if role == MsgShop {
 			to = append(to, booster)
 		}
 	}
-	from := map[string]string{MsgBuyer: "买家", MsgBooster: boosterName(o.Kind), MsgShop: "店铺"}[role]
+	from := map[string]string{MsgBuyer: "买家", MsgBooster: boosterName(o.Kind), MsgShop: "店铺", MsgPlatform: "平台客服"}[role]
 	preview := []rune(in.Content)
 	if len(preview) > 40 {
 		preview = append(preview[:40], '…')

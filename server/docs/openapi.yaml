@@ -1648,10 +1648,18 @@ paths:
   /admin/boost-orders/{id}/messages:
     get:
       tags: [平台后台]
-      summary: 订单消息，按时间正序。不带 after 返回最近 100 条，带 after 返回这条之后的（最多 100 条），用来轮询（只读，处理申诉时看）
+      summary: 订单消息，按时间正序。不带 after 返回最近 100 条，带 after 返回这条之后的（最多 100 条），用来轮询（处理申诉时看）
       parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
       responses:
         '200': {$ref: '#/components/responses/MessagePage'}
+    post:
+      tags: [平台后台]
+      summary: 以“平台客服”身份发一条订单消息（付款后到订单结束后 7 天内），买家、打手和店铺成员都收到通知
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/MessageInput'}
+      responses:
+        '201': {description: 发出的消息, content: {application/json: {schema: {$ref: '#/components/schemas/BoostMessage'}}}}
+        '409': {description: 订单未付款、已关闭，或结束超过 7 天}
   /admin/export:
     get:
       tags: [平台后台]
@@ -2157,7 +2165,7 @@ components:
       type: object
       properties:
         id: {type: integer}
-        sender_role: {type: string, enum: [buyer, booster, shop]}
+        sender_role: {type: string, enum: [buyer, booster, shop, platform]}
         content: {type: string}
         images: {type: array, items: {type: string}}
         created_at: {type: string, format: date-time}

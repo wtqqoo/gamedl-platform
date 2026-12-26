@@ -147,7 +147,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
           )
         }
       >
-        {detail && <OrderInfo order={detail} chat={<OrderChat orderId={detail.id} kind={detail.kind} status={detail.status} load={adminApi.messages} />} />}
+        {detail && <OrderInfo order={detail} chat={<OrderChat orderId={detail.id} kind={detail.kind} status={detail.status} load={adminApi.messages} send={adminApi.sendMessage} as="platform" />} />}
       </Drawer>
 
       <ResolveModal
