@@ -13,7 +13,10 @@
         <view class="btn dark-btn press" @tap="goLogin()">登录</view>
       </view>
       <view v-else-if="list.loading.value" class="empty">加载中</view>
-      <view v-else-if="!list.items.value.length" class="empty">没有订单</view>
+      <view v-else-if="!list.items.value.length" class="empty col" style="align-items: center; gap: 16px">
+        <text>{{ filter === 'all' ? '还没有订单，去首页挑个店铺下单吧' : '这里没有订单' }}</text>
+        <view v-if="filter === 'all'" class="btn dark-btn press" @tap="switchTab('/pages/index/index')">去首页逛逛</view>
+      </view>
       <template v-else>
         <view class="olist">
           <OrderCard v-for="o in list.items.value" :key="o.id" :order="o" @open="open">
@@ -35,7 +38,7 @@ import AppShell from '@/components/AppShell.vue'
 import OrderCard from '@/components/OrderCard.vue'
 import { api, type BoostOrder, type BoostStatus } from '@/api'
 import { auth } from '@/utils/auth'
-import { go, goLogin } from '@/utils/nav'
+import { go, goLogin, switchTab } from '@/utils/nav'
 import { payOrder } from '@/utils/pay'
 import { toastError } from '@/utils/request'
 import { confirmOrder } from '@/utils/actions'

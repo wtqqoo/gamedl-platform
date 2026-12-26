@@ -8,7 +8,10 @@
       </view>
 
       <view v-if="loading" class="empty">加载中</view>
-      <view v-else-if="!o" class="empty">任务不存在</view>
+      <view v-else-if="!o" class="empty col" style="align-items: center; gap: 16px">
+        <text>任务不存在，可能已经被别人接走或改派了</text>
+        <view class="btn dark-btn press" @tap="back()">回打手工作台</view>
+      </view>
       <view v-else class="tcols">
         <view class="col" style="gap: 16px; min-width: 0">
           <view class="dark status">
