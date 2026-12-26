@@ -217,7 +217,7 @@ export default function Orders() {
           return { key: t.key, label: t.key === 'all' || !n ? t.label : `${t.label} ${n}` }
         })}
       />
-      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} />
+      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} scroll={{ x: 'max-content' }} />
       <LoadMore list={list} />
 
       <Drawer

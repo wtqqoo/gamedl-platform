@@ -131,7 +131,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
           只看商家：{params.get('tenant') || `#${tenantId}`}
         </Tag>
       )}
-      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} />
+      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} scroll={{ x: 'max-content' }} />
       <LoadMore list={list} />
 
       <Drawer
