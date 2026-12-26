@@ -44,6 +44,8 @@ import (
 //
 //	GET  /me/merchant-application                    我最近的商家入驻申请（没有时 application 为 null，见 apply.go）
 //	POST /me/merchant-application {shop_name, contact_name, game_ids, kinds, intro, images}  提交入驻申请
+//	GET  /me/feedback?before_id=&limit=             我提交的意见反馈（见 feedback.go）
+//	POST /me/feedback {category, content, images}   提交意见反馈，每人每天 5 条
 //
 //	GET  /booster/pool                               本租户待接的订单
 //	GET  /booster/orders?status=&before_id=&limit=   我接的订单（倒序翻页）
@@ -91,6 +93,8 @@ import (
 //	POST /admin/merchant-applications/:id/reject {reason}  不通过
 //	GET  /admin/dashboard?days=7|30|90               运营看板：按天的订单、成交额、退款、抽佣，加当前待办
 //	GET  /admin/export?from=&to=&tenant_id=          平台对账表 Excel（汇总、商家汇总、订单、提现）；带 tenant_id 时导出这个商家的
+//	GET  /admin/feedback?status=open|replied&before_id=&limit=  意见反馈（带手机号）
+//	POST /admin/feedback/:id/reply {reply}           回复意见反馈，通知用户；可以再改
 func (m *Module) RegisterRoutes(r gin.IRouter) {
 	auth := m.cfg.Identity.Authenticate()
 	r.GET("/market/shops/:slug/boost-items", m.handleShopItems)
@@ -113,6 +117,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 
 	r.GET("/me/merchant-application", auth, m.handleMyApplication)
 	r.POST("/me/merchant-application", auth, m.handleApply)
+	r.GET("/me/feedback", auth, m.handleMyFeedback)
+	r.POST("/me/feedback", auth, m.handleSubmitFeedback)
 
 	bg := r.Group("/booster", auth)
 	bg.GET("/pool", m.handlePool)
@@ -161,6 +167,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	adm.POST("/merchant-applications/:id/reject", m.handleReject)
 	adm.GET("/dashboard", m.handleDashboard)
 	adm.GET("/export", m.handleExport)
+	adm.GET("/feedback", m.handleAdminFeedback)
+	adm.POST("/feedback/:id/reply", m.handleReplyFeedback)
 }
 
 func abort(c *gin.Context, status int, msg string) {
