@@ -579,7 +579,7 @@ paths:
   /market/boost/orders:
     post:
       tags: [代练-买家]
-      summary: 下代练或陪玩单（金额以服务端报价为准），然后用 /pay/orders/{order_no}/pay 付款
+      summary: 下代练、陪玩、租号或买号单（金额以服务端报价为准），然后用 /pay/orders/{order_no}/pay 付款。同时最多 3 笔没付款的订单，超过返回 400
       requestBody:
         required: true
         content:

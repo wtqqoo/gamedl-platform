@@ -84,6 +84,9 @@ func (s *Service) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Order, er
 		return Order{}, invalid("备注最多 500 个字")
 	}
 	in.Note, _ = contact.Mask(in.Note) // 联系方式不经平台，付款后在订单消息里沟通
+	if err := s.checkUnpaid(ctx, in.BuyerID); err != nil {
+		return Order{}, err
+	}
 	kind := KindBoost
 	if it, err := s.GetItem(ctx, in.ItemID); err == nil {
 		kind = it.Kind
