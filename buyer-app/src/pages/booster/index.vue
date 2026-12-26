@@ -58,7 +58,10 @@
             <text v-if="o.buyer_note" class="t12 muted">买家备注：{{ o.buyer_note }}</text>
             <view class="row between hairline-top" style="padding-top: 12px; gap: 12px">
               <text class="t12" :class="o.overdue ? 'accent' : 'muted'">{{ timeHint(o) }}</text>
-              <view v-if="tab === 'pool'" class="btn primary small press" @tap.stop="accept(o)">接单</view>
+              <view v-if="tab === 'pool'" class="row" style="gap: 12px">
+                <text v-if="earn" class="t14 b accent num">预计 ¥{{ yuan(estEarning(o)) }}</text>
+                <view class="btn primary small press" @tap.stop="accept(o)">接单</view>
+              </view>
               <Icon v-else name="chevron" :size="18" color="#8B8D98" />
             </view>
           </view>
@@ -118,6 +121,14 @@ function switchTab(key: Tab) {
   }
 }
 
+// 按现在的分成比例估算这单的收入：(订单金额 - 平台抽佣) × 分成，和后端结算的算法一样（四舍五入到分）。
+// 接单时分成比例会定下来，之后店铺改分成不影响这单。
+function estEarning(o: BoostOrder) {
+  if (!earn.value) return 0
+  const income = o.amount_cents - Math.floor((o.amount_cents * o.commission_bps + 5000) / 10000)
+  return Math.floor((income * earn.value.share_bps + 5000) / 10000)
+}
+
 function timeHint(o: BoostOrder) {
   if (o.status === 'waiting') return `接单后 ${o.promised_hours} 小时内${o.kind === 'companion' ? '约好并陪完' : '完成'}`
   if (o.status === 'in_progress') return o.overdue ? '已超过承诺时间，请尽快完成' : `剩 ${remain(o.deadline_at)}`
@@ -163,9 +174,10 @@ function accept(o: BoostOrder) {
   uni.showModal({
     title: '接单',
     content:
-      o.kind === 'companion'
+      (o.kind === 'companion'
         ? `${o.game_name} 陪玩 ${o.steps} 小时，接单后请按买家备注联系约时间，${o.promised_hours} 小时内陪完。`
-        : `${o.game_name} ${o.from_rank}到${o.to_rank}，承诺 ${o.promised_hours} 小时内完成。接单后请尽快上号。`,
+        : `${o.game_name} ${o.from_rank}到${o.to_rank}，承诺 ${o.promised_hours} 小时内完成。接单后请尽快上号。`) +
+      (earn.value ? `按你现在 ${earn.value.share_bps / 100}% 的分成，这单预计收入 ¥${yuan(estEarning(o))}，买家确认完成后由店铺结算。` : ''),
     confirmText: '接单',
     confirmColor: '#CC4E00',
     success: async (r) => {

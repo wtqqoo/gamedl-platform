@@ -37,7 +37,11 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   const boosterCtx = await buyerAppAs(browser, USERS.booster)
   const booster = await boosterCtx.newPage()
   await booster.goto(`${BUYER_WEB}/pages/booster/index`)
+  // 接单池显示预计收入：(240 - 5% 平台抽佣) × 70% 分成 = 159.60
+  await expect(booster.locator('.task', { hasText: '青铜' }).first()).toContainText('预计 ¥159.60')
+  if (process.env.SHOTS) await booster.screenshot({ path: `${process.env.SHOTS}/booster-pool.png` })
   await visible(booster, '.btn', '接单').click()
+  await expect(booster.locator('.uni-modal:visible')).toContainText('预计收入 ¥159.60')
   await modalConfirm(booster).click()
   // 接单成功后页面自己跳到任务页（马上 goto 可能赶在接单请求之前，会显示“订单不存在”）
   await expect(booster).toHaveURL(new RegExp(`booster/task\\?id=${orderId}`))

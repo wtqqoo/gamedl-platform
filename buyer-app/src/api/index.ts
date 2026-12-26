@@ -107,6 +107,7 @@ export interface BoostOrder {
   deposit_cents: number // 租号押金，含在 amount_cents 里
   deposit_claim_cents: number
   refunded_cents: number
+  commission_bps: number // 下单时的平台抽佣比例（万分之一）
   promised_hours: number
   buyer_note: string
   dispute_reason: string
