@@ -103,6 +103,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/dispute", auth, m.handleDispute)
 	r.POST("/me/boost-orders/:id/cancel", auth, m.handleCancel)
 	r.GET("/me/boost-orders/:id/account", auth, m.handleRentalAccount)
+	r.PUT("/me/boost-orders/:id/account", auth, m.handleUpdateAccount)
 	r.POST("/me/boost-orders/:id/return", auth, m.handleReturn)
 	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
 	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)

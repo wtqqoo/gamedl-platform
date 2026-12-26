@@ -49,6 +49,14 @@
             <text v-else class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
           </view>
 
+          <view v-if="canEditAccount" class="surface row between" style="padding: 12px 16px; gap: 12px">
+            <view class="col" style="gap: 2px; min-width: 0">
+              <text class="t14 b">游戏账号已加密保存</text>
+              <text class="t12 muted">密码填错了或改过密码？可以重新填写</text>
+            </view>
+            <text class="t14 accent press" style="flex: none" @tap="editingAccount = true">修改账号密码</text>
+          </view>
+
           <view v-if="o.review" class="surface col" style="padding: 16px; gap: 12px">
             <text class="t14 b">我的评价</text>
             <ReviewItem :review="o.review" :show-title="false" />
@@ -89,6 +97,8 @@
       @submit="submitDispute"
     />
 
+    <AccountSheet :show="editingAccount" :order-id="o ? o.id : 0" @close="editingAccount = false" @saved="accountSaved" />
+
     <ReviewSheet :show="reviewing" :busy="reviewBusy" @close="reviewing = false" @submit="submitReview" />
 
     <template v-if="o && actions.length" #bar>
@@ -105,6 +115,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import Timeline from '@/components/Timeline.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
+import AccountSheet from '@/components/AccountSheet.vue'
 import ReviewItem from '@/components/ReviewItem.vue'
 import ReviewSheet from '@/components/ReviewSheet.vue'
 import OrderChat from '@/components/OrderChat.vue'
@@ -124,6 +135,13 @@ let fromPay = false
 // 微信里付款先跳公众号授权，授权完回到这里：ok 就自动接着付款
 let wxAuth = ''
 const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
+// 代练单交了账号的，待接单和代练中可以重新填写账号密码
+const editingAccount = ref(false)
+const canEditAccount = computed(() => !!o.value && o.value.kind === 'boost' && o.value.has_account && (o.value.status === 'waiting' || o.value.status === 'in_progress'))
+function accountSaved() {
+  editingAccount.value = false
+  load()
+}
 const cred = ref<Credential | null>(null)
 const reviewing = ref(false)
 const reviewBusy = ref(false)

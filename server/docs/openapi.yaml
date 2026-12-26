@@ -732,6 +732,17 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Credential'}
+    put:
+      tags: [代练-买家]
+      summary: 代练单重新填写游戏账号密码（待接单、代练中，且下单时交了账号）。代练中会通知接单打手
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credential'}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
   /me/boost-orders/{id}/return:
     post:
       tags: [代练-买家]
