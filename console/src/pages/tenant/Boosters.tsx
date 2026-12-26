@@ -4,6 +4,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { Booster } from '../../api'
 import { errMsg, fullTime } from '../../format'
+import BoosterLimit from '../../components/BoosterLimit'
 
 export default function Boosters() {
   const { api, can } = useTenant()
@@ -74,6 +75,7 @@ export default function Boosters() {
         )
       }
     >
+      <BoosterLimit />
       <Table
         rowKey="id"
         loading={loading}

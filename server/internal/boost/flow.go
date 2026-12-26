@@ -228,7 +228,12 @@ func (s *Service) Accept(ctx context.Context, userID, id uint64) (Order, error) 
 			}
 			return inStatus(o, StatusWaiting)
 		},
-		func(tx *sql.Tx, o locked, now time.Time) error { return startWork(ctx, tx, o, b.ID, now) })
+		func(tx *sql.Tx, o locked, now time.Time) error {
+			if err := s.checkBoosterLimit(ctx, tx, o.TenantID, b.ID); err != nil {
+				return err
+			}
+			return startWork(ctx, tx, o, b.ID, now)
+		})
 }
 
 // ---------- 代练中 ----------
