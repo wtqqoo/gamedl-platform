@@ -602,7 +602,7 @@ paths:
     get:
       tags: [代练-买家]
       summary: 我的代练订单（倒序翻页）
-      parameters: [{$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
+      parameters: [{$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/OrderKind'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /me/boost-orders/{id}:
@@ -684,7 +684,7 @@ paths:
     get:
       tags: [代练-打手]
       summary: 我接的订单（倒序翻页）
-      parameters: [{$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
+      parameters: [{$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/OrderKind'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /booster/orders/{id}:
@@ -1209,7 +1209,7 @@ paths:
     get:
       tags: [租户后台]
       summary: 代练订单，不含未支付的（staff，倒序翻页）
-      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/OrderStatus'}, {$ref: '#/components/parameters/OrderKeyword'}, {$ref: '#/components/parameters/OrderKind'}, {$ref: '#/components/parameters/BeforeID'}, {$ref: '#/components/parameters/Limit'}]
       responses:
         '200': {$ref: '#/components/responses/BoostOrders'}
   /console/tenants/{tid}/boost-orders/{id}:
@@ -1615,6 +1615,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/OrderStatus'
         - $ref: '#/components/parameters/OrderKeyword'
+        - $ref: '#/components/parameters/OrderKind'
         - {name: tenant_id, in: query, schema: {type: integer}, description: 只看这个商家}
         - $ref: '#/components/parameters/BeforeID'
         - $ref: '#/components/parameters/Limit'
@@ -1909,6 +1910,7 @@ components:
     OrderNo: {name: no, in: path, required: true, schema: {type: string}, description: 支付订单号}
     OrderStatus: {name: status, in: query, schema: {type: string}, description: 订单状态，多个用逗号分隔（例如 waiting,in_progress），不传表示全部}
     OrderKeyword: {name: keyword, in: query, schema: {type: string, maxLength: 64}, description: 搜订单号或店铺名，包含即可}
+    OrderKind: {name: kind, in: query, schema: {type: string, enum: [boost, companion, rental, sale]}, description: 只看某个业务（代练、陪玩、租号、卖号），不传表示全部；标签页上的各状态数量也只算这个业务}
     BeforeID: {name: before_id, in: query, schema: {type: integer}, description: 翻页：上一页最后一条的 id}
     Limit: {name: limit, in: query, schema: {type: integer}}
 
