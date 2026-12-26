@@ -167,6 +167,14 @@ var Specs = []Spec{
 		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
 		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
 
+	{Method: "PUT", Path: "/console/tenants/:tid/booster-settings", Action: "booster.settings", Label: "修改接单上限", Target: "tenant",
+		Fields: []string{"max_active"},
+		Summary: func(d Detail) string {
+			if n := d.str("max_active"); n != "" && n != "0" {
+				return "每个打手同时最多接 " + n + " 单"
+			}
+			return "取消打手接单上限"
+		}},
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},

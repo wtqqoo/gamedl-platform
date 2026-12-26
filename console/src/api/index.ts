@@ -41,6 +41,11 @@ export interface Member {
   created_at: string
 }
 
+// 打手接单规则：每个打手同时最多做几单，0 表示不限
+export interface BoosterSettings {
+  max_active: number
+}
+
 export interface Booster {
   id: number
   user_id: number
@@ -420,6 +425,8 @@ export function tenantApi(tid: number) {
     setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
     hideBooster: (bid: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { listed: false } }),
     earnings: () => items(request<{ items: BoosterEarning[] }>(`${t}/booster-earnings`)),
+    boosterSettings: () => request<BoosterSettings>(`${t}/booster-settings`),
+    setBoosterSettings: (v: BoosterSettings) => request<BoosterSettings>(`${t}/booster-settings`, { method: 'PUT', body: v }),
     unsettled: (bid: number) => items(request<{ items: EarningOrder[] }>(`${t}/booster-earnings/${bid}/orders`)),
     settle: (booster_id: number, expected_cents: number, note: string) =>
       request<Settlement>(`${t}/booster-settlements`, { method: 'POST', body: { booster_id, expected_cents, note } }),

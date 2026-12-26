@@ -1277,6 +1277,31 @@ paths:
                 images: {type: array, items: {type: string}, description: 截图，可选}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/booster-settings:
+    get:
+      tags: [租户后台]
+      summary: 打手接单规则（staff）。max_active 是每个打手同时最多做几单，0 表示不限
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200':
+          description: 接单规则
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoosterSettings'}
+    put:
+      tags: [租户后台]
+      summary: 修改打手接单规则（admin）。只限制打手自己接单，店铺派单不受限；上限 0 到 50
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BoosterSettings'}
+      responses:
+        '200':
+          description: 修改后的规则
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoosterSettings'}
   /console/tenants/{tid}/booster-earnings:
     get:
       tags: [租户后台]
@@ -2153,6 +2178,10 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    BoosterSettings:
+      type: object
+      properties:
+        max_active: {type: integer, description: 每个打手同时最多做几单，0 表示不限}
     BoostMessage:
       type: object
       properties:
