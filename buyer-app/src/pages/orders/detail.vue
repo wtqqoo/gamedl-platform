@@ -49,6 +49,16 @@
             <text v-else class="t12 muted">请勿修改密码、绑定或删除角色、分解道具，否则商家可以申请扣押金。</text>
           </view>
 
+          <view v-if="o.extend && o.status === 'in_progress'" class="surface col extend-card" style="padding: 16px; gap: 10px">
+            <text class="t14 b">{{ o.extend.role === 'booster' ? (o.kind === 'companion' ? '陪玩师' : '打手') : '店铺' }}申请延长 {{ o.extend.hours }} 小时</text>
+            <text class="t14">{{ o.extend.reason }}</text>
+            <text class="t12 muted">同意后完成时间延后 {{ o.extend.hours }} 小时；拒绝就按原来的时间{{ o.deadline_at ? '（' + dateTime(o.deadline_at) + '）' : '' }}。</text>
+            <view class="row" style="gap: 8px">
+              <view class="btn grow press" @tap="answerExtend(false)">拒绝</view>
+              <view class="btn primary grow press" @tap="answerExtend(true)">同意延期</view>
+            </view>
+          </view>
+
           <view v-if="o.review" class="surface col" style="padding: 16px; gap: 12px">
             <text class="t14 b">我的评价</text>
             <ReviewItem :review="o.review" :show-title="false" />
@@ -124,6 +134,17 @@ let fromPay = false
 // 微信里付款先跳公众号授权，授权完回到这里：ok 就自动接着付款
 let wxAuth = ''
 const sheet = ref<InstanceType<typeof EvidenceSheet> | null>(null)
+// 打手或店铺申请延期，买家同意或拒绝
+async function answerExtend(accept: boolean) {
+  if (!o.value) return
+  try {
+    await api.answerExtend(o.value.id, accept)
+    uni.showToast({ title: accept ? '已同意延期' : '已拒绝', icon: 'none' })
+    load()
+  } catch (e) {
+    toastError(e)
+  }
+}
 const cred = ref<Credential | null>(null)
 const reviewing = ref(false)
 const reviewBusy = ref(false)

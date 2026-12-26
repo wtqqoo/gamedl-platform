@@ -59,6 +59,12 @@
             <text v-if="o.buyer_note" class="t14">备注：{{ o.buyer_note }}</text>
           </view>
 
+          <view v-if="o.status === 'in_progress'" class="surface row between" style="padding: 12px 16px; gap: 12px">
+            <text v-if="o.extend" class="t14">已申请延长 {{ o.extend.hours }} 小时，等买家同意</text>
+            <text v-else class="t14 muted">{{ companion ? '约不上时间' : '打不完' }}？可以申请延长完成时间</text>
+            <text class="t14 accent press" style="flex: none" @tap="extending = true">{{ o.extend ? '重新申请' : '申请延期' }}</text>
+          </view>
+
           <OrderChat :order-id="o.id" as="booster" :kind="o.kind" :status="o.status" />
           <Timeline :events="o.events || []" viewer="booster" />
         </view>
@@ -80,6 +86,7 @@
       </view>
     </view>
 
+    <ExtendSheet :show="extending" :order-id="o ? o.id : 0" @close="extending = false" @done="extendDone" />
     <EvidenceSheet
       :show="!!sheet"
       :title="sheetText.title"
@@ -104,6 +111,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import EvidenceSheet from '@/components/EvidenceSheet.vue'
+import ExtendSheet from '@/components/ExtendSheet.vue'
 import Icon from '@/components/Icon.vue'
 import OrderChat from '@/components/OrderChat.vue'
 import Timeline from '@/components/Timeline.vue'
@@ -117,6 +125,12 @@ const o = ref<BoostOrderDetail | null>(null)
 const cred = ref<Credential | null>(null)
 const loading = ref(true)
 const sheet = ref<'' | 'progress' | 'deliver'>('')
+// 申请延长完成时间
+const extending = ref(false)
+function extendDone() {
+  extending.value = false
+  load()
+}
 const companion = computed(() => o.value?.kind === 'companion')
 
 type Action = 'progress' | 'deliver' | 'start'

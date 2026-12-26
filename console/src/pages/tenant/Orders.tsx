@@ -9,6 +9,7 @@ import OrderInfo from '../../components/OrderInfo'
 import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
 import { ImagesUpload } from '../../components/ImageUpload'
+import ExtendModal from '../../components/ExtendModal'
 
 const TABS: { key: string; label: string; status?: BoostStatus[] }[] = [
   { key: 'all', label: '全部' },
@@ -31,6 +32,7 @@ export default function Orders() {
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)
+  const [extending, setExtending] = useState<BoostOrder | null>(null)
   const [refunding, setRefunding] = useState<BoostOrder | null>(null)
   const [claiming, setClaiming] = useState<BoostOrder | null>(null)
 
@@ -237,6 +239,7 @@ export default function Orders() {
                 </>
               )}
               {can('admin') && detail.status === 'waiting' && detail.kind !== 'rental' && detail.kind !== 'sale' && <Button onClick={() => setAssigning(detail)}>派单</Button>}
+              {detail.status === 'in_progress' && (detail.kind === 'boost' || detail.kind === 'companion') && <Button onClick={() => setExtending(detail)}>申请延期</Button>}
               {can('admin') && REFUNDABLE.includes(detail.status) && (
                 <Button danger onClick={() => setRefunding(detail)}>
                   退款
@@ -246,6 +249,14 @@ export default function Orders() {
           )
         }
       >
+        {detail?.extend && detail.status === 'in_progress' && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={`${detail.extend.role === 'booster' ? '打手' : '店铺'}已申请延长 ${detail.extend.hours} 小时，等买家同意：${detail.extend.reason}`}
+          />
+        )}
         {detail?.kind === 'rental' && detail.status === 'delivered' && (
           <Alert
             type="warning"
@@ -264,6 +275,7 @@ export default function Orders() {
       </Drawer>
 
       <AssignModal order={assigning} boosters={boosters} onClose={() => setAssigning(null)} onDone={(id) => after(id)} />
+      <ExtendModal order={extending} onClose={() => setExtending(null)} onDone={(id) => after(id)} />
       <RefundModal order={refunding} onClose={() => setRefunding(null)} onDone={(id) => after(id)} />
       <ClaimModal order={claiming} onClose={() => setClaiming(null)} onDone={(id) => after(id)} />
     </Card>

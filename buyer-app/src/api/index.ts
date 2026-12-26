@@ -136,6 +136,15 @@ export interface BoostEvent {
 export interface BoostOrderDetail extends BoostOrder {
   events: BoostEvent[]
   review: Review | null
+  extend?: ExtendRequest | null // 待买家处理的延期申请
+}
+
+// 打手或店铺申请延长完成时间，买家同意后截止时间往后延
+export interface ExtendRequest {
+  hours: number
+  reason: string
+  role: 'booster' | 'tenant'
+  created_at: string
 }
 
 export interface Review {
@@ -361,6 +370,8 @@ export const api = {
     request<{ ratings: Record<string, ReviewSummary> }>(`/market/shop-ratings?ids=${ids.join(',')}`, { auth: false }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
   rentalAccount: (id: number) => request<Credential>(`/me/boost-orders/${id}/account`),
+  answerExtend: (id: number, accept: boolean) => request<BoostOrder>(`/me/boost-orders/${id}/extend/${accept ? 'accept' : 'decline'}`, { method: 'POST', data: {} }),
+  requestExtend: (id: number, hours: number, reason: string) => request<BoostOrder>(`/booster/orders/${id}/extend`, { method: 'POST', data: { hours, reason } }),
   returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),

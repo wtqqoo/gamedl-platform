@@ -222,6 +222,7 @@ export interface BoostEvent {
 export interface BoostOrderDetail extends BoostOrder {
   events: BoostEvent[]
   review: Review | null
+  extend?: { hours: number; reason: string; role: 'booster' | 'tenant'; created_at: string } | null // 待买家处理的延期申请
 }
 
 // 订单消息：买家、打手（陪玩师）、店铺在订单里沟通，平台只读
@@ -390,6 +391,7 @@ export function tenantApi(tid: number) {
     orders: (q: OrderQuery, before?: number) => orderPage(request(`${t}/boost-orders${orderQS(q, before)}`)),
     order: (id: number) => request<BoostOrderDetail>(`${t}/boost-orders/${id}`),
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
+    extend: (id: number, hours: number, reason: string) => request<BoostOrder>(`${t}/boost-orders/${id}/extend`, { method: 'POST', body: { hours, reason } }),
     reviews: (before?: number) =>
       request<{ items: Review[] | null; has_more: boolean }>(`${t}/reviews${qs({ before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
     replyReview: (id: number, reply: string) => request<Review>(`${t}/reviews/${id}/reply`, { method: 'POST', body: { reply } }),
