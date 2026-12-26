@@ -105,6 +105,8 @@ func TestDBChecks(t *testing.T) {
 	exec(`INSERT INTO payment_refunds SET refund_no = 'R1', order_id = 1, amount_cents = 100, status = 'processing', created_at = ?`, now.Add(-time.Hour))
 	exec(`INSERT INTO payment_refunds SET refund_no = 'R2', order_id = 1, amount_cents = 100, status = 'failed', created_at = ?, finished_at = ?`, now.Add(-3*time.Hour), now.Add(-2*time.Hour))
 	exec(`INSERT INTO boost_orders SET order_no = 'B1', status = 'disputed', created_at = ?, updated_at = ?`, now, now.Add(-time.Hour))
+	exec(`INSERT INTO merchant_applications SET id = 1, user_id = 1, shop_name = 'x', contact_name = 'y', game_ids = '[]', kinds = '[]', status = 'pending', created_at = ?`, now.Add(-23*time.Hour))
+	exec(`INSERT INTO merchant_applications SET id = 2, user_id = 2, shop_name = 'x', contact_name = 'y', game_ids = '[]', kinds = '[]', status = 'rejected', created_at = ?`, now.Add(-48*time.Hour))
 	if got := run(t, db, now); len(got) != 0 {
 		t.Fatalf("within limits: %v", got)
 	}
@@ -116,8 +118,9 @@ func TestDBChecks(t *testing.T) {
 	exec(`UPDATE payment_refunds SET created_at = ? WHERE refund_no = 'R1'`, now.Add(-3*time.Hour))
 	exec(`INSERT INTO payment_refunds SET refund_no = 'R3', order_id = 1, amount_cents = 12345, status = 'failed', created_at = ?, finished_at = ?`, now, now.Add(-time.Minute))
 	exec(`UPDATE boost_orders SET updated_at = ? WHERE order_no = 'B1'`, now.Add(-25*time.Hour))
+	exec(`UPDATE merchant_applications SET created_at = ? WHERE id = 1`, now.Add(-25*time.Hour))
 	got := run(t, db, now)
-	want := "dispute:waiting,ledger:unbalanced,refund:failed:R3,refund:processing,withdraw:paying,withdraw:pending"
+	want := "apply:pending,dispute:waiting,ledger:unbalanced,refund:failed:R3,refund:processing,withdraw:paying,withdraw:pending"
 	if keys(got) != want {
 		t.Fatalf("problems = %s, want %s", keys(got), want)
 	}
