@@ -19,6 +19,11 @@ test('打手收入和店铺结算', async ({ browser }) => {
   await expect(booster).toHaveURL(/booster\/earnings/)
   await expect(booster.getByText('2 单待结算')).toBeVisible()
   await expect(booster.locator('.badge:visible', { hasText: '待结算' })).toHaveCount(2)
+  // 按月收入：两单都是本月完成的，最近 6 个月都列出来
+  const months = booster.locator('.months:visible')
+  await expect(months.locator('.bar')).toHaveCount(6)
+  await expect(months).toContainText(/本月\s*2 单 · ¥/)
+  await expect(months).toContainText('上月')
   await shot(booster, 'booster-earnings')
 
   // 店主登记结算

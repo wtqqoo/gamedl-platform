@@ -220,6 +220,8 @@ export interface MyEarnings {
   settled_cents: number
   orders: EarningOrder[]
   settlements: Settlement[]
+  /** 最近 6 个月（北京时间，含本月，新的在前），按完成时间统计，不管结没结算 */
+  months?: { month: string; orders: number; earning_cents: number }[]
 }
 
 export interface Membership {
