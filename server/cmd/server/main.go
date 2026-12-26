@@ -284,6 +284,7 @@ func run() error {
 	go bst.Service().RunSweeper(ctx, time.Minute)
 	go runPaymentSync(ctx, pay, led, time.Minute)
 	go monitor.Run(ctx, alertEvery)
+	go ops.RunCleanup(ctx, db, time.Hour)
 	go push.Run(ctx, 5*time.Second)
 	go func() {
 		<-ctx.Done()
