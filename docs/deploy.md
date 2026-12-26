@@ -43,7 +43,16 @@ docker compose logs -f server      # 看到 listening 就是起来了
   0 4 * * * cd /path/to/gamedl-platform/deploy && ./backup.sh >> backups/backup.log 2>&1
   ```
 
-  恢复：`gunzip -c backups/xxx.sql.gz | docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" gameplatform'`
+  备份失败（数据库没起来、磁盘满了、导出中断）时不会留下半截文件，并且会往 `ALERT_WEBHOOK` 的告警群发一条“数据库备份失败”。
+
+  恢复用 `deploy/restore.sh`：
+
+  ```bash
+  # 演练：恢复到临时库，对比几张关键表的行数，再删掉临时库，线上不受影响。建议每月做一次
+  ./restore.sh backups/gameplatform-20270101-040000.sql.gz
+  # 真的恢复：先自动备份当前库，停后端，导入，再启动后端（会让你输入 yes 确认）
+  ./restore.sh --live backups/gameplatform-20270101-040000.sql.gz
+  ```
 
 ## 健康检查和告警
 
