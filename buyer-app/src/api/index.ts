@@ -361,6 +361,8 @@ export const api = {
     request<{ ratings: Record<string, ReviewSummary> }>(`/market/shop-ratings?ids=${ids.join(',')}`, { auth: false }),
   cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
   rentalAccount: (id: number) => request<Credential>(`/me/boost-orders/${id}/account`),
+  // 代练单重新填写游戏账号（待接单、代练中）
+  updateAccount: (id: number, c: Credential) => request<BoostOrder>(`/me/boost-orders/${id}/account`, { method: 'PUT', data: c }),
   returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string, images: string[] = []) =>
     request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),

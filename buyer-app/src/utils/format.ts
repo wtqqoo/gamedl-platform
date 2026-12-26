@@ -87,6 +87,7 @@ const EVENT: Record<string, string> = {
   deposit_released: '验号通过',
   rental_conflict: '账号已被别人买走或租走，自动退款',
   credential_viewed: '查看了账号',
+  account_updated: '更新了游戏账号',
   progress: '更新进度',
   delivered: '提交验收',
   confirmed: '确认完成',
