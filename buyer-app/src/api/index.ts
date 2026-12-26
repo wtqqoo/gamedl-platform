@@ -309,7 +309,10 @@ export const api = {
     request<void>('/auth/password', { method: 'POST', data: { old_password, new_password } }),
   logoutAll: () => request<void>('/auth/logout-all', { method: 'POST', data: {} }),
   // 换绑手机号：验证码发到新手机号（用途 bind_phone）
-  bindPhone: (phone: string, code: string) => request<User>('/auth/contact', { method: 'POST', data: { kind: 'phone', value: phone, code } }),
+  // 已经绑定手机号的，还要发到原手机号的确认验证码 verifyCode（sendVerify 发）
+  bindPhone: (phone: string, code: string, verifyCode = '') =>
+    request<User>('/auth/contact', { method: 'POST', data: { kind: 'phone', value: phone, code, verify_code: verifyCode } }),
+  sendVerify: () => request<{ phone: string }>('/auth/sms/send-verify', { method: 'POST', data: {} }),
   me: () => request<User>('/me'),
   myTenants: () => request<{ memberships: Membership[]; booster: Booster | null }>('/me/tenants'),
   uploadForm: (purpose: 'evidence' | 'shop', content_type: string) =>

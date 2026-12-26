@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { API, BUYER_WEB, CONSOLE, PASSWORD, USERS, apiLogin, buyerAppAs, consoleAs, forgetLogin, uniInput } from './helpers'
 
-// 账号与安全：买家在 App 里改密码 → 所有登录失效、回到登录页 → 新密码能登录。最后把密码改回来，免得影响后面的测试。
+// 账号与安全：换绑手机号要先验证原手机号；买家在 App 里改密码 → 所有登录失效、回到登录页 → 新密码能登录。最后把密码改回来，免得影响后面的测试。
 // 后台右上角的账号菜单能打开“修改密码”，两次输入不一样时提示。
 
 async function shot(page: Page, name: string) {
@@ -28,6 +28,15 @@ test('买家在 App 里修改登录密码', async ({ browser }) => {
   await expect(page).toHaveURL(/account\/security/)
   await expect(page.locator('.menu', { hasText: '手机号' })).toContainText('138****0003')
   await expect(page.locator('.menu', { hasText: '登录密码' })).toContainText('已设置')
+
+  // 换绑手机号要先验证原手机号
+  await page.locator('.menu', { hasText: '手机号' }).click()
+  await expect(uniInput(page, '原手机号验证码')).toBeVisible()
+  await expect(page.getByText('发到 138****0003')).toBeVisible()
+  await expect(uniInput(page, '新手机号验证码')).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, 'buyer-security-phone')
+  await page.locator('.menu', { hasText: '手机号' }).click()
 
   await page.locator('.menu', { hasText: '登录密码' }).click()
   await uniInput(page, '原密码').fill(PASSWORD)

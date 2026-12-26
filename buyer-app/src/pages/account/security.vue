@@ -8,16 +8,22 @@
           <text class="t14 accent">{{ user?.phone ? '更换' : '绑定' }}</text>
         </view>
         <view v-if="open === 'phone'" class="col form hairline-top">
-          <text class="t12 muted">验证码发到新手机号。换绑后用新手机号登录，原手机号不能再登录这个账号。</text>
+          <text class="t12 muted">换绑后用新手机号登录，原手机号不能再登录这个账号。</text>
+          <view v-if="user?.phone" class="field" style="height: 52px">
+            <input v-model="verifyCode" class="input" type="number" maxlength="6" placeholder="原手机号验证码" placeholder-class="placeholder" />
+            <text class="t14 press" :class="verifyCountdown ? 'faint' : 'accent b'" @tap="sendVerify">
+              {{ verifyCountdown ? verifyCountdown + ' 秒后重发' : '发到 ' + maskPhone(user.phone) }}
+            </text>
+          </view>
           <view class="field" style="height: 52px">
             <text class="t14 muted" style="flex: none">+86</text>
             <input v-model="newPhone" class="input" type="number" maxlength="11" placeholder="新手机号" placeholder-class="placeholder" />
           </view>
           <view class="field" style="height: 52px">
-            <input v-model="code" class="input" type="number" maxlength="6" placeholder="验证码" placeholder-class="placeholder" />
+            <input v-model="code" class="input" type="number" maxlength="6" placeholder="新手机号验证码" placeholder-class="placeholder" />
             <text class="t14 press" :class="countdown || !phoneOk ? 'faint' : 'accent b'" @tap="send">{{ countdown ? countdown + ' 秒后重发' : '获取验证码' }}</text>
           </view>
-          <view class="cta press" :class="{ disabled: !phoneOk || code.length < 4 || busy }" @tap="savePhone">{{ busy ? '保存中' : '确认更换' }}</view>
+          <view class="cta press" :class="{ disabled: !phoneFormOk || busy }" @tap="savePhone">{{ busy ? '保存中' : '确认更换' }}</view>
         </view>
 
         <view class="menu press hairline-top" @tap="toggle('password')">
@@ -80,6 +86,11 @@ const capShow = ref(false)
 const countdown = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 const phoneOk = computed(() => /^1\d{10}$/.test(newPhone.value) && newPhone.value !== user.value?.phone)
+// 已经绑定手机号的，先验证原手机号，免得登录被盗用时手机号被换掉
+const verifyCode = ref('')
+const verifyCountdown = ref(0)
+let verifyTimer: ReturnType<typeof setInterval> | undefined
+const phoneFormOk = computed(() => phoneOk.value && code.value.length >= 4 && (!user.value?.phone || verifyCode.value.length >= 4))
 
 const oldPw = ref('')
 const newPw = ref('')
@@ -102,7 +113,10 @@ onShow(() => {
     .then(setUser)
     .catch(() => {})
 })
-onUnmounted(() => timer && clearInterval(timer))
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+  if (verifyTimer) clearInterval(verifyTimer)
+})
 
 function toggle(k: 'phone' | 'password') {
   open.value = open.value === k ? '' : k
@@ -111,6 +125,21 @@ function toggle(k: 'phone' | 'password') {
 function send() {
   if (countdown.value || !phoneOk.value) return
   capShow.value = true
+}
+
+async function sendVerify() {
+  if (verifyCountdown.value) return
+  try {
+    await api.sendVerify()
+    uni.showToast({ title: '验证码已发到原手机号', icon: 'none' })
+    verifyCountdown.value = 60
+    verifyTimer = setInterval(() => {
+      verifyCountdown.value--
+      if (verifyCountdown.value <= 0 && verifyTimer) clearInterval(verifyTimer)
+    }, 1000)
+  } catch (e) {
+    toastError(e)
+  }
 }
 
 function startCountdown() {
@@ -122,14 +151,15 @@ function startCountdown() {
 }
 
 async function savePhone() {
-  if (!phoneOk.value || code.value.length < 4 || busy.value) return
+  if (!phoneFormOk.value || busy.value) return
   busy.value = true
   try {
-    setUser(await api.bindPhone(newPhone.value, code.value))
+    setUser(await api.bindPhone(newPhone.value, code.value, verifyCode.value))
     uni.showToast({ title: '手机号已更换', icon: 'none' })
     open.value = ''
     newPhone.value = ''
     code.value = ''
+    verifyCode.value = ''
   } catch (e) {
     toastError(e)
   } finally {

@@ -278,6 +278,10 @@ paths:
     post:
       tags: [账号]
       summary: 绑定或更换手机号、邮箱（value 为空表示解绑）
+      description: |
+        用当前密码确认身份；或者绑定手机号时用发到新手机号的验证码 code（用途 bind_phone）。
+        已经绑定手机号的账号用 code 换绑时，还要原手机号的确认验证码 verify_code（POST /auth/sms/send-verify 发）或当前密码。
+        核对当前密码有次数限制，超了返回 429。
       requestBody:
         required: true
         content:
@@ -289,8 +293,11 @@ paths:
                 kind: {type: string, enum: [phone, email]}
                 value: {type: string}
                 password: {type: string}
+                code: {type: string, description: 发到新手机号的验证码}
+                verify_code: {type: string, description: 发到原手机号的确认验证码}
       responses:
-        '204': {description: 已更新}
+        '200': {description: 已更新，返回当前用户}
+        '429': {description: 核对密码太频繁}
   /me:
     get:
       tags: [账号]
