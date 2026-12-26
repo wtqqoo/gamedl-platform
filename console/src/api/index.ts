@@ -416,6 +416,8 @@ export function tenantApi(tid: number) {
 
     boosters: () => items(request<{ items: Booster[] }>(`${t}/boosters`)),
     addBooster: (phone: string, nickname: string) => request<Booster>(`${t}/boosters`, { method: 'POST', body: { phone, nickname } }),
+    boosterInvite: () => request<{ code: string; created_at: string }>(`${t}/booster-invite`),
+    resetBoosterInvite: () => request<{ code: string; created_at: string }>(`${t}/booster-invite/reset`, { method: 'POST' }),
     setBooster: (bid: number, status: Booster['status']) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { status } }),
     setBoosterShare: (bid: number, share_bps: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { share_bps } }),
     hideBooster: (bid: number) => request<Booster>(`${t}/boosters/${bid}`, { method: 'PATCH', body: { listed: false } }),

@@ -87,6 +87,12 @@
       }
     },
     {
+      "path": "pages/booster/join",
+      "style": {
+        "navigationBarTitleText": "加入店铺当打手"
+      }
+    },
+    {
       "path": "pages/booster/earnings",
       "style": {
         "navigationBarTitleText": "我的收入"

@@ -6,7 +6,7 @@ export const BUYER_WEB = 'http://127.0.0.1:5173'
 export const CONSOLE = 'http://127.0.0.1:5174'
 export const API = 'http://127.0.0.1:8080/api/v1'
 export const PASSWORD = 'password123'
-export const USERS = { owner: '13800000001', booster: '13800000002', buyer: '13800000003' }
+export const USERS = { owner: '13800000001', booster: '13800000002', buyer: '13800000003', newbie: '13800000004' }
 export const ADMIN = { phone: '13900000000', password: 'adminpass1' }
 
 // 1x1 的 PNG，当作段位截图上传

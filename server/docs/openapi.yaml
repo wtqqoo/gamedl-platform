@@ -637,6 +637,30 @@ paths:
         '200': {$ref: '#/components/responses/BoostOrder'}
 
   # ---------- 代练-打手 ----------
+  /market/booster-invites/{code}:
+    get:
+      tags: [代练-打手]
+      summary: 打手输入邀请码后，看是哪家商家（需登录）
+      parameters: [{name: code, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200': {description: 商家, content: {application/json: {schema: {type: object, properties: {tenant_name: {type: string}}}}}}
+        '404': {description: 邀请码不对、已换新码，或商家被暂停}
+  /me/booster-invites/{code}/accept:
+    post:
+      tags: [代练-打手]
+      summary: 用邀请码加入这家商家当打手（接单中，默认分成），通知商家成员
+      parameters: [{name: code, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nickname: {type: string, maxLength: 20, description: 打手昵称，不填用账号昵称}
+      responses:
+        '201': {description: 打手身份, content: {application/json: {schema: {$ref: '#/components/schemas/Booster'}}}}
+        '404': {description: 邀请码不对、已换新码，或商家被暂停}
+        '409': {description: 已经是打手（本店或别家）}
   /me/merchant-application:
     get:
       tags: [商家入驻]
@@ -1045,6 +1069,20 @@ paths:
         - {name: uid, in: path, required: true, schema: {type: integer}}
       responses:
         '204': {description: 已移除}
+  /console/tenants/{tid}/booster-invite:
+    get:
+      tags: [租户后台]
+      summary: 本店的打手邀请码（没有就生成一个）。打手在 App“我的 → 加入店铺当打手”里输入（管理员）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200': {description: 邀请码, content: {application/json: {schema: {$ref: '#/components/schemas/BoosterInvite'}}}}
+  /console/tenants/{tid}/booster-invite/reset:
+    post:
+      tags: [租户后台]
+      summary: 换一个新邀请码，旧码马上作废（管理员）
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200': {description: 新邀请码, content: {application/json: {schema: {$ref: '#/components/schemas/BoosterInvite'}}}}
   /console/tenants/{tid}/boosters:
     get:
       tags: [租户后台]
@@ -2281,6 +2319,11 @@ components:
         role: {$ref: '#/components/schemas/MemberRole'}
         display_name: {type: string}
         phone: {type: string}
+        created_at: {type: string, format: date-time}
+    BoosterInvite:
+      type: object
+      properties:
+        code: {type: string, description: 8 位邀请码，不含容易看错的 0 O 1 I L}
         created_at: {type: string, format: date-time}
     Booster:
       type: object

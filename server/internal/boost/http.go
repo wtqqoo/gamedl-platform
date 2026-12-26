@@ -111,6 +111,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
 	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
 
+	r.GET("/market/booster-invites/:code", auth, m.handleLookupInvite)
+	r.POST("/me/booster-invites/:code/accept", auth, m.handleAcceptInvite)
 	r.GET("/me/merchant-application", auth, m.handleMyApplication)
 	r.POST("/me/merchant-application", auth, m.handleApply)
 
@@ -150,6 +152,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/reviews/:id/reply", admin, m.handleReplyReview)
 	con.GET("/boost-orders/:id/messages", staff, m.messagesHandler(MsgShop))
 	con.POST("/boost-orders/:id/messages", staff, m.sendHandler(MsgShop))
+	con.GET("/booster-invite", admin, m.handleBoosterInvite)
+	con.POST("/booster-invite/reset", admin, m.handleResetBoosterInvite)
 
 	adm := r.Group("/admin", auth, identity.RequireRole(market.PlatformAdmin))
 	adm.GET("/boost-orders", m.handlePlatformOrders)

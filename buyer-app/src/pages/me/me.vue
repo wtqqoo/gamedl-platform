@@ -23,6 +23,15 @@
         <Icon name="chevron" :size="18" color="#8B8D98" />
       </view>
 
+      <view v-if="auth.user && !isBooster" class="surface menu press" @tap="go('/pages/booster/join')">
+        <Icon name="orders" />
+        <view class="col grow">
+          <text class="t14 b">加入店铺当打手</text>
+          <text class="t12 muted">有商家给的邀请码，输入后就能接这家的单</text>
+        </view>
+        <Icon name="chevron" :size="18" color="#8B8D98" />
+      </view>
+
       <view v-if="!isOwner" class="surface menu press" @tap="go('/pages/merchant/apply')">
         <Icon name="shop" />
         <view class="col grow">
