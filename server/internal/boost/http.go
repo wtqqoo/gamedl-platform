@@ -55,7 +55,7 @@ import (
 //	POST /booster/orders/:id/deliver {note, images}  交付（陪玩是结束陪玩，截图可选），买家超时不验收会自动完成
 //	GET  /booster/orders/:id/messages?after=         订单消息
 //	POST /booster/orders/:id/messages {content, images}  给买家发消息
-//	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算（见 earnings.go）
+//	GET  /booster/earnings                           我的收入：分成比例、待结算、已结算、最近的订单和结算、按月汇总（见 earnings.go）
 //	PUT  /booster/profile {avatar_url, intro, listed} 修改我的陪玩师主页，listed 公开到店铺页、接受点名
 //
 // 租户后台（/console/tenants/:tid 下）：

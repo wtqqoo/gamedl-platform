@@ -807,7 +807,7 @@ paths:
   /booster/earnings:
     get:
       tags: [代练-打手]
-      summary: 我的收入：分成比例、待结算、已结算，最近完成的 50 单和最近 20 笔结算。打手收入 = (实收 - 平台抽佣) × 接单时的分成比例
+      summary: 我的收入：分成比例、待结算、已结算，最近完成的 50 单、最近 20 笔结算和最近 6 个月按月汇总。打手收入 = (实收 - 平台抽佣) × 接单时的分成比例
       responses:
         '200':
           description: 收入
@@ -822,6 +822,15 @@ paths:
                   settled_cents: {type: integer}
                   orders: {type: array, items: {$ref: '#/components/schemas/EarningOrder'}}
                   settlements: {type: array, items: {$ref: '#/components/schemas/BoosterSettlement'}}
+                  months:
+                    type: array
+                    description: 最近 6 个月（北京时间，含本月，新的在前），按订单完成时间统计，不管结没结算；没单的月份 orders 为 0
+                    items:
+                      type: object
+                      properties:
+                        month: {type: string, example: '2026-12'}
+                        orders: {type: integer}
+                        earning_cents: {type: integer}
   /booster/orders/{id}/deliver:
     post:
       tags: [代练-打手]

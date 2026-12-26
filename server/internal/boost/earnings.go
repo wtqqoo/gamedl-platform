@@ -263,6 +263,45 @@ type MyEarnings struct {
 	SettledCents    int64          `json:"settled_cents"`
 	Orders          []EarningOrder `json:"orders"`      // 最近完成的 50 单
 	Settlements     []Settlement   `json:"settlements"` // 最近的 20 笔结算
+	Months          []EarningMonth `json:"months"`      // 最近 6 个月（含本月，新的在前），没单的月份也有
+}
+
+// EarningMonth 是打手一个月（北京时间）完成的订单数和收入，不管结没结算。
+type EarningMonth struct {
+	Month        string `json:"month"` // 2026-12
+	Orders       int    `json:"orders"`
+	EarningCents int64  `json:"earning_cents"`
+}
+
+// earningMonths 按完成时间（北京时间）把打手最近 n 个月的收入按月汇总。每单的收入按单独四舍五入后再相加，和结算金额一致。
+func (s *Service) earningMonths(ctx context.Context, boosterID uint64, n int) ([]EarningMonth, error) {
+	now := s.m.now().In(ledger.CST)
+	first := time.Date(now.Year(), now.Month()-time.Month(n-1), 1, 0, 0, 0, 0, ledger.CST)
+	out := make([]EarningMonth, n)
+	index := map[string]int{}
+	for i := range out {
+		m := time.Date(now.Year(), now.Month()-time.Month(i), 1, 0, 0, 0, 0, ledger.CST).Format("2006-01")
+		out[i].Month, index[m] = m, i
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+earningCols+` FROM boost_orders b WHERE b.booster_id = ? AND b.status = 'completed' AND b.finished_at >= ?`,
+		boosterID, first.UTC())
+	if err != nil {
+		return nil, err
+	}
+	es, err := scanEarnings(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range es {
+		if e.FinishedAt == nil {
+			continue
+		}
+		if i, ok := index[e.FinishedAt.In(ledger.CST).Format("2006-01")]; ok {
+			out[i].Orders++
+			out[i].EarningCents += e.EarningCents
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) MyEarnings(ctx context.Context, userID uint64) (MyEarnings, error) {
@@ -295,6 +334,9 @@ func (s *Service) MyEarnings(ctx context.Context, userID uint64) (MyEarnings, er
 	if out.Orders, err = scanEarnings(rows); err != nil {
 		return out, err
 	}
-	out.Settlements, _, err = s.Settlements(ctx, b.TenantID, b.ID, 0, 20)
+	if out.Settlements, _, err = s.Settlements(ctx, b.TenantID, b.ID, 0, 20); err != nil {
+		return out, err
+	}
+	out.Months, err = s.earningMonths(ctx, b.ID, 6)
 	return out, err
 }
