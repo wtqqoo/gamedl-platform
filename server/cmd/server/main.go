@@ -22,6 +22,7 @@
 //
 // 支付渠道（微信支付、支付宝）和短信（阿里云）的环境变量见 channels.go，告警的见 ops.go。
 // `server healthcheck` 请求本机 /healthz，给容器健康检查用。
+// `server check` 上线前检查配置，一次列出所有问题（见 preflight.go）。
 package main
 
 import (
@@ -63,6 +64,9 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
+	}
+	if len(os.Args) > 1 && os.Args[1] == "check" {
+		os.Exit(preflight(os.Stdout))
 	}
 	if err := run(); err != nil {
 		slog.Error("server stopped", "err", err)
