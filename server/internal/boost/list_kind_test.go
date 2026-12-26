@@ -6,7 +6,7 @@ func TestOrderListKindFilter(t *testing.T) {
 	h := setup(t, 0)
 	h.boosters()
 	h.paidOrder("buyer", h.item(), "白银", "铂金") // 代练，待接单
-	h.rentalOrder("buyer", h.rentalItem(), 2)     // 租号，租用中
+	h.rentalOrder("buyer", h.rentalItem(), 2)  // 租号，租用中
 
 	kinds := func(m map[string]any) (out []string) {
 		for _, it := range m["items"].([]any) {
