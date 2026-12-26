@@ -271,6 +271,9 @@ export interface Withdrawal {
   payout_error: string
   created_at: string
   reviewed_at: string | null
+  /** 只在平台提现列表里有：first 第一次提现，changed 收款账户和上一笔已打款的不同 */
+  payee_hint?: 'first' | 'changed'
+  prev_payee?: { channel: 'alipay' | 'bank'; name: string; account: string }
 }
 
 const items = <T>(p: Promise<{ items: T[] | null }>) => p.then((r) => r.items || [])
