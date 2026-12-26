@@ -16,4 +16,6 @@ export BOOTSTRAP_ADMIN_PHONE=13900000000 BOOTSTRAP_ADMIN_PASSWORD=adminpass1
 export PUBLIC_BASE_URL=http://127.0.0.1:5173
 export UPLOAD_DIR="$(mktemp -d)"
 export ADDR=127.0.0.1:8080
+# 演示用的假备案号，测网页底部的备案号显示
+export ICP_NO='京ICP备00000000号-1' POLICE_NO='京公网安备11010502000001号'
 exec "$BIN"
