@@ -9,10 +9,10 @@
       </view>
       <view class="col grow" style="gap: 4px; padding-bottom: 16px">
         <view class="row between" style="gap: 12px">
-          <text class="t14" :class="{ b: i === 0 }">{{ eventText(e.type) }}</text>
+          <text class="t14" :class="{ b: i === 0 }">{{ eventText(e.type, kind) }}</text>
           <text class="t12 faint num">{{ dateTime(e.created_at) }}</text>
         </view>
-        <text v-if="actorText(e.actor_role, viewer)" class="t12 muted">{{ actorText(e.actor_role, viewer) }}</text>
+        <text v-if="actorText(e.actor_role, viewer, kind)" class="t12 muted">{{ actorText(e.actor_role, viewer, kind) }}</text>
         <text v-if="e.note" class="t14 muted">{{ eventNote(e.note) }}</text>
         <view v-if="e.images && e.images.length" class="shots">
           <image v-for="src in e.images" :key="src" :src="src" mode="aspectFill" class="shot" @tap="preview(e.images!, src)" />
@@ -27,8 +27,8 @@ import { computed } from 'vue'
 import type { BoostEvent } from '@/api'
 import { actorText, dateTime, eventNote, eventText } from '@/utils/format'
 
-// viewer：谁在看，决定“你”指谁
-const props = withDefaults(defineProps<{ events: BoostEvent[]; viewer?: 'buyer' | 'booster' }>(), { viewer: 'buyer' })
+// viewer：谁在看，决定“你”指谁；kind：陪玩订单把“打手”说成“陪玩师”
+const props = withDefaults(defineProps<{ events: BoostEvent[]; viewer?: 'buyer' | 'booster'; kind?: string }>(), { viewer: 'buyer', kind: '' })
 const list = computed(() => [...(props.events || [])].reverse())
 
 function preview(urls: string[], current: string) {

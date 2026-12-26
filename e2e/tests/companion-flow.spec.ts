@@ -92,6 +92,10 @@ test('陪玩下单到完成', async ({ browser }) => {
   await buyer.reload()
   await expect(buyer.getByText('待确认').first()).toBeVisible()
   await expect(buyer.getByText('陪玩师已结束陪玩')).toBeVisible()
+  // 进度里叫“陪玩师”，不叫“打手”
+  await expect(buyer.locator('.ev:visible', { hasText: '陪玩师接单' })).toBeVisible()
+  await expect(buyer.locator('.ev:visible', { hasText: '陪玩结束' })).toContainText('陪玩师')
+  await expect(buyer.locator('.ev:visible', { hasText: '打手' })).toHaveCount(0)
   await shot(buyer, 'detail-delivered')
   await visible(buyer, '.btn', '确认完成').click()
   await modalConfirm(buyer).click()
