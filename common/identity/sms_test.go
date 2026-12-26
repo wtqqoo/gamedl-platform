@@ -287,7 +287,20 @@ func TestBindPhoneByCode(t *testing.T) {
 	if code, _ := h.call(tok, "POST", "/auth/contact", map[string]string{"kind": "phone", "value": "13000130001", "code": "000000"}); code != 400 && otp != "000000" {
 		t.Fatalf("wrong bind code = %d", code)
 	}
-	code, m := h.call(tok, "POST", "/auth/contact", map[string]string{"kind": "phone", "value": "13000130001", "code": otp})
+	// 已经有手机号：只凭新手机号的验证码不能换绑，还要原手机号的确认验证码
+	if code, m := h.call(tok, "POST", "/auth/contact", map[string]string{"kind": "phone", "value": "13000130001", "code": otp}); code != 400 || m["error"] != "请先验证原手机号" {
+		t.Fatalf("change without old phone: %d %v", code, m)
+	}
+	if code, _ := h.call(tok, "POST", "/auth/sms/send-verify", map[string]string{}); code != 200 {
+		t.Fatalf("send verify = %d", code)
+	}
+	verify := sms.LastCode("13000130000", identity.PurposeVerify)
+	if code, _ := h.call(tok, "POST", "/auth/contact", map[string]string{"kind": "phone", "value": "13000130001", "code": otp, "verify_code": "000000"}); code != 400 && verify != "000000" {
+		t.Fatalf("wrong verify code = %d", code)
+	}
+	h.call(tok, "POST", "/auth/sms/send-verify", map[string]string{})
+	verify = sms.LastCode("13000130000", identity.PurposeVerify)
+	code, m := h.call(tok, "POST", "/auth/contact", map[string]string{"kind": "phone", "value": "13000130001", "code": otp, "verify_code": verify})
 	if code != 200 || m["phone"] != "13000130001" {
 		t.Fatalf("bind by code: %d %v", code, m)
 	}

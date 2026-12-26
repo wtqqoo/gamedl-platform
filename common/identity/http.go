@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -371,6 +372,9 @@ func (m *Module) handleChangePassword(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	if u.HasPassword && !m.allowPasswordTry(c, u.ID) {
+		return
+	}
 	if u.HasPassword && !checkPassword(u.passwordHash, req.OldPassword) {
 		abort(c, http.StatusBadRequest, "原密码不正确")
 		return
@@ -386,12 +390,25 @@ func (m *Module) handleChangePassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// allowPasswordTry 限制已登录用户核对当前密码的次数（改密码、换绑），和登录共用按账号的限流，
+// 免得拿到登录状态的人一直猜原密码。超了直接回 429。
+func (m *Module) allowPasswordTry(c *gin.Context, userID uint64) bool {
+	if ratelimit.Allow(m.loginAccount, "uid|"+strconv.FormatUint(userID, 10)) {
+		return true
+	}
+	abort(c, http.StatusTooManyRequests, "尝试太频繁，请稍后再试")
+	return false
+}
+
 type bindContactReq struct {
 	Kind     string `json:"kind" binding:"required,oneof=phone email"`
 	Value    string `json:"value" binding:"max=254"`
 	Password string `json:"password" binding:"max=128"`
 	// Code 是发到新手机号的验证码（用途 bind_phone）。绑定或更换手机号时可以用它代替密码。
 	Code string `json:"code" binding:"max=8"`
+	// VerifyCode 是发到原手机号的确认验证码（POST /auth/sms/send-verify）。已经绑定手机号的账号用 Code 换绑时，
+	// 还要它或当前密码：只凭新手机号的验证码，登录被盗用的人就能把手机号换成自己的，再重置密码。
+	VerifyCode string `json:"verify_code" binding:"max=8"`
 }
 
 // handleBindContact 绑定、更换或解绑自己的手机号/邮箱。
@@ -417,6 +434,26 @@ func (m *Module) handleBindContact(c *gin.Context) {
 			abort(c, http.StatusBadRequest, err.Error())
 			return
 		}
+		if u.Phone != "" {
+			switch {
+			case req.VerifyCode != "":
+				if err := m.VerifyOwnCode(ctx, u.ID, req.VerifyCode); err != nil {
+					codeError(c, err)
+					return
+				}
+			case req.Password != "" && u.HasPassword:
+				if !m.allowPasswordTry(c, u.ID) {
+					return
+				}
+				if !checkPassword(u.passwordHash, req.Password) {
+					abort(c, http.StatusBadRequest, "当前密码不正确")
+					return
+				}
+			default:
+				abort(c, http.StatusBadRequest, "请先验证原手机号")
+				return
+			}
+		}
 		if err := m.VerifyCode(ctx, phone, PurposeBindPhone, req.Code); err != nil {
 			codeError(c, err)
 			return
@@ -424,6 +461,8 @@ func (m *Module) handleBindContact(c *gin.Context) {
 	case !u.HasPassword:
 		// 没有密码的账号只能靠手机号登录，解绑手机号会把自己锁在外面。
 		abort(c, http.StatusBadRequest, "请先设置密码，或使用发到新手机号的验证码")
+		return
+	case !m.allowPasswordTry(c, u.ID):
 		return
 	case !checkPassword(u.passwordHash, req.Password):
 		abort(c, http.StatusBadRequest, "当前密码不正确")

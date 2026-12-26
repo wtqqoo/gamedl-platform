@@ -17,6 +17,7 @@ export interface User {
   phone?: string
   username?: string
   display_name?: string
+  has_password?: boolean
 }
 
 export interface Tenant {
@@ -310,6 +311,9 @@ export const api = {
   // 给自己手机发确认验证码（申请提现前）
   sendVerify: () => request<{ phone: string }>('/auth/sms/send-verify', { method: 'POST', body: {} }),
   logout: (refresh_token: string) => request<void>('/auth/logout', { method: 'POST', body: { refresh_token }, auth: false }),
+  // 改密码和退出所有设备都会让当前这次登录也失效
+  changePassword: (old_password: string, new_password: string) => request<void>('/auth/password', { method: 'POST', body: { old_password, new_password } }),
+  logoutAll: () => request<void>('/auth/logout-all', { method: 'POST', body: {} }),
   me: () => request<User>('/me'),
   myTenants: () => request<{ memberships: Membership[] | null }>('/me/tenants').then((r) => r.memberships || []),
   games: () => items(request<{ items: Game[] }>('/market/games', { auth: false })),

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { Avatar, Button, Dropdown, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
+import { Avatar, Button, Flex, Layout, Menu, Result, Select, Spin, Tag, Typography } from 'antd'
 import {
   AccountBookOutlined,
   AuditOutlined,
@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons'
 import { tenantApi, type Role, type TenantApi, type Tenant } from '../api'
 import { useSession } from '../session'
+import UserMenu from '../components/UserMenu'
 import { ROLE } from '../format'
 import NoticeBell from '../components/NoticeBell'
 
@@ -65,7 +66,7 @@ export default function TenantLayout() {
   const tid = Number(tidParam)
   const nav = useNavigate()
   const loc = useLocation()
-  const { user, memberships, loading, logout } = useSession()
+  const { user, memberships, loading } = useSession()
   const api = useMemo(() => tenantApi(tid), [tid])
   const [info, setInfo] = useState<{ tenant: Tenant; role: Role; commissionBps: number } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -135,12 +136,12 @@ export default function TenantLayout() {
               </Flex>
               <Flex align="center" gap={16}>
                 <NoticeBell tid={tid} />
-                <Dropdown menu={{ items: [{ key: 'logout', label: '退出登录' }], onClick: logout }}>
+                <UserMenu>
                   <Flex align="center" gap={8} style={{ cursor: 'pointer' }}>
                     <Avatar size="small" icon={<UserOutlined />} />
                     <span>{name}</span>
                   </Flex>
-                </Dropdown>
+                </UserMenu>
               </Flex>
             </Flex>
           </Layout.Header>

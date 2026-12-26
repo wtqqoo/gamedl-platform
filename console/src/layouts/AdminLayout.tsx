@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { Avatar, Button, Dropdown, Flex, Layout, Menu, Spin, Tag, Typography } from 'antd'
+import { Avatar, Button, Flex, Layout, Menu, Spin, Tag, Typography } from 'antd'
 import {
   AccountBookOutlined,
   AuditOutlined,
@@ -13,6 +13,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import { useSession } from '../session'
+import UserMenu from '../components/UserMenu'
 
 const MENU = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: '运营看板' },
@@ -29,7 +30,7 @@ const MENU = [
 export default function AdminLayout() {
   const nav = useNavigate()
   const loc = useLocation()
-  const { user, memberships, loading, logout } = useSession()
+  const { user, memberships, loading } = useSession()
   if (loading) return <Spin fullscreen />
   if (user?.role !== 'platform_admin') return <Navigate to="/" replace />
   const section = loc.pathname.split('/')[2] || 'dashboard'
@@ -55,12 +56,12 @@ export default function AdminLayout() {
                 </Button>
               )}
             </Flex>
-            <Dropdown menu={{ items: [{ key: 'logout', label: '退出登录' }], onClick: logout }}>
+            <UserMenu>
               <Flex align="center" gap={8} style={{ cursor: 'pointer' }}>
                 <Avatar size="small" icon={<UserOutlined />} />
                 <span>{user.display_name || user.phone || '管理员'}</span>
               </Flex>
-            </Dropdown>
+            </UserMenu>
           </Flex>
         </Layout.Header>
         <Layout.Content className="shell-content" style={{ padding: 24 }}>

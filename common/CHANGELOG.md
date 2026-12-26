@@ -44,4 +44,7 @@
   - payment 000002：`payment_orders.product_id` 可空、`status` 加长到 20、新增 `refunded_cents`（已退款的历史订单会补上全额）。
 - payment：订单状态多了 `partially_refunded`，前端或业务里按状态分支的地方要处理它；`product_id` 为 0 表示自定价订单。
 - payment：`Provider.Refund` 的约定改为“结果不明时返回处理中、不要返回错误”，由 `SyncRefunds` 查清楚；自己实现渠道时注意。
+- identity：已经绑定手机号的账号用新手机号验证码换绑（`POST /auth/contact` 带 `code`）时，还要原手机号的确认验证码
+  `verify_code`（`POST /auth/sms/send-verify`）或当前密码，否则返回 400“请先验证原手机号”。改密码、换绑时核对当前密码
+  和登录共用按账号的限流（`LoginAccountLimiter`），超了返回 429。
 - 全部文件统一为 LF 换行（`.gitattributes` 已配置），Windows 上 git 会自动处理。

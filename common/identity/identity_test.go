@@ -324,6 +324,21 @@ func TestLoginAccountRateLimit(t *testing.T) {
 	}
 }
 
+// 拿到登录状态的人也不能一直猜原密码
+func TestChangePasswordRateLimit(t *testing.T) {
+	h := newHarness(t, identity.Config{Roles: []identity.Role{"teacher"}, LoginAccountLimiter: ratelimit.New(time.Hour, 3)})
+	must(t)(h.mod.Service().CreateUser(context.Background(), identity.NewUser{Role: "teacher", Username: "zhao", Password: "pass12345"}))
+	_, tok, _ := h.login("", "zhao", "pass12345")
+	codes := []int{}
+	for i := 0; i < 4; i++ {
+		c, _ := h.call(tok, "POST", "/auth/password", map[string]string{"old_password": "guess" + fmt.Sprint(i), "new_password": "newpass11"})
+		codes = append(codes, c)
+	}
+	if fmt.Sprint(codes) != "[400 400 400 429]" {
+		t.Fatalf("codes = %v", codes)
+	}
+}
+
 func TestConfigValidation(t *testing.T) {
 	db := &sql.DB{}
 	bad := []identity.Config{

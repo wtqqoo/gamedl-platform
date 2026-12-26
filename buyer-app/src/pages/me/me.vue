@@ -48,8 +48,8 @@
       </view>
 
       <view v-if="auth.user" class="surface col">
-        <view class="menu press" @tap="go('/pages/account/delete')">
-          <text class="t14 grow">注销账号</text>
+        <view class="menu press" @tap="go('/pages/account/security')">
+          <text class="t14 grow">账号与安全</text>
           <Icon name="chevron" :size="18" color="#8B8D98" />
         </view>
       </view>
