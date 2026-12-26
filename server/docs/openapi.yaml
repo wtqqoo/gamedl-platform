@@ -1205,6 +1205,24 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/BoostItem'}
       responses:
         '200': {$ref: '#/components/responses/BoostItem'}
+  /console/tenants/{tid}/boost-items/{id}/password:
+    put:
+      tags: [租户后台]
+      summary: 只改租号的登录密码，账号和备注不变（admin）。归还后商家改了密码要存回来，下一位租客才登得上；有人正在租时不能改
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, maxLength: 128}
+      responses:
+        '200': {$ref: '#/components/responses/BoostItem'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
   /console/tenants/{tid}/boost-orders:
     get:
       tags: [租户后台]

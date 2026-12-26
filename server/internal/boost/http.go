@@ -63,6 +63,7 @@ import (
 //	GET  /boost-items                                商品列表          staff
 //	POST /boost-items                                发布商品          admin
 //	PUT  /boost-items/:id                            修改商品          admin
+//	PUT  /boost-items/:id/password {password}        只改租号的密码（归还后改了密码存回来，见 rental_password.go）  admin
 //	GET  /boost-orders?status=&keyword=&before_id=   代练订单（倒序翻页）  staff
 //	GET  /boost-orders/:id                           订单详情          staff
 //	POST /boost-orders/:id/assign {booster_id}       派单              admin
@@ -134,6 +135,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.GET("/boost-items", staff, m.handleTenantItems)
 	con.POST("/boost-items", admin, m.handleCreateItem)
 	con.PUT("/boost-items/:id", admin, m.handleUpdateItem)
+	con.PUT("/boost-items/:id/password", admin, m.handleRentalPassword)
 	con.GET("/boost-orders", staff, m.handleTenantOrders)
 	con.GET("/boost-orders/:id", staff, m.handleTenantOrder)
 	con.GET("/dashboard", admin, m.handleTenantDashboard)
@@ -365,6 +367,25 @@ func (m *Module) handleUpdateItem(c *gin.Context) {
 		return
 	}
 	it, err := m.Service().UpdateItem(c.Request.Context(), market.TenantFrom(c), id, in)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, it)
+}
+
+func (m *Module) handleRentalPassword(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	it, err := m.Service().UpdateRentalPassword(c.Request.Context(), market.TenantFrom(c), id, in.Password)
 	if err != nil {
 		writeErr(c, err)
 		return

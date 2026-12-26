@@ -177,6 +177,7 @@ export interface BoostOrder {
   id: number
   order_no: string
   shop_id: number
+  item_id: number
   shop_name: string
   game_name: string
   kind: ItemKind
@@ -405,6 +406,7 @@ export function tenantApi(tid: number) {
     items: () => items(request<{ items: BoostItem[] }>(`${t}/boost-items`)),
     createItem: (body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items`, { method: 'POST', body }),
     updateItem: (id: number, body: Partial<BoostItem>) => request<BoostItem>(`${t}/boost-items/${id}`, { method: 'PUT', body }),
+    rentalPassword: (id: number, password: string) => request<BoostItem>(`${t}/boost-items/${id}/password`, { method: 'PUT', body: { password } }),
 
     shops: () => items(request<{ items: Shop[] }>(`${t}/shops`)),
     createShop: (body: Partial<Shop>) => request<Shop>(`${t}/shops`, { method: 'POST', body }),

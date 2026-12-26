@@ -203,6 +203,9 @@ var Specs = []Spec{
 	{Method: "PUT", Path: "/console/tenants/:tid/boost-items/:id", Action: "item.update", Label: "修改商品", Target: "boost_item",
 		IDParam: "id", Fields: []string{"title", "step_prices", "active"}, Lookup: `SELECT tenant_id, title FROM boost_items WHERE id = ?`,
 		Summary: func(d Detail) string { return "修改商品《" + d.Ref + "》" + prices(d) + delisted(d) }},
+	{Method: "PUT", Path: "/console/tenants/:tid/boost-items/:id/password", Action: "item.password", Label: "修改租号密码", Target: "boost_item",
+		IDParam: "id", Lookup: `SELECT tenant_id, title FROM boost_items WHERE id = ?`,
+		Summary: func(d Detail) string { return "修改租号《" + d.Ref + "》的登录密码" }},
 
 	{Method: "PUT", Path: "/console/tenants/:tid/webhook", Action: "webhook.set", Label: "设置群推送",
 		Summary: func(Detail) string { return "设置群机器人推送" }},

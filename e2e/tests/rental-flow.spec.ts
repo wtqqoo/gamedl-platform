@@ -48,6 +48,13 @@ test('租号下单到退押金', async ({ browser }) => {
   await expect(drawer).toContainText('请尽快登录检查账号并修改密码')
   await expect(drawer).toContainText('¥15 / ¥50')
   await shot(owner, 'console-rental-check')
+  // 改了密码后存回来，下一位租客看到新密码
+  await drawer.getByRole('button', { name: '保存新密码' }).click()
+  const pw = owner.locator('.ant-modal', { hasText: '保存改过的密码' })
+  await pw.getByLabel('新密码').fill('demo-pass-new')
+  await shot(owner, 'console-rental-password')
+  await pw.getByRole('button', { name: /保\s*存/ }).click()
+  await expect(owner.locator('.ant-message')).toContainText('新密码已保存')
   await drawer.getByRole('button', { name: '验号通过，退押金' }).click()
   await owner.locator('.ant-modal-confirm').getByRole('button', { name: '退还押金' }).click()
   await expect(owner.locator('.ant-message')).toContainText('押金已退还')

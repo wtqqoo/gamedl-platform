@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
 import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
+import RentalPassword from '../../components/RentalPassword'
 import OrderInfo from '../../components/OrderInfo'
 import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
@@ -252,6 +253,8 @@ export default function Orders() {
             showIcon
             style={{ marginBottom: 16 }}
             title={`买家已归还，请尽快登录检查账号并修改密码。${detail.auto_accept_at ? time(detail.auto_accept_at) + ' 前' : ''}不处理会自动退还押金。`}
+            description="改了密码后点右边保存新密码，下一位租客才登得上。"
+            action={can('admin') && <RentalPassword itemId={detail.item_id} save={api.rentalPassword} />}
           />
         )}
         {detail && (
