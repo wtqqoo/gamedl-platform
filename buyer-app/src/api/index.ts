@@ -270,6 +270,19 @@ export interface MessagePage {
 const msgPath = (as: MsgRole, id: number) => (as === 'buyer' ? `/me/boost-orders/${id}/messages` : `/booster/orders/${id}/messages`)
 
 // 商家入驻申请
+// 意见反馈：用户给平台提建议、报问题、投诉
+export type FeedbackCategory = 'bug' | 'suggest' | 'complaint' | 'other'
+export interface Feedback {
+  id: number
+  category: FeedbackCategory
+  content: string
+  images: string[]
+  status: 'open' | 'replied'
+  reply: string
+  replied_at: string | null
+  created_at: string
+}
+
 export interface MerchantApplication {
   id: number
   shop_name: string
@@ -380,6 +393,10 @@ export const api = {
     request<BoostOrder>(`/booster/orders/${id}/progress`, { method: 'POST', data: { note, images } }),
   myApplication: () => request<{ application: MerchantApplication | null }>('/me/merchant-application').then((r) => r.application),
   apply: (data: ApplyInput) => request<MerchantApplication>('/me/merchant-application', { method: 'POST', data }),
+  myFeedback: (before?: number) =>
+    request<{ items: Feedback[]; has_more: boolean }>('/me/feedback' + (before ? `?before_id=${before}` : '')),
+  submitFeedback: (data: { category: FeedbackCategory; content: string; images: string[] }) =>
+    request<Feedback>('/me/feedback', { method: 'POST', data }),
   myEarnings: () => request<MyEarnings>('/booster/earnings'),
   setProfile: (data: { avatar_url: string; intro: string; listed: boolean }) =>
     request<Booster>('/booster/profile', { method: 'PUT', data }),

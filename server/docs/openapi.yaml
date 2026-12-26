@@ -637,6 +637,79 @@ paths:
         '200': {$ref: '#/components/responses/BoostOrder'}
 
   # ---------- 代练-打手 ----------
+  /me/feedback:
+    get:
+      tags: [意见反馈]
+      summary: 我提交的意见反馈，新的在前
+      parameters:
+        - {name: before_id, in: query, schema: {type: integer}}
+        - {name: limit, in: query, schema: {type: integer, maximum: 50}}
+      responses:
+        '200':
+          description: 反馈列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Feedback'}}
+                  has_more: {type: boolean}
+    post:
+      tags: [意见反馈]
+      summary: 提交意见反馈。内容 5 到 1000 字，截图最多 4 张（先上传，purpose=evidence），每人每天 5 条
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, content]
+              properties:
+                category: {type: string, enum: [bug, suggest, complaint, other]}
+                content: {type: string}
+                images: {type: array, items: {type: string}}
+      responses:
+        '201':
+          description: 提交的反馈
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Feedback'}
+  /admin/feedback:
+    get:
+      tags: [平台后台]
+      summary: 意见反馈列表，带提交人手机号
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [open, replied]}}
+        - {name: before_id, in: query, schema: {type: integer}}
+        - {name: limit, in: query, schema: {type: integer, maximum: 50}}
+      responses:
+        '200':
+          description: 反馈列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Feedback'}}
+                  has_more: {type: boolean}
+  /admin/feedback/{id}/reply:
+    post:
+      tags: [平台后台]
+      summary: 回复意见反馈（可以再改），用户收到站内通知
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reply]
+              properties:
+                reply: {type: string}
+      responses:
+        '200':
+          description: 回复后的反馈
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Feedback'}
   /me/merchant-application:
     get:
       tags: [商家入驻]
@@ -2153,6 +2226,19 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    Feedback:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        phone: {type: string, description: 只在平台后台返回}
+        category: {type: string, enum: [bug, suggest, complaint, other]}
+        content: {type: string}
+        images: {type: array, items: {type: string}}
+        status: {type: string, enum: [open, replied]}
+        reply: {type: string}
+        replied_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
     BoostMessage:
       type: object
       properties:

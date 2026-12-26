@@ -75,6 +75,7 @@ const MENU = [
   { icon: 'message', text: '消息通知', url: '/pages/messages/list' },
 ]
 const LEGAL = [
+  { text: '意见反馈', url: '/pages/me/feedback' },
   { text: '用户协议', url: '/pages/legal/legal?doc=terms' },
   { text: '隐私政策', url: '/pages/legal/legal?doc=privacy' },
 ]

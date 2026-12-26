@@ -41,6 +41,20 @@ export interface Member {
   created_at: string
 }
 
+// 意见反馈：用户在 App 里提交，平台回复
+export interface Feedback {
+  id: number
+  user_id: number
+  phone: string
+  category: 'bug' | 'suggest' | 'complaint' | 'other'
+  content: string
+  images: string[]
+  status: 'open' | 'replied'
+  reply: string
+  replied_at: string | null
+  created_at: string
+}
+
 export interface Booster {
   id: number
   user_id: number
@@ -524,6 +538,12 @@ export const adminApi = {
     })),
   approveApplication: (id: number, body: { code: string; name?: string; commission_bps?: number }) =>
     request<MerchantApplication>(`/admin/merchant-applications/${id}/approve`, { method: 'POST', body }),
+  feedback: (status: Feedback['status'] | '', before?: number) =>
+    request<{ items: Feedback[] | null; has_more: boolean }>(`/admin/feedback${qs({ status, before_id: before })}`).then((r) => ({
+      items: r.items || [],
+      hasMore: r.has_more,
+    })),
+  replyFeedback: (id: number, reply: string) => request<Feedback>(`/admin/feedback/${id}/reply`, { method: 'POST', body: { reply } }),
   rejectApplication: (id: number, reason: string) => request<MerchantApplication>(`/admin/merchant-applications/${id}/reject`, { method: 'POST', body: { reason } }),
   createGame: (body: Record<string, unknown>) => request<Game>('/admin/games', { method: 'POST', body }),
   updateGame: (gid: number, body: Record<string, unknown>) => request<Game>(`/admin/games/${gid}`, { method: 'PUT', body }),

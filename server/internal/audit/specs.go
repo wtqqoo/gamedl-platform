@@ -167,6 +167,10 @@ var Specs = []Spec{
 		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
 		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
 
+	{Method: "POST", Path: "/admin/feedback/:id/reply", Action: "feedback.reply", Label: "回复意见反馈", Target: "feedback",
+		IDParam: "id", Fields: []string{"reply"}, Lookup: `SELECT 0, CONCAT('#', id) FROM feedback WHERE id = ?`,
+		Summary: func(d Detail) string { return "回复意见反馈 " + d.Ref }},
+
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},

@@ -78,6 +78,7 @@ function open(n: Notification) {
   if (n.ref_type === 'boost_order' && n.ref_id) go('/pages/orders/detail?id=' + n.ref_id)
   else if (n.ref_type === 'booster_settlement') go('/pages/booster/earnings')
   else if (n.ref_type === 'merchant_application') go('/pages/merchant/apply')
+  else if (n.ref_type === 'feedback') go('/pages/me/feedback')
 }
 </script>
 
