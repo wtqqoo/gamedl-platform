@@ -35,11 +35,11 @@ func TestAccountDeletion(t *testing.T) {
 
 	// 买家有进行中的订单、打手有在做的单：都不能注销
 	oid := h.paidOrder("buyer", item, "白银", "铂金")
-	if ok, reason := h.deletionCheck("buyer"); ok || reason != "你还有 1 个进行中的代练订单，完成或退款后才能注销" {
+	if ok, reason := h.deletionCheck("buyer"); ok || reason != "你还有 1 个进行中的订单，完成或退款后才能注销" {
 		t.Fatalf("buyer: %v %q", ok, reason)
 	}
 	h.must(200, "boosterA", "POST", bo(oid, "/accept"), nil)
-	if ok, reason := h.deletionCheck("boosterA"); ok || reason != "你作为打手还有 1 个进行中的代练，交付并结束后才能注销" {
+	if ok, reason := h.deletionCheck("boosterA"); ok || reason != "你作为打手还有 1 个进行中的订单，交付并结束后才能注销" {
 		t.Fatalf("booster: %v %q", ok, reason)
 	}
 	h.must(200, "boosterA", "POST", bo(oid, "/deliver"), h.shot("boosterA"))

@@ -33,6 +33,14 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   const orderId = Number(new URL(buyer.url()).searchParams.get('id'))
   await expect(buyer.getByText('待接单').first()).toBeVisible()
 
+  // 有进行中的订单时不能注销，注销页给出去看订单的按钮
+  const del = await buyerCtx.newPage()
+  await del.goto(`${BUYER_WEB}/pages/account/delete`)
+  await expect(del.getByText('你还有 1 个进行中的订单，完成或退款后才能注销')).toBeVisible()
+  await del.locator('.go-orders:visible').click()
+  await expect(del).toHaveURL(/orders\/list/)
+  await del.close()
+
   // ---------- 打手接单、交付 ----------
   const boosterCtx = await buyerAppAs(browser, USERS.booster)
   const booster = await boosterCtx.newPage()

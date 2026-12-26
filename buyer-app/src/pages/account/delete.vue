@@ -14,6 +14,8 @@
       <view v-else-if="blocked" class="surface col del-card">
         <text class="t14 b">暂时不能注销</text>
         <view class="blocked t14">{{ blocked }}</view>
+        <!-- 直接去处理挡住注销的订单：作为打手被拦时去接单工作台，否则去我的订单 -->
+        <view class="btn press go-orders" @tap="goOrders">{{ asBooster ? '去打手工作台' : '去看我的订单' }}</view>
       </view>
 
       <view v-else-if="!phone" class="surface col del-card">
@@ -46,7 +48,7 @@ import Icon from '@/components/Icon.vue'
 import { api } from '@/api'
 import { auth, clearAuth, isLoggedIn, maskPhone } from '@/utils/auth'
 import { toastError } from '@/utils/request'
-import { goLogin } from '@/utils/nav'
+import { go, goLogin, switchTab } from '@/utils/nav'
 
 const EFFECTS = [
   '账号无法再登录，昵称显示为“已注销用户”，所有设备自动退出。',
@@ -65,6 +67,8 @@ const countdown = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 
 const phone = computed(() => auth.user?.phone || '')
+const asBooster = computed(() => blocked.value.includes('作为打手'))
+const goOrders = () => (asBooster.value ? go('/pages/booster/index') : switchTab('/pages/orders/list'))
 const canSubmit = computed(() => code.value.length >= 4 && understood.value)
 
 onShow(async () => {
@@ -150,6 +154,9 @@ function submit() {
 }
 .para {
   line-height: 1.7;
+}
+.go-orders {
+  align-self: flex-start;
 }
 .blocked {
   padding: 10px 12px;
