@@ -279,6 +279,7 @@ const items = <T>(p: Promise<{ items: T[] | null }>) => p.then((r) => r.items ||
 export interface OrderQuery {
   status?: BoostStatus[]
   keyword?: string
+  kind?: ItemKind | ''
   tenant_id?: number
 }
 const qs = (params: Record<string, string | number | undefined>) => {
@@ -289,7 +290,7 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return q ? '?' + q : ''
 }
 const orderQS = (q: OrderQuery, before?: number) =>
-  qs({ status: q.status?.join(','), keyword: q.keyword?.trim(), tenant_id: q.tenant_id, before_id: before })
+  qs({ status: q.status?.join(','), keyword: q.keyword?.trim(), kind: q.kind, tenant_id: q.tenant_id, before_id: before })
 const orderPage = (p: Promise<{ items: BoostOrder[] | null; has_more: boolean; counts: Record<string, number> | null }>) =>
   p.then((r) => ({ items: r.items || [], hasMore: r.has_more, counts: r.counts || {} }))
 const withdrawalPage = (p: Promise<{ items: Withdrawal[] | null; has_more: boolean }>) => p.then((r) => ({ items: r.items || [], hasMore: r.has_more }))

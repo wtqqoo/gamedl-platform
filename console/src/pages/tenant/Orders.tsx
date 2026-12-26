@@ -3,8 +3,8 @@ import { useSearchParams } from 'react-router'
 import { Alert, App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
-import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster } from '../../api'
-import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
+import type { BoostOrder, BoostOrderDetail, BoostStatus, Booster, ItemKind } from '../../api'
+import { KIND_FILTER, errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
 import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
@@ -29,13 +29,14 @@ export default function Orders() {
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
   const [keyword, setKeyword] = useState('')
+  const [kind, setKind] = useState<ItemKind | ''>('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)
   const [refunding, setRefunding] = useState<BoostOrder | null>(null)
   const [claiming, setClaiming] = useState<BoostOrder | null>(null)
 
   // 筛选和搜索在服务器上做，列表按页加载
-  const fetchPage = useCallback((before?: number) => api.orders({ status: TABS.find((t) => t.key === tab)?.status, keyword }, before), [api, tab, keyword])
+  const fetchPage = useCallback((before?: number) => api.orders({ status: TABS.find((t) => t.key === tab)?.status, keyword, kind }, before), [api, tab, keyword, kind])
   const list = usePaged(fetchPage)
 
   const loadBoosters = useCallback(async () => {
@@ -204,6 +205,7 @@ export default function Orders() {
       title="订单"
       extra={
         <Space>
+          <Select aria-label="业务" value={kind} onChange={setKind} options={KIND_FILTER} style={{ width: 110 }} />
           <Input.Search placeholder="搜订单号" allowClear onSearch={setKeyword} onChange={(e) => !e.target.value && setKeyword('')} style={{ width: 240 }} />
           <Button onClick={load}>刷新</Button>
         </Space>

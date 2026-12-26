@@ -23,6 +23,15 @@ export const STATUS: Record<BoostStatus, { text: string; color: string }> = {
 
 export const kindName = (k: ItemKind) => ({ boost: '代练', companion: '陪玩', rental: '租号', sale: '卖号' })[k] || '代练'
 
+// 订单列表的业务筛选
+export const KIND_FILTER: { value: ItemKind | ''; label: string }[] = [
+  { value: '', label: '全部业务' },
+  { value: 'boost', label: '代练' },
+  { value: 'companion', label: '陪玩' },
+  { value: 'rental', label: '租号' },
+  { value: 'sale', label: '卖号' },
+]
+
 // 订单状态；陪玩的进行中按是否已开始分成“待开始”和“陪玩中”
 export const statusOf = (o: Pick<BoostOrder, 'status' | 'kind' | 'started_at'>) => {
   const st = STATUS[o.status]

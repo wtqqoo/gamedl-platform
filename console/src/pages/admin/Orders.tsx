@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Space, Table, Tabs, Tag, Typography } from 'antd'
+import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus } from '../../api'
-import { errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
+import { adminApi, type BoostOrder, type BoostOrderDetail, type BoostStatus, type ItemKind } from '../../api'
+import { KIND_FILTER, errMsg, kindName, orderSpec, statusOf, time, yuan } from '../../format'
 import OrderInfo from '../../components/OrderInfo'
 import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
@@ -27,6 +27,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
   const tenantId = disputes ? 0 : Number(params.get('tenant_id')) || 0
   const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'all'))
   const [keyword, setKeyword] = useState('')
+  const [kind, setKind] = useState<ItemKind | ''>('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [resolving, setResolving] = useState<BoostOrder | null>(null)
 
@@ -34,9 +35,9 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
   const fetchPage = useCallback(
     (before?: number) => {
       const st = disputes ? 'disputed' : TABS.find((t) => t.key === tab)?.status
-      return adminApi.orders({ status: st ? [st] : undefined, keyword, tenant_id: tenantId }, before)
+      return adminApi.orders({ status: st ? [st] : undefined, keyword, kind, tenant_id: tenantId }, before)
     },
-    [disputes, tab, keyword, tenantId],
+    [disputes, tab, keyword, kind, tenantId],
   )
   const list = usePaged(fetchPage)
   const load = list.reload
@@ -93,6 +94,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
       title={disputes ? '申诉处理' : '订单'}
       extra={
         <Space>
+          <Select aria-label="业务" value={kind} onChange={setKind} options={KIND_FILTER} style={{ width: 110 }} />
           <Input.Search
             placeholder="搜订单号或店铺"
             allowClear
