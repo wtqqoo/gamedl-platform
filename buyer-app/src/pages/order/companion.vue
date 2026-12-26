@@ -10,7 +10,10 @@
       </view>
 
       <view v-if="loading" class="empty">加载中</view>
-      <view v-else-if="!item" class="empty">商品不存在或已下架</view>
+      <view v-else-if="!item" class="empty col" style="align-items: center; gap: 16px">
+        <text>商品不存在或已下架</text>
+        <view class="btn dark-btn press" @tap="shop ? go('/pages/shop/shop?slug=' + shop.slug) : switchTab('/pages/index/index')">{{ shop ? '回店铺看看别的' : '去首页逛逛' }}</view>
+      </view>
       <view v-else class="cols">
         <view class="col" style="gap: 16px; min-width: 0">
           <view class="dark journey">
@@ -112,7 +115,7 @@ import ShopAvatar from '@/components/ShopAvatar.vue'
 import CompanionCard from '@/components/CompanionCard.vue'
 import { api, type BoostItem, type Companion, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'
-import { back, requireLogin, switchTab } from '@/utils/nav'
+import { back, go, requireLogin, switchTab } from '@/utils/nav'
 import { payOrder } from '@/utils/pay'
 import { toastError } from '@/utils/request'
 

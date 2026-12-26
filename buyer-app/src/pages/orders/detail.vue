@@ -8,7 +8,10 @@
       </view>
 
       <view v-if="loading" class="empty">加载中</view>
-      <view v-else-if="!o" class="empty">订单不存在</view>
+      <view v-else-if="!o" class="empty col" style="align-items: center; gap: 16px">
+        <text>订单不存在，或者不是这个账号下的单</text>
+        <view class="btn dark-btn press" @tap="switchTab('/pages/orders/list')">回我的订单</view>
+      </view>
       <view v-else class="dcols">
         <view class="col" style="gap: 16px; min-width: 0">
           <view class="dark status">
