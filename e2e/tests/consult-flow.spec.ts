@@ -30,7 +30,7 @@ test('买家咨询商家，店铺回复', async ({ browser }) => {
   await expect(owner.getByText('星耀上王者大概几天？加我 [联系方式已隐藏]', { exact: true }).last()).toBeVisible()
   await owner.getByLabel('回复内容').fill('一般 2 到 3 天，直接下单就行')
   await owner.getByRole('button', { name: /发\s?送/ }).click()
-  await expect(owner.getByText('一般 2 到 3 天，直接下单就行')).toBeVisible()
+  await expect(owner.getByText('一般 2 到 3 天，直接下单就行', { exact: true }).last()).toBeVisible() // 列表预览刷新后也会出现一次
   await expect(row.locator('.ant-badge-count')).toHaveCount(0) // 打开后未读清零
   await shot(owner, 'console-consults')
 
