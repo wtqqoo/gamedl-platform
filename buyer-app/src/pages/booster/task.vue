@@ -70,6 +70,10 @@
               <text class="muted">{{ r[0] }}</text>
               <text class="num" style="text-align: right">{{ r[1] }}</text>
             </view>
+            <view v-if="canRelease" class="row between t14 release" style="gap: 12px">
+              <text class="muted">接了打不了？</text>
+              <text class="accent press" @tap="release">退单</text>
+            </view>
           </view>
           <view v-if="actions.length" class="desk-actions col" style="gap: 8px">
             <view v-for="a in actions" :key="a.key" class="btn press" :class="{ primary: a.primary }" style="height: 48px" @tap="run(a.key)">
@@ -162,6 +166,34 @@ function run(key: Action) {
         await api.start(id.value)
         uni.showToast({ title: '已开始', icon: 'success' })
         load()
+      } catch (e) {
+        toastError(e)
+      }
+    },
+  })
+}
+
+// 退单：订单回到抢单池。点名单、已开始的陪玩单不能退（后端也会拦）
+const canRelease = computed(() => {
+  const v = o.value
+  return !!v && v.status === 'in_progress' && (v.kind === 'boost' || v.kind === 'companion') && !v.designated_booster_id && !v.started_at
+})
+
+function release() {
+  uni.showModal({
+    title: '退单',
+    content: '',
+    editable: true,
+    placeholderText: '退单原因（必填），买家和店铺会看到',
+    confirmText: '确认退单',
+    success: async (r) => {
+      if (!r.confirm) return
+      const reason = (r.content || '').trim()
+      if (!reason) return uni.showToast({ title: '请写退单原因', icon: 'none' })
+      try {
+        await api.release(id.value, reason)
+        uni.showToast({ title: '已退单', icon: 'success' })
+        setTimeout(() => uni.redirectTo({ url: '/pages/booster/index' }), 600)
       } catch (e) {
         toastError(e)
       }
@@ -263,6 +295,11 @@ async function submitEvidence(note: string, images: string[]) {
 }
 .desk-actions {
   display: none;
+}
+.release {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--s4);
 }
 @media (min-width: 1024px) {
   .crumb {

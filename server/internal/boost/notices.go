@@ -15,6 +15,7 @@ import (
 //	付款           店铺成员、本店在职打手（有新单可接）；点名的陪玩单只通知被点的陪玩师
 //	派单           打手；买家
 //	接单           买家
+//	打手退单       买家、店铺成员、本店其他在职打手（重新等人接）
 //	进度、交付     买家
 //	验收、自动验收 打手、店铺成员
 //	申诉           店铺成员、打手
@@ -24,6 +25,7 @@ var noticeText = map[string]struct{ title, body string }{
 	"assigned":         {"订单已安排打手", "%s，打手开始代练"},
 	"accepted":         {"打手已接单", "%s，打手开始代练"},
 	"progress":         {"代练有新进度", "%s，打手上传了进度截图"},
+	"released":         {"打手退单了", "%s，订单已重新等待接单，退单原因见订单进度"},
 	"delivered":        {"代练已完成，请验收", "%s，确认无误后点击验收；超时未处理将自动验收"},
 	"confirmed":        {"买家已验收", "%s，订单完成"},
 	"auto_confirmed":   {"订单已自动验收", "%s，订单完成"},
@@ -38,6 +40,7 @@ var companionText = map[string]struct{ title, body string }{
 	"assigned":         {"订单已安排陪玩师", "%s，陪玩师会按备注联系你约时间"},
 	"accepted":         {"陪玩师已接单", "%s，陪玩师会按备注联系你约时间"},
 	"started":          {"陪玩已开始", "%s，陪玩师已开始计时"},
+	"released":         {"陪玩师退单了", "%s，订单已重新等待接单，退单原因见订单进度"},
 	"delivered":        {"陪玩已结束，请确认", "%s，确认无误后点击验收；超时未处理将自动验收"},
 	"resolved_release": {"申诉已处理", "%s，平台判定陪玩已完成"},
 }
@@ -66,6 +69,7 @@ var kindText = map[string]map[string]struct{ title, body string }{KindCompanion:
 var pushHead = map[string]string{
 	"paid":             "有新的代练订单，等待接单",
 	"disputed":         "买家发起申诉，请尽快处理",
+	"released":         "打手退单，订单重新等待接单",
 	"refunded":         "订单已退款",
 	"resolved_release": "申诉已处理，平台判定代练已完成",
 	"confirmed":        "买家已验收，订单完成",
@@ -129,12 +133,15 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 	var to []uint64
 	add := func(ids ...uint64) { to = append(to, ids...) }
 	switch typ {
-	case "paid":
+	case "paid", "released":
 		ids, err := staff()
 		if err != nil {
 			return err
 		}
 		add(ids...)
+		if typ == "released" {
+			add(buyer)
+		}
 		if hasAccount(kind) {
 			break // 租号、卖号不用打手
 		}

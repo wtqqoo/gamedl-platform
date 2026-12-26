@@ -830,6 +830,24 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/Evidence'}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
+  /booster/orders/{id}/release:
+    post:
+      tags: [代练-打手]
+      summary: 打手退单，订单退回抢单池重新等人接（只限自己接的、代练中的代练和陪玩单；点名单、已开始的陪玩单不能退）
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 100, description: 退单原因，买家和店铺看得到}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+        '400': {description: 没写原因、点名单或已开始陪玩}
+        '409': {description: 订单不在代练中}
   /booster/orders/{id}/messages:
     get:
       tags: [代练-打手]

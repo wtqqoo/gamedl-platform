@@ -80,6 +80,7 @@ const EVENT: Record<string, string> = {
   paid: '付款成功',
   assigned: '商家派单',
   accepted: '打手接单',
+  released: '打手退单，重新等待接单',
   started: '开始陪玩',
   returned: '提前归还账号',
   expired: '租期结束，账号已收回',
