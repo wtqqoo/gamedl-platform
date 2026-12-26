@@ -45,6 +45,10 @@ docker compose logs -f server      # 看到 listening 就是起来了
 
   恢复：`gunzip -c backups/xxx.sql.gz | docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" gameplatform'`
 
+## 自动清理
+
+后端每小时清理一次过期数据，不用另外配置：7 天前的短信验证码、过期 1 天以上的登录令牌、30 天前的密码错误记录、已读且 180 天前的站内通知（未读的一年后也删）。订单、账本、支付回调、操作日志都不删。规则在 `server/internal/ops/cleanup.go`。
+
 ## 健康检查和告警
 
 - 后端有 `GET /healthz`（只在容器内网，Caddy 不对外转发），数据库和 Redis 都连得上才返回 200。docker compose 用它判断后端是否正常，`docker compose ps` 里能看到 healthy。
