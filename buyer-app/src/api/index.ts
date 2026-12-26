@@ -380,6 +380,9 @@ export const api = {
     request<BoostOrder>(`/booster/orders/${id}/progress`, { method: 'POST', data: { note, images } }),
   myApplication: () => request<{ application: MerchantApplication | null }>('/me/merchant-application').then((r) => r.application),
   apply: (data: ApplyInput) => request<MerchantApplication>('/me/merchant-application', { method: 'POST', data }),
+  lookupInvite: (code: string) => request<{ tenant_name: string }>(`/market/booster-invites/${encodeURIComponent(code)}`),
+  acceptInvite: (code: string, nickname: string) =>
+    request<Booster>(`/me/booster-invites/${encodeURIComponent(code)}/accept`, { method: 'POST', data: { nickname } }),
   myEarnings: () => request<MyEarnings>('/booster/earnings'),
   setProfile: (data: { avatar_url: string; intro: string; listed: boolean }) =>
     request<Booster>('/booster/profile', { method: 'PUT', data }),

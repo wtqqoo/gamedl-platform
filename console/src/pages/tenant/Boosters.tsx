@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Avatar, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
+import { App, Avatar, Button, Card, Divider, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { Booster } from '../../api'
 import { errMsg, fullTime } from '../../format'
+import BoosterInvite from '../../components/BoosterInvite'
 
 export default function Boosters() {
   const { api, can } = useTenant()
@@ -135,7 +136,9 @@ export default function Boosters() {
           },
         ]}
       />
-      <Modal title="添加打手" open={adding} onCancel={() => setAdding(false)} onOk={add} okButtonProps={{ loading: busy }}>
+      <Modal title="添加打手" open={adding} onCancel={() => setAdding(false)} onOk={add} okText="按手机号添加" okButtonProps={{ loading: busy }}>
+        {adding && <BoosterInvite />}
+        <Divider plain>或者填对方的手机号</Divider>
         <Form form={form} layout="vertical" requiredMark={false}>
           <Form.Item name="phone" label="手机号" extra="对方需要先用这个手机号登录过 App" rules={[{ required: true, pattern: /^1\d{10}$/, message: '请输入正确的手机号' }]}>
             <Input maxLength={11} />
