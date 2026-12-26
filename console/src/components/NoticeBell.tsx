@@ -61,10 +61,11 @@ export function playChime() {
   })
 }
 
-// 通知点进去的地址：订单打开订单详情，提现打开钱包
+// 通知点进去的地址：订单打开订单详情，提现打开钱包，咨询打开那段对话
 function target(tid: number, n: Notice) {
   if (n.ref_type === 'boost_order') return `/t/${tid}/orders?order=${n.ref_id}`
   if (n.ref_type === 'withdrawal') return `/t/${tid}/wallet`
+  if (n.ref_type === 'shop_consult') return `/t/${tid}/consults?c=${n.ref_id}`
   return null
 }
 

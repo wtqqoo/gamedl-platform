@@ -13,6 +13,18 @@
       }
     },
     {
+      "path": "pages/consult/chat",
+      "style": {
+        "navigationBarTitleText": "咨询商家"
+      }
+    },
+    {
+      "path": "pages/consult/list",
+      "style": {
+        "navigationBarTitleText": "店铺咨询"
+      }
+    },
+    {
       "path": "pages/order/create",
       "style": {
         "navigationBarTitleText": "下单"

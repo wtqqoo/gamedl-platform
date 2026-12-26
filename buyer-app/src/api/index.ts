@@ -263,6 +263,21 @@ export interface OrderMessage {
   images: string[]
   created_at: string
 }
+// 售前咨询：每个买家和每家店一段对话
+export interface Consult {
+  id: number
+  shop_id: number
+  shop_slug: string
+  shop_name: string
+  shop_logo_url: string
+  last_preview: string
+  last_message_at: string
+  unread: number
+}
+export interface ConsultPage {
+  consult: Consult
+  items: OrderMessage[]
+}
 export interface MessagePage {
   items: OrderMessage[]
   open: boolean // 还能不能发（付款后到订单结束后 7 天）
@@ -366,6 +381,9 @@ export const api = {
     request<BoostOrder>(`/me/boost-orders/${id}/dispute`, { method: 'POST', data: { note, images } }),
 
   // 订单消息：as 是以谁的身份（买家或打手）；after 之后的用于轮询
+  myConsults: () => request<{ items: Consult[] }>('/me/consults'),
+  consult: (shopId: number, after = 0) => request<ConsultPage>(`/me/consults/${shopId}/messages` + (after ? `?after=${after}` : '')),
+  sendConsult: (shopId: number, content: string) => request<OrderMessage>(`/me/consults/${shopId}/messages`, { method: 'POST', data: { content } }),
   messages: (as: MsgRole, id: number, after = 0) => request<MessagePage>(msgPath(as, id) + (after ? `?after=${after}` : '')),
   sendMessage: (as: MsgRole, id: number, content: string, images: string[] = []) =>
     request<OrderMessage>(msgPath(as, id), { method: 'POST', data: { content, images } }),

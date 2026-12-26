@@ -9,6 +9,11 @@
         <view v-if="hasUnread" class="btn small press" @tap="readAll">全部已读</view>
       </view>
 
+      <view v-if="auth.refresh" class="surface row between press consult-entry" @tap="go('/pages/consult/list')">
+        <text class="t14 b">店铺咨询</text>
+        <text class="t12 muted">问过的店铺都在这里 ›</text>
+      </view>
+
       <view v-if="!auth.refresh" class="empty col" style="align-items: center; gap: 16px">
         <text>登录后查看订单通知</text>
         <view class="btn dark-btn press" @tap="goLogin()">登录</view>
@@ -78,10 +83,16 @@ function open(n: Notification) {
   if (n.ref_type === 'boost_order' && n.ref_id) go('/pages/orders/detail?id=' + n.ref_id)
   else if (n.ref_type === 'booster_settlement') go('/pages/booster/earnings')
   else if (n.ref_type === 'merchant_application') go('/pages/merchant/apply')
+  else if (n.ref_type === 'consult_shop' && n.ref_id) go('/pages/consult/chat?shop_id=' + n.ref_id)
 }
 </script>
 
 <style lang="scss" scoped>
+.consult-entry {
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  align-items: center;
+}
 .page-title {
   display: none;
 }
