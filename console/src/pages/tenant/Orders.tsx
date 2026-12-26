@@ -221,7 +221,16 @@ export default function Orders() {
       <LoadMore list={list} />
 
       <Drawer
-        title={detail ? `订单 ${detail.order_no}` : ''}
+        title={
+          detail && (
+            <>
+              订单{' '}
+              <Typography.Text copyable={{ tooltips: ['复制订单号', '已复制'] }} className="num">
+                {detail.order_no}
+              </Typography.Text>
+            </>
+          )
+        }
         open={!!detail}
         onClose={() => setDetail(null)}
         size={560}

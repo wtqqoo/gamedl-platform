@@ -47,6 +47,7 @@ test('租号下单到退押金', async ({ browser }) => {
   const drawer = owner.locator('.ant-drawer')
   await expect(drawer).toContainText('请尽快登录检查账号并修改密码')
   await expect(drawer).toContainText('¥15 / ¥50')
+  await expect(drawer.locator('.ant-drawer-title .ant-typography-copy')).toBeVisible() // 订单号可以复制
   await shot(owner, 'console-rental-check')
   await drawer.getByRole('button', { name: '验号通过，退押金' }).click()
   await owner.locator('.ant-modal-confirm').getByRole('button', { name: '退还押金' }).click()
