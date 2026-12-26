@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Alert, App, Button, Card, Flex, Form, Input, Modal, Space, Table, Tabs, Typography } from 'antd'
+import { Alert, App, Button, Card, Flex, Form, Input, Modal, Space, Table, Tabs, Tag, Typography } from 'antd'
 import { adminApi, type Tenant, type Withdrawal } from '../../api'
 import { errMsg, fullTime, yuan } from '../../format'
 import { LoadMore, usePaged } from '../../usePaged'
@@ -10,6 +10,27 @@ function payoutText(channels: string[]) {
   const names = [channels.includes('alipay') && '支付宝', channels.includes('bank') && '银行卡'].filter(Boolean)
   if (!names.length) return ''
   return `收款方式是${names.join('或')}的可以自动打款，从平台的支付宝余额直接转到对方账户${channels.includes('bank') ? '（银行卡只支持个人卡）' : ''}。`
+}
+
+const channelName = (c: string) => (c === 'alipay' ? '支付宝' : '银行卡')
+
+// 第一次提现、换了收款账户时提醒：店主账号被盗后，对方通常会把钱提到自己的账户
+function PayeeHint({ w }: { w: Withdrawal }) {
+  if (w.payee_hint === 'first') return <Tag color="blue">第一次提现</Tag>
+  if (w.payee_hint !== 'changed' || !w.prev_payee) return null
+  const p = w.prev_payee
+  return (
+    <Typography.Text type="warning">
+      <Tag color="orange">换了收款账户</Tag>
+      上次打到 {channelName(p.channel)} {p.name} {p.account}
+    </Typography.Text>
+  )
+}
+
+function hintAdvice(w: Withdrawal) {
+  if (w.payee_hint === 'changed') return '收款账户和上一笔已打款的不一样。如果店主账号被盗，对方通常会改成自己的账户，建议先打电话和店主确认再打款。'
+  if (w.payee_hint === 'first') return '这个商家第一次提现，请核对收款人姓名和营业执照或店主实名是否一致。'
+  return ''
 }
 
 export default function Withdrawals() {
@@ -109,12 +130,13 @@ export default function Withdrawals() {
             render: (_, w) => (
               <Flex vertical style={{ maxWidth: 360 }}>
                 <span>
-                  {w.payee_channel === 'alipay' ? '支付宝' : '银行卡'} {w.payee_name}
+                  {channelName(w.payee_channel)} {w.payee_name}
                 </span>
                 <Typography.Text copyable className="num">
                   {w.payee_account}
                 </Typography.Text>
                 {w.note && <Typography.Text type="secondary">{w.note}</Typography.Text>}
+                {(w.status === 'pending' || w.status === 'paying') && <PayeeHint w={w} />}
                 {w.status === 'pending' && w.payout_error && <Typography.Text type="danger">上次自动打款失败：{w.payout_error}</Typography.Text>}
               </Flex>
             ),
@@ -177,6 +199,15 @@ export default function Withdrawals() {
               {tenantName[acting.w.tenant_id]} 提现 {yuan(acting.w.amount_cents)}，收款 {acting.w.payee_channel === 'alipay' ? '支付宝' : '银行卡'}{' '}
               {acting.w.payee_name} {acting.w.payee_account}
             </Typography.Paragraph>
+            {acting.kind !== 'reject' && hintAdvice(acting.w) && (
+              <Alert
+                type={acting.w.payee_hint === 'changed' ? 'error' : 'info'}
+                showIcon
+                style={{ marginBottom: 16 }}
+                title={hintAdvice(acting.w)}
+                description={acting.w.prev_payee && `上次打到：${channelName(acting.w.prev_payee.channel)} ${acting.w.prev_payee.name} ${acting.w.prev_payee.account}`}
+              />
+            )}
             {acting.kind === 'payout' && (
               <Alert
                 type="warning"

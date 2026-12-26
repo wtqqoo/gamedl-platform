@@ -1754,7 +1754,7 @@ paths:
   /admin/withdrawals:
     get:
       tags: [平台后台]
-      summary: 提现申请（倒序翻页）
+      summary: 提现申请（倒序翻页）。每条带 payee_hint：第一次提现或换了收款账户时提醒审核的人先联系店主确认
       parameters:
         - {name: status, in: query, schema: {type: string, enum: [pending, paying, paid, rejected]}}
         - $ref: '#/components/parameters/BeforeID'
@@ -2605,3 +2605,11 @@ components:
         payout_error: {type: string, description: 上次自动打款失败的原因}
         created_at: {type: string, format: date-time}
         reviewed_at: {type: string, format: date-time, nullable: true}
+        payee_hint: {type: string, enum: [first, changed], description: 只在平台提现列表里有。first 是这个商家第一次提现；changed 是收款账户和上一笔已打款的不同}
+        prev_payee:
+          type: object
+          description: payee_hint 是 changed 时，上一笔已打款的收款账户
+          properties:
+            channel: {type: string, enum: [alipay, bank]}
+            name: {type: string}
+            account: {type: string}

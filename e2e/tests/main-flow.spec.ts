@@ -91,7 +91,10 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   await admin.getByRole('button', { name: '验证并登录' }).click()
   await expect(admin).toHaveURL(/admin\/withdrawals/)
   await rememberAdmin(admin) // 后面的测试共用这次登录
+  // 商家第一次提现：列表和打款确认框里都提醒核对收款人
+  await expect(admin.locator('.ant-tag', { hasText: '第一次提现' })).toBeVisible()
   await admin.getByRole('button', { name: '支付宝自动打款' }).click()
+  await expect(admin.locator('.ant-modal')).toContainText('这个商家第一次提现')
   await admin.locator('.ant-modal').getByRole('button', { name: '确认打款' }).click()
   await expect(admin.locator('.ant-message')).toContainText('已到账')
 

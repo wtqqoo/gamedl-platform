@@ -24,7 +24,8 @@ import (
 //
 // 平台后台（platform_admin）：
 //
-//	GET  /admin/withdrawals?status=&before_id=&limit=  提现申请（倒序翻页），payout_channels 是能自动打款的收款方式
+//	GET  /admin/withdrawals?status=&before_id=&limit=  提现申请（倒序翻页），payout_channels 是能自动打款的收款方式，
+//	                                                   payee_hint 提示第一次提现或换了收款账户
 //	POST /admin/withdrawals/:id/approve {external_ref, note}  人工转账后确认已打款
 //	POST /admin/withdrawals/:id/payout {note}        渠道自动打款
 //	POST /admin/withdrawals/:id/reject {note}        驳回
@@ -167,6 +168,9 @@ func (m *Module) handleRequestWithdrawal(c *gin.Context) {
 func (m *Module) handleAdminWithdrawals(c *gin.Context) {
 	before, limit := pageArgs(c)
 	items, more, err := m.Service().ListWithdrawals(c.Request.Context(), 0, c.Query("status"), before, limit)
+	if err == nil {
+		err = m.Service().AnnotatePayees(c.Request.Context(), items)
+	}
 	reply(c, http.StatusOK, gin.H{"items": items, "has_more": more, "payout_channels": m.PayoutChannels()}, err)
 }
 

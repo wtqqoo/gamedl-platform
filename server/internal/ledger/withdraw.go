@@ -46,6 +46,17 @@ type Withdrawal struct {
 	PayoutError    string     `json:"payout_error"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ReviewedAt     *time.Time `json:"reviewed_at"`
+	// 只在平台审核列表里有（见 AnnotatePayees）：first 是这个商家第一次提现，
+	// changed 是收款账户和上一笔已打款的不一样，PrevPayee 是上一笔的收款账户。
+	PayeeHint string `json:"payee_hint,omitempty"`
+	PrevPayee *Payee `json:"prev_payee,omitempty"`
+}
+
+// Payee 是一笔提现的收款账户。
+type Payee struct {
+	Channel string `json:"channel"`
+	Name    string `json:"name"`
+	Account string `json:"account"`
 }
 
 type WithdrawInput struct {
@@ -197,6 +208,27 @@ func (s *Service) GetWithdrawal(ctx context.Context, id uint64) (Withdrawal, err
 		return w, ErrNotFound
 	}
 	return w, err
+}
+
+// AnnotatePayees 给平台审核提现时提个醒：和这个商家在这笔之前最近一笔已打款的提现比，
+// 没有就是第一次提现（first），收款方式、姓名或账号有一样不同就是换了收款账户（changed）。
+// 店主账号被盗后，对方通常会把钱提到自己的账户，这时候先联系店主确认再打款。
+func (s *Service) AnnotatePayees(ctx context.Context, ws []Withdrawal) error {
+	for i := range ws {
+		w := &ws[i]
+		var p Payee
+		err := s.db.QueryRowContext(ctx, `SELECT payee_channel, payee_name, payee_account FROM withdrawals
+ WHERE tenant_id = ? AND status = 'paid' AND id < ? ORDER BY id DESC LIMIT 1`, w.TenantID, w.ID).Scan(&p.Channel, &p.Name, &p.Account)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			w.PayeeHint = "first"
+		case err != nil:
+			return err
+		case p.Channel != w.PayeeChannel || p.Name != w.PayeeName || p.Account != w.PayeeAccount:
+			w.PayeeHint, w.PrevPayee = "changed", &p
+		}
+	}
+	return nil
 }
 
 // ListWithdrawals 按 id 倒序列出提现申请，beforeID 是上一页最后一条。tenantID 为 0 表示全平台，status 为空表示全部。
