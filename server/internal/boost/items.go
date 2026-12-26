@@ -35,6 +35,7 @@ type Item struct {
 	HoursPerStep   int              `json:"hours_per_step"`
 	RequireAccount bool             `json:"require_account"`
 	Active         bool             `json:"active"`
+	Pinned         bool             `json:"pinned"` // 置顶（见 pin.go）
 	CreatedAt      time.Time        `json:"created_at"`
 }
 
@@ -108,7 +109,7 @@ func (in *ItemInput) validate(g market.Game, kind string) error {
 }
 
 // busy 是商品的账号被占着（租号出租中，或卖号付款后还没结束）；done 是卖号已成交。
-const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents,
+const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents, sort > 0,
  EXISTS (SELECT 1 FROM rental_accounts ra WHERE ra.item_id = boost_items.id),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding')),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status = 'completed'),
@@ -122,7 +123,7 @@ func scanItemWith(r interface{ Scan(...any) error }, extra ...any) (Item, error)
 	var prices []byte
 	var busy, done bool
 	err := r.Scan(append([]any{&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents,
-		&it.PriceCents, &it.HasAccount, &busy, &done,
+		&it.PriceCents, &it.Pinned, &it.HasAccount, &busy, &done,
 		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt}, extra...)...)
 	if err == nil {
 		err = json.Unmarshal(prices, &it.StepPrices)
@@ -233,14 +234,14 @@ func (s *Service) GetItem(ctx context.Context, itemID uint64) (Item, error) {
 }
 
 func (s *Service) ListTenantItems(ctx context.Context, tenantID uint64) ([]Item, error) {
-	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE tenant_id = ? ORDER BY id`, tenantID)
+	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE tenant_id = ? ORDER BY `+itemOrder, tenantID)
 }
 
 // ListShopItems 列出店铺上架中的代练和陪玩商品；gameID 为 0 表示所有游戏。
 func (s *Service) ListShopItems(ctx context.Context, shopID, gameID uint64) ([]Item, error) {
 	return s.listItems(ctx, `SELECT `+itemCols+` FROM boost_items WHERE shop_id = ? AND active AND (? = 0 OR game_id = ?)
 		 AND NOT (kind = 'sale' AND EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id
-		   AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding', 'completed'))) ORDER BY id`,
+		   AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding', 'completed'))) ORDER BY `+itemOrder,
 		shopID, gameID, gameID)
 }
 

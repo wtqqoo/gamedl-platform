@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { App, Button, Card, Drawer, Flex, Form, Input, InputNumber, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { PlusOutlined } from '@ant-design/icons'
+import { PlusOutlined, PushpinFilled, PushpinOutlined } from '@ant-design/icons'
 import { useTenant } from '../../layouts/TenantLayout'
 import { api as publicApi, type BoostItem, type Game, type ItemKind, type Shop } from '../../api'
 import { errMsg, kindName, yuan } from '../../format'
@@ -46,17 +46,47 @@ export default function Items() {
     }
   }
 
+  // 置顶的排在店铺页最前，后置顶的更靠前；列表按服务端的顺序重新取
+  const pin = async (it: BoostItem, pinned: boolean) => {
+    try {
+      await api.pinItem(it.id, pinned)
+      message.success(pinned ? '已置顶，店铺页排在最前' : '已取消置顶')
+      setItems(await api.items())
+    } catch (e) {
+      message.error(errMsg(e))
+    }
+  }
+
   const columns: ColumnsType<BoostItem> = [
     {
       title: '商品',
       render: (_, it) => (
         <Flex vertical>
-          <span>{it.title}</span>
+          <span>
+            {it.pinned && <Tag color="orange">置顶</Tag>}
+            {it.title}
+          </span>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {it.description}
           </Typography.Text>
         </Flex>
       ),
+    },
+    {
+      title: '置顶',
+      align: 'center',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      render: (_, it) =>
+        can('admin') && (
+          <Button
+            type="text"
+            size="small"
+            aria-label={it.pinned ? '取消置顶' : '置顶'}
+            title={it.pinned ? '取消置顶' : '置顶到店铺页最前'}
+            icon={it.pinned ? <PushpinFilled style={{ color: '#fa8c16' }} /> : <PushpinOutlined />}
+            onClick={() => pin(it, !it.pinned)}
+          />
+        ),
     },
     { title: '类型', render: (_, it) => <Tag color={{ boost: 'blue', companion: 'purple', rental: 'gold', sale: 'cyan' }[it.kind]}>{kindName(it.kind)}</Tag> },
     { title: '店铺', render: (_, it) => shopName[it.shop_id] },

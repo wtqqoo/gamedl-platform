@@ -1205,6 +1205,22 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/BoostItem'}
       responses:
         '200': {$ref: '#/components/responses/BoostItem'}
+  /console/tenants/{tid}/boost-items/{id}/pin:
+    put:
+      tags: [租户后台]
+      summary: 置顶或取消置顶商品（admin）。置顶的排在店铺页最前，后置顶的更靠前
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pinned: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/BoostItem'}
+        '404': {$ref: '#/components/responses/Error'}
   /console/tenants/{tid}/boost-orders:
     get:
       tags: [租户后台]
@@ -2415,6 +2431,7 @@ components:
         hours_per_step: {type: integer}
         require_account: {type: boolean}
         active: {type: boolean}
+        pinned: {type: boolean, description: 置顶，店铺页排在最前}
         created_at: {type: string, format: date-time}
     Quote:
       type: object
