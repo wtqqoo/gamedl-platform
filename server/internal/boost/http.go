@@ -111,6 +111,10 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.GET("/me/boost-orders/:id/messages", auth, m.messagesHandler(MsgBuyer))
 	r.POST("/me/boost-orders/:id/messages", auth, m.sendHandler(MsgBuyer))
 
+	r.GET("/me/consults", auth, m.handleMyConsults)
+	r.GET("/me/consults/:id/messages", auth, m.handleBuyerConsult)
+	r.POST("/me/consults/:id/messages", auth, m.handleBuyerSendConsult)
+
 	r.GET("/me/merchant-application", auth, m.handleMyApplication)
 	r.POST("/me/merchant-application", auth, m.handleApply)
 
@@ -143,6 +147,9 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
 	con.GET("/reviews", staff, m.handleTenantReviews)
+	con.GET("/consults", staff, m.handleTenantConsults)
+	con.GET("/consults/:id/messages", staff, m.handleTenantConsult)
+	con.POST("/consults/:id/messages", staff, m.handleTenantReplyConsult)
 	con.GET("/booster-earnings", admin, m.handleTenantEarnings)
 	con.GET("/booster-earnings/:bid/orders", admin, m.handleUnsettled)
 	con.POST("/booster-settlements", admin, m.handleSettle)

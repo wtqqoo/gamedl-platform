@@ -24,6 +24,7 @@
               <text v-else-if="summary" class="t12 faint">还没有评价</text>
             </view>
           </view>
+          <view class="btn press consult-btn" @tap="consult">咨询商家</view>
           <Assurance />
         </view>
 
@@ -84,7 +85,7 @@ import ReviewItem from '@/components/ReviewItem.vue'
 import Stars from '@/components/Stars.vue'
 import { api, type BoostItem, type Companion, type ItemKind, type Review, type ReviewSummary, type Shop, type ShopGame } from '@/api'
 import { kindName } from '@/utils/format'
-import { switchTab } from '@/utils/nav'
+import { requireLogin, switchTab } from '@/utils/nav'
 import { toastError } from '@/utils/request'
 import { openItem } from '@/utils/actions'
 
@@ -156,12 +157,20 @@ onLoad(async (q) => {
   }
 })
 
+// 下单前先问问商家；没登录先去登录
+function consult() {
+  if (shop.value && requireLogin()) uni.navigateTo({ url: '/pages/consult/chat?shop_id=' + shop.value.id })
+}
+
 function order(it: BoostItem) {
   openItem(it, slug.value)
 }
 </script>
 
 <style lang="scss" scoped>
+.consult-btn {
+  height: 44px;
+}
 .crumb {
   display: none;
   gap: 8px;

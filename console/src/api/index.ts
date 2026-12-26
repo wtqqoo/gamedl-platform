@@ -237,6 +237,21 @@ export interface MessagePage {
   open: boolean // 还能不能发（付款后到订单结束后 7 天）
 }
 
+// 售前咨询：买家下单前问店铺问题，每个买家和每家店一段对话
+export interface Consult {
+  id: number
+  shop_id: number
+  shop_name: string
+  buyer_name: string
+  last_preview: string
+  last_message_at: string
+  unread: number
+}
+export interface ConsultPage {
+  consult: Consult
+  items: OrderMessage[]
+}
+
 export interface Wallet {
   pending_cents: number
   available_cents: number
@@ -392,6 +407,9 @@ export function tenantApi(tid: number) {
     assign: (id: number, booster_id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/assign`, { method: 'POST', body: { booster_id } }),
     reviews: (before?: number) =>
       request<{ items: Review[] | null; has_more: boolean }>(`${t}/reviews${qs({ before_id: before })}`).then((r) => ({ items: r.items || [], hasMore: r.has_more })),
+    consults: () => request<{ items: Consult[] }>(`${t}/consults`).then((r) => r.items || []),
+    consult: (id: number, after = 0) => request<ConsultPage>(`${t}/consults/${id}/messages${qs({ after })}`),
+    replyConsult: (id: number, content: string) => request<OrderMessage>(`${t}/consults/${id}/messages`, { method: 'POST', body: { content } }),
     replyReview: (id: number, reply: string) => request<Review>(`${t}/reviews/${id}/reply`, { method: 'POST', body: { reply } }),
     releaseDeposit: (id: number) => request<BoostOrder>(`${t}/boost-orders/${id}/release-deposit`, { method: 'POST', body: {} }),
     claimDeposit: (id: number, amount_cents: number, note: string, images: string[] = []) =>

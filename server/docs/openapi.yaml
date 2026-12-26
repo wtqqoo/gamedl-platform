@@ -637,6 +637,26 @@ paths:
         '200': {$ref: '#/components/responses/BoostOrder'}
 
   # ---------- 代练-打手 ----------
+  /me/consults:
+    get:
+      tags: [售前咨询]
+      summary: 我的咨询（每家店一段对话），最近有消息的在前，最多 100 段。unread 是我的未读数
+      responses:
+        '200': {description: '{items: Consult[]}', content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Consult'}}}}}}}
+  /me/consults/{id}/messages:
+    get:
+      tags: [售前咨询]
+      summary: 我和这家店的咨询消息（id 是店铺 ID），按时间正序，用法同订单消息。打开即把我的未读清零；还没说过话时 consult.id 为 0
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
+      responses:
+        '200': {$ref: '#/components/responses/ConsultPage'}
+    post:
+      tags: [售前咨询]
+      summary: 向这家店发一条咨询（id 是店铺 ID），第一次发时建立对话。最多 500 字，联系方式自动隐藏，每分钟最多 20 条
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/ConsultInput'}
+      responses:
+        '201': {description: 发出的消息, content: {application/json: {schema: {$ref: '#/components/schemas/BoostMessage'}}}}
   /me/merchant-application:
     get:
       tags: [商家入驻]
@@ -1360,6 +1380,27 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/BoosterSettlement'}
         '409': {description: 待结算金额有变化，请刷新后再结算}
+  /console/tenants/{tid}/consults:
+    get:
+      tags: [售前咨询]
+      summary: 店铺收到的咨询（staff），最近有消息的在前，最多 100 段。unread 是店铺的未读数
+      parameters: [{$ref: '#/components/parameters/TID'}]
+      responses:
+        '200': {description: '{items: Consult[]}', content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Consult'}}}}}}}
+  /console/tenants/{tid}/consults/{id}/messages:
+    get:
+      tags: [售前咨询]
+      summary: 一段咨询的消息（staff），用法同订单消息。打开即把店铺的未读清零
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/MessageAfter'}]
+      responses:
+        '200': {$ref: '#/components/responses/ConsultPage'}
+    post:
+      tags: [售前咨询]
+      summary: 回复咨询（staff）。买家没有未读时通知买家
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody: {$ref: '#/components/requestBodies/ConsultInput'}
+      responses:
+        '201': {description: 发出的消息, content: {application/json: {schema: {$ref: '#/components/schemas/BoostMessage'}}}}
   /console/tenants/{tid}/reviews:
     get:
       tags: [租户后台]
@@ -1999,7 +2040,25 @@ components:
             properties:
               content: {type: string, description: 最多 500 字；和图片至少有一个}
               images: {type: array, items: {type: string}, description: 最多 3 张，用途 evidence 上传}
+    ConsultInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [content]
+            properties:
+              content: {type: string, maxLength: 500}
   responses:
+    ConsultPage:
+      description: 一段咨询的概要和消息
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              consult: {$ref: '#/components/schemas/Consult'}
+              items: {type: array, items: {$ref: '#/components/schemas/BoostMessage'}}
     MessagePage:
       description: 订单消息
       content:
@@ -2153,6 +2212,18 @@ components:
               has_more: {type: boolean}
 
   schemas:
+    Consult:
+      type: object
+      properties:
+        id: {type: integer}
+        shop_id: {type: integer}
+        shop_slug: {type: string}
+        shop_name: {type: string}
+        shop_logo_url: {type: string}
+        buyer_name: {type: string, description: 只在商家列表里有}
+        last_preview: {type: string}
+        last_message_at: {type: string, format: date-time}
+        unread: {type: integer}
     BoostMessage:
       type: object
       properties:

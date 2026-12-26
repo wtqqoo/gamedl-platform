@@ -14,6 +14,7 @@ import WalletPage from './pages/tenant/Wallet'
 import NotifySettings from './pages/tenant/Notify'
 import TenantAuditLogs from './pages/tenant/AuditLogs'
 import Reviews from './pages/tenant/Reviews'
+import Consults from './pages/tenant/Consults'
 import AdminAuditLogs from './pages/admin/AuditLogs'
 import AdminLayout from './layouts/AdminLayout'
 import AdminDashboard from './pages/admin/Dashboard'
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="orders" element={<Orders />} />
           <Route path="items" element={<Items />} />
           <Route path="reviews" element={<Reviews />} />
+          <Route path="consults" element={<Consults />} />
           <Route path="shops" element={<Shops />} />
           <Route path="boosters" element={<Boosters />} />
           <Route path="payouts" element={<Payouts />} />
