@@ -111,6 +111,10 @@ test('陪玩下单到完成', async ({ browser }) => {
   await expect(drawer).toContainText('订单消息')
   await expect(drawer).toContainText('8 点在游戏里加你')
   await expect(drawer).toContainText('我游戏 ID 是 小李')
+  // 陪玩订单在后台也叫陪玩师，不叫打手
+  await expect(drawer).toContainText('陪玩师接单')
+  await expect(drawer).toContainText('陪玩结束')
+  await expect(drawer).not.toContainText('打手')
   await drawer.getByPlaceholder('以店铺身份回复').fill('玩得开心的话记得给个好评')
   await drawer.getByRole('button', { name: '发 送' }).click()
   await expect(drawer.locator('.order-msg').last()).toContainText('店铺 ·')
