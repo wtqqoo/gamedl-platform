@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"gameplatform/internal/ops"
 )
 
 func TestLimitBody(t *testing.T) {
@@ -89,5 +91,36 @@ func TestSubkey(t *testing.T) {
 	a, b := subkey("s3cr3t", "wechatmp-state"), subkey("s3cr3t", "local-upload")
 	if a == b || len(a) != 64 || a == "s3cr3t" {
 		t.Fatalf("subkeys %s %s", a, b)
+	}
+}
+
+func TestRequestID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(accessLog(&ops.ErrorCounter{}), gin.Recovery())
+	r.GET("/boom", func(*gin.Context) { panic("boom") })
+	get := func(given string) string {
+		req := httptest.NewRequest(http.MethodGet, "/boom", nil)
+		if given != "" {
+			req.Header.Set("X-Request-Id", given)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("code %d", w.Code)
+		}
+		return w.Header().Get("X-Request-Id")
+	}
+	a, b := get(""), get("")
+	if len(a) != 8 || a == b {
+		t.Fatalf("generated ids: %q %q", a, b)
+	}
+	if id := get("caddy-1234abcd"); id != "caddy-1234abcd" {
+		t.Fatalf("upstream id not kept: %q", id)
+	}
+	for _, bad := range []string{"short", "has space 12345", "line\nbreak12", strings.Repeat("a", 65)} {
+		if id := get(bad); id == bad || len(id) != 8 {
+			t.Fatalf("bad upstream id %q kept or malformed: %q", bad, id)
+		}
 	}
 }

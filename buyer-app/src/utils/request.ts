@@ -22,16 +22,22 @@ interface Options {
 }
 
 function raw(path: string, method: Method, data: unknown, token: string) {
-  return new Promise<{ status: number; body: any }>((resolve, reject) => {
+  return new Promise<{ status: number; body: any; rid: string }>((resolve, reject) => {
     uni.request({
       url: API_BASE + path,
       method,
       data: data as any,
       header: token ? { Authorization: 'Bearer ' + token } : {},
-      success: (res) => resolve({ status: res.statusCode, body: res.data }),
+      success: (res) => resolve({ status: res.statusCode, body: res.data, rid: requestId(res.header) }),
       fail: () => reject(new ApiError(0, '网络连接失败，请稍后再试')),
     })
   })
+}
+
+// 后端给每个请求的编号（响应头 X-Request-Id）。小程序和 App 里头名的大小写不固定，两种都找。
+function requestId(header: any): string {
+  if (!header || typeof header !== 'object') return ''
+  return String(header['X-Request-Id'] || header['x-request-id'] || '')
 }
 
 // 同一时间只发一个刷新请求：刷新令牌只能用一次，并发刷新会把彼此作废。
@@ -72,7 +78,9 @@ export async function request<T = any>(path: string, opts: Options = {}): Promis
     throw new ApiError(401, '请先登录')
   }
   const body = r.body && typeof r.body === 'object' ? r.body : {}
-  const msg = body.error ? String(body.error) : '出错了，请稍后再试'
+  let msg = body.error ? String(body.error) : '出错了，请稍后再试'
+  // 服务器出错时带上编号，用户截图反馈后能在日志里直接找到这次请求
+  if (r.status >= 500 && r.rid) msg += `（编号 ${r.rid}）`
   throw new ApiError(r.status, msg, body.code ? String(body.code) : '')
 }
 
