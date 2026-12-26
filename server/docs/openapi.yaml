@@ -769,7 +769,7 @@ paths:
         '200': {$ref: '#/components/responses/MessagePage'}
     post:
       tags: [代练-买家]
-      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条
+      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条；同一笔订单一分钟最多发 20 条
       parameters: [{$ref: '#/components/parameters/ID'}]
       requestBody: {$ref: '#/components/requestBodies/MessageInput'}
       responses:
@@ -839,7 +839,7 @@ paths:
         '200': {$ref: '#/components/responses/MessagePage'}
     post:
       tags: [代练-打手]
-      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条
+      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条；同一笔订单一分钟最多发 20 条
       parameters: [{$ref: '#/components/parameters/ID'}]
       requestBody: {$ref: '#/components/requestBodies/MessageInput'}
       responses:
@@ -1399,7 +1399,7 @@ paths:
         '200': {$ref: '#/components/responses/MessagePage'}
     post:
       tags: [租户后台]
-      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条
+      summary: 发一条订单消息（付款后到订单结束后 7 天内）。同一个人 10 分钟内连发只通知第一条；同一笔订单一分钟最多发 20 条
       parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
       requestBody: {$ref: '#/components/requestBodies/MessageInput'}
       responses:

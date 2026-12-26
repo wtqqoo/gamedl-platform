@@ -27,8 +27,10 @@ const (
 	MsgBooster = "booster"
 	MsgShop    = "shop"
 
-	msgWindow   = 7 * 24 * time.Hour
-	msgQuiet    = 10 * time.Minute
+	msgWindow = 7 * 24 * time.Hour
+	msgQuiet  = 10 * time.Minute
+	// msgBurst：同一个人在同一笔订单里一分钟最多发这么多条，防止刷屏
+	msgBurst    = 20
 	msgPageSize = 100
 )
 
@@ -147,6 +149,14 @@ func (s *Service) SendMessage(ctx context.Context, role string, userID, tenantID
 		images = string(b)
 	}
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		var lastMinute int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM boost_messages WHERE order_id = ? AND sender_id = ? AND created_at > ?`,
+			o.ID, userID, now.Add(-time.Minute)).Scan(&lastMinute); err != nil {
+			return err
+		}
+		if lastMinute >= msgBurst {
+			return errMsgTooFast
+		}
 		var recent bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM boost_messages WHERE order_id = ? AND sender_id = ? AND created_at > ?)`,
 			o.ID, userID, now.Add(-msgQuiet)).Scan(&recent); err != nil {
@@ -169,6 +179,8 @@ func (s *Service) SendMessage(ctx context.Context, role string, userID, tenantID
 	}
 	return msg, nil
 }
+
+var errMsgTooFast = invalid("发得太快了，歇一会儿再发")
 
 func (s *Service) notifyMessage(ctx context.Context, tx *sql.Tx, o Order, role string, userID uint64, in MessageInput) error {
 	var booster uint64

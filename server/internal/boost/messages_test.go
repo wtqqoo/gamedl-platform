@@ -127,3 +127,20 @@ func TestMessages(t *testing.T) {
 		t.Fatalf("closed: %v", m)
 	}
 }
+
+// 同一个人在同一笔订单里一分钟最多发 20 条；别人不受影响，过一分钟又能发
+func TestMessageBurst(t *testing.T) {
+	h := setup(t, 0)
+	h.boosters()
+	oid := h.paidOrder("buyer", h.item(), "白银", "黄金")
+	path := me(oid, "/messages")
+	for i := 0; i < 20; i++ {
+		h.must(201, "buyer", "POST", path, map[string]any{"content": fmt.Sprintf("第 %d 条", i+1)})
+	}
+	if m := h.must(400, "buyer", "POST", path, map[string]any{"content": "第 21 条"}); !strings.Contains(m["error"].(string), "发得太快了") {
+		t.Fatalf("burst error = %v", m)
+	}
+	h.must(201, "ownerA", "POST", h.conA(fmt.Sprintf("/boost-orders/%d/messages", oid)), map[string]any{"content": "收到"})
+	h.skew.Store(int64(61 * time.Second))
+	h.must(201, "buyer", "POST", path, map[string]any{"content": "第 21 条"})
+}
