@@ -37,10 +37,26 @@ export async function returnRental(id: number) {
   }
 }
 
+// 取消原因写进订单记录，商家能看到，用来改进
+const CANCEL_REASONS = ['等太久没人接', '信息填错了，要重新下', '不想要了', '找到别家了']
+
+function pickReason() {
+  return new Promise<string | null>((resolve) => {
+    uni.showActionSheet({
+      title: '为什么取消？',
+      itemList: [...CANCEL_REASONS, '其他原因'],
+      success: (r) => resolve(CANCEL_REASONS[r.tapIndex] ?? ''),
+      fail: () => resolve(null), // 点了取消：不取消订单
+    })
+  })
+}
+
 export async function cancelOrder(id: number) {
+  const reason = await pickReason()
+  if (reason === null) return false
   if (!(await ask('取消订单', '还没有打手接单，取消后全额退款。', '取消订单'))) return false
   try {
-    await api.cancel(id)
+    await api.cancel(id, reason)
     uni.showToast({ title: '已取消，退款已原路退回', icon: 'none' })
     return true
   } catch (e) {

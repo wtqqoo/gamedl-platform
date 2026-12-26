@@ -34,7 +34,7 @@ import (
 //	GET  /market/shops/:slug/reviews?before_id=&limit=  店铺的评价（第一页带评分汇总）
 //	GET  /market/shop-ratings?ids=1,2,3              批量取店铺评分
 //	GET  /market/shops/:slug/companions              店铺公开了主页的陪玩师（见 companions.go）
-//	POST /me/boost-orders/:id/cancel                 接单前取消，全额退款
+//	POST /me/boost-orders/:id/cancel {reason}        接单前取消，全额退款
 //	GET  /me/boost-orders/:id/account                租号租期内、卖号确认收货前查看账号密码（每次查看都会记录）
 //	POST /me/boost-orders/:id/return                 租号：提前归还
 //	GET  /me/boost-orders/:id/messages?after=        订单消息（见 messages.go；after 之后的，用来轮询）
@@ -538,8 +538,16 @@ func (m *Module) handleDispute(c *gin.Context) {
 }
 
 func (m *Module) handleCancel(c *gin.Context) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	// 请求体可以不带（老版本 App）
+	if c.Request.ContentLength != 0 && c.ShouldBindJSON(&req) != nil {
+		writeErr(c, invalid("请求格式不正确"))
+		return
+	}
 	if id, ok := idParam(c); ok {
-		o, err := m.Service().Cancel(c.Request.Context(), uid(c), id)
+		o, err := m.Service().Cancel(c.Request.Context(), uid(c), id, req.Reason)
 		writeOrder(c, o, err)
 	}
 }

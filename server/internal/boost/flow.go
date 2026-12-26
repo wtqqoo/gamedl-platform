@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"common/payment"
+	"gameplatform/internal/contact"
 	"gameplatform/internal/market"
 	"gameplatform/internal/media"
 )
@@ -366,8 +367,18 @@ func (s *Service) Dispute(ctx context.Context, buyerID, id uint64, ev Evidence) 
 }
 
 // Cancel 买家在没人接单前取消，全额退款。
-func (s *Service) Cancel(ctx context.Context, buyerID, id uint64) (Order, error) {
-	return s.refund(ctx, id, Actor{UserID: buyerID, Role: "buyer"}, 0, Evidence{Note: "买家在接单前取消"}, buyerOwns(buyerID, StatusWaiting))
+// reason 是买家选的取消原因（可以为空），写进订单记录给商家看；联系方式会被打码。
+func (s *Service) Cancel(ctx context.Context, buyerID, id uint64, reason string) (Order, error) {
+	reason = strings.TrimSpace(reason)
+	if utf8.RuneCountInString(reason) > 50 {
+		return Order{}, invalid("取消原因最多 50 个字")
+	}
+	note := "买家在接单前取消"
+	if reason != "" {
+		reason, _ = contact.Mask(reason)
+		note += "：" + reason
+	}
+	return s.refund(ctx, id, Actor{UserID: buyerID, Role: "buyer"}, 0, Evidence{Note: note}, buyerOwns(buyerID, StatusWaiting))
 }
 
 // ---------- 退款和裁定 ----------
