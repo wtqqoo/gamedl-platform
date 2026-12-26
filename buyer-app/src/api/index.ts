@@ -252,7 +252,7 @@ export interface Prepay {
   prepay: { channel: string; params: Record<string, any> }
 }
 
-export type CodePurpose = 'login' | 'delete_account'
+export type CodePurpose = 'login' | 'delete_account' | 'bind_phone'
 
 // 订单消息
 export type MsgRole = 'buyer' | 'booster'
@@ -304,6 +304,12 @@ export const api = {
   passwordLogin: (username: string, password: string) =>
     request<Tokens>('/auth/login', { method: 'POST', data: { username, password }, auth: false }),
   logout: (refresh_token: string) => request<void>('/auth/logout', { method: 'POST', data: { refresh_token }, auth: false }),
+  // 改密码和退出所有设备都会让这台设备的登录也失效
+  changePassword: (old_password: string, new_password: string) =>
+    request<void>('/auth/password', { method: 'POST', data: { old_password, new_password } }),
+  logoutAll: () => request<void>('/auth/logout-all', { method: 'POST', data: {} }),
+  // 换绑手机号：验证码发到新手机号（用途 bind_phone）
+  bindPhone: (phone: string, code: string) => request<User>('/auth/contact', { method: 'POST', data: { kind: 'phone', value: phone, code } }),
   me: () => request<User>('/me'),
   myTenants: () => request<{ memberships: Membership[]; booster: Booster | null }>('/me/tenants'),
   uploadForm: (purpose: 'evidence' | 'shop', content_type: string) =>

@@ -62,6 +62,12 @@
       }
     },
     {
+      "path": "pages/account/security",
+      "style": {
+        "navigationBarTitleText": "账号与安全"
+      }
+    },
+    {
       "path": "pages/account/delete",
       "style": {
         "navigationBarTitleText": "注销账号"

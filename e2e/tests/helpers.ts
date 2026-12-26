@@ -44,6 +44,11 @@ export function apiLogin(phone: string, password: string) {
   return s
 }
 
+// 改过密码或退出所有设备后，共用的登录已经失效：忘掉它，下次用到时重新登录
+export function forgetLogin(phone: string) {
+  sessions.delete(phone)
+}
+
 // 买家网页（uni-app）把登录信息存在 localStorage 的 buyer.auth，格式是 uni.setStorageSync 的包装
 export async function buyerAppAs(browser: Browser, phone: string): Promise<BrowserContext> {
   const t = await apiLogin(phone, PASSWORD)
