@@ -10,6 +10,10 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
+/* 表头不折行：“金额”“打手”这种两个字的表头在窄列里会被拆成一字一行 */
+.ant-table-thead > tr > th {
+  white-space: nowrap;
+}
 
 /* 手机上侧栏收起成左上角的按钮，顶栏给它让位置 */
 @media (max-width: 767px) {
