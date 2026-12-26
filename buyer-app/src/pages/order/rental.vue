@@ -22,6 +22,7 @@
             <text class="tl b num" style="color: var(--a9)">¥{{ yuan(total) }}</text>
           </view>
 
+          <ItemGallery v-if="item.images?.length" :images="item.images" title="账号截图" />
           <view class="surface col" style="padding: 16px; gap: 16px">
             <view v-if="item.description" class="pickrow">
               <text class="t12 muted">账号</text>
@@ -92,6 +93,7 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
+import ItemGallery from '@/components/ItemGallery.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import { api, type BoostItem, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'

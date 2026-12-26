@@ -347,6 +347,7 @@ func (m *Module) handleCreateItem(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+	in.Uploader = uid(c)
 	it, err := m.Service().CreateItem(c.Request.Context(), market.TenantFrom(c), in)
 	if err != nil {
 		writeErr(c, err)
@@ -364,6 +365,7 @@ func (m *Module) handleUpdateItem(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+	in.Uploader = uid(c)
 	it, err := m.Service().UpdateItem(c.Request.Context(), market.TenantFrom(c), id, in)
 	if err != nil {
 		writeErr(c, err)

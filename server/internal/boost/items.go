@@ -11,6 +11,7 @@ import (
 
 	"gameplatform/internal/contact"
 	"gameplatform/internal/market"
+	"gameplatform/internal/media"
 )
 
 // Item 是商品。Kind 为 boost（代练）时按 StepPrices 计价：键是段位名，值是从该段位升到下一段位的价格（分）。
@@ -31,6 +32,7 @@ type Item struct {
 	Sold           bool             `json:"sold"`          // 账号买卖：已卖出（或有人正在买）
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
+	Images         []string         `json:"images"` // 商品图片，第一张是封面
 	StepPrices     map[string]int64 `json:"step_prices"`
 	HoursPerStep   int              `json:"hours_per_step"`
 	RequireAccount bool             `json:"require_account"`
@@ -51,10 +53,13 @@ type ItemInput struct {
 	Account        *Credential      `json:"account"`
 	Title          string           `json:"title"`
 	Description    string           `json:"description"`
+	Images         []string         `json:"images"` // 最多 9 张，新加的图要是本人上传的（复制本店其他商品的图也行）
 	StepPrices     map[string]int64 `json:"step_prices"`
 	HoursPerStep   int              `json:"hours_per_step"`
 	RequireAccount bool             `json:"require_account"`
 	Active         bool             `json:"active"`
+
+	Uploader uint64 `json:"-"` // 操作人，用来校验图片是谁上传的
 }
 
 // maxStepCents 是单段价格上限（1 万元），防止误填。
@@ -112,20 +117,24 @@ const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_h
  EXISTS (SELECT 1 FROM rental_accounts ra WHERE ra.item_id = boost_items.id),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding')),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status = 'completed'),
- title, description, step_prices, hours_per_step, require_account, active, created_at`
+ title, description, step_prices, hours_per_step, require_account, active, created_at, images`
 
 func scanItem(r interface{ Scan(...any) error }) (Item, error) { return scanItemWith(r) }
 
 // scanItemWith 扫描 itemCols，extra 接在后面额外选的列。
 func scanItemWith(r interface{ Scan(...any) error }, extra ...any) (Item, error) {
 	var it Item
-	var prices []byte
+	var prices, images []byte
 	var busy, done bool
 	err := r.Scan(append([]any{&it.ID, &it.TenantID, &it.ShopID, &it.GameID, &it.Kind, &it.HourPriceCents, &it.MinHours, &it.MaxHours, &it.DepositCents,
 		&it.PriceCents, &it.HasAccount, &busy, &done,
-		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt}, extra...)...)
+		&it.Title, &it.Description, &prices, &it.HoursPerStep, &it.RequireAccount, &it.Active, &it.CreatedAt, &images}, extra...)...)
 	if err == nil {
 		err = json.Unmarshal(prices, &it.StepPrices)
+	}
+	it.Images = []string{}
+	if err == nil && len(images) > 0 {
+		err = json.Unmarshal(images, &it.Images)
 	}
 	it.Rented = it.Kind == KindRental && busy
 	it.Sold = it.Kind == KindSale && (busy || done)
@@ -157,15 +166,19 @@ func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput)
 	if err := in.validate(sg.Game, in.Kind); err != nil {
 		return Item{}, err
 	}
+	if err := s.checkItemImages(ctx, tenantID, nil, in); err != nil {
+		return Item{}, err
+	}
 	prices, _ := json.Marshal(in.StepPrices)
+	images := imagesJSON(in.Images)
 	now := s.m.now()
 	var id int64
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO boost_items (tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents, title, description,
+			`INSERT INTO boost_items (tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents, title, description, images,
 			   step_prices, hours_per_step, require_account, active, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			tenantID, in.ShopID, in.GameID, in.Kind, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.PriceCents, in.Title, in.Description,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			tenantID, in.ShopID, in.GameID, in.Kind, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.PriceCents, in.Title, in.Description, images,
 			prices, in.HoursPerStep, in.RequireAccount, in.Active, now, now)
 		if err != nil {
 			return err
@@ -180,6 +193,36 @@ func (s *Service) CreateItem(ctx context.Context, tenantID uint64, in ItemInput)
 		return Item{}, mapErr(err)
 	}
 	return s.TenantItem(ctx, tenantID, uint64(id))
+}
+
+// checkItemImages 校验商品图片：最多 9 张；不在 keep（商品原有的图）里的新图，要么是操作人自己上传的，
+// 要么已经用在本店别的商品上（复制商品时带过来的图）。
+func (s *Service) checkItemImages(ctx context.Context, tenantID uint64, keep []string, in ItemInput) error {
+	if len(in.Images) > 9 {
+		return invalid("商品图片最多 9 张")
+	}
+	for _, u := range in.Images {
+		if slices.Contains(keep, u) || s.m.cfg.Media.CheckImages(in.Uploader, media.PurposeShop, []string{u}) == nil {
+			continue
+		}
+		var used bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM boost_items WHERE tenant_id = ? AND JSON_CONTAINS(images, JSON_QUOTE(?)))`,
+			tenantID, u).Scan(&used); err != nil {
+			return err
+		}
+		if !used {
+			return invalid("商品图片需要通过上传接口上传")
+		}
+	}
+	return nil
+}
+
+func imagesJSON(images []string) any {
+	if len(images) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(images)
+	return string(b)
 }
 
 // UpdateItem 修改商品。已下的订单用的是下单时的快照，不受影响。
@@ -201,14 +244,17 @@ func (s *Service) UpdateItem(ctx context.Context, tenantID, itemID uint64, in It
 	if it.Sold {
 		return Item{}, invalid("账号已经卖出，不能再修改")
 	}
+	if err := s.checkItemImages(ctx, tenantID, it.Images, in); err != nil {
+		return Item{}, err
+	}
 	prices, _ := json.Marshal(in.StepPrices)
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.m.now()
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE boost_items SET title = ?, description = ?, step_prices = ?, hour_price_cents = ?, min_hours = ?, max_hours = ?, deposit_cents = ?, price_cents = ?,
+			`UPDATE boost_items SET title = ?, description = ?, images = ?, step_prices = ?, hour_price_cents = ?, min_hours = ?, max_hours = ?, deposit_cents = ?, price_cents = ?,
 			   hours_per_step = ?, require_account = ?, active = ?, updated_at = ?
 			 WHERE id = ? AND tenant_id = ?`,
-			in.Title, in.Description, prices, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.PriceCents,
+			in.Title, in.Description, imagesJSON(in.Images), prices, in.HourPriceCents, in.MinHours, in.MaxHours, in.DepositCents, in.PriceCents,
 			in.HoursPerStep, in.RequireAccount, in.Active, now, itemID, tenantID); err != nil {
 			return err
 		}

@@ -1985,6 +1985,7 @@ components:
               account: {$ref: '#/components/schemas/Credential', description: 租号、卖号的账号密码，发布时必填，修改时不传表示不改}
               title: {type: string}
               description: {type: string}
+              images: {type: array, maxItems: 9, items: {type: string}, description: 商品图片，第一张是封面；新加的图要用 purpose=shop 上传，或是本店别的商品已经用过的图}
               step_prices: {$ref: '#/components/schemas/StepPrices'}
               hours_per_step: {type: integer}
               require_account: {type: boolean}
@@ -2411,6 +2412,7 @@ components:
         sold: {type: boolean, description: 卖号已卖出或正在交易中（店铺列表不再显示）}
         title: {type: string}
         description: {type: string}
+        images: {type: array, items: {type: string}, description: 商品图片，第一张是封面，没有时是空数组}
         step_prices: {$ref: '#/components/schemas/StepPrices'}
         hours_per_step: {type: integer}
         require_account: {type: boolean}

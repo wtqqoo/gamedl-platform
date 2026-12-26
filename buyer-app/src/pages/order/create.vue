@@ -24,6 +24,7 @@
             <text class="tx b">{{ ranks[to] }}</text>
           </view>
 
+          <ItemGallery v-if="item.images?.length" :images="item.images" title="图片" />
           <view class="surface col" style="padding: 16px; gap: 16px">
             <view v-if="servers.length" class="pickrow">
               <text class="t12 muted">区服</text>
@@ -129,6 +130,7 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
+import ItemGallery from '@/components/ItemGallery.vue'
 import ShopAvatar from '@/components/ShopAvatar.vue'
 import { api, type BoostItem, type Game, type Shop } from '@/api'
 import { yuan } from '@/utils/format'
