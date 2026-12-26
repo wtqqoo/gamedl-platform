@@ -31,6 +31,7 @@ test('买号下单到确认收货', async ({ browser }) => {
   await visible(buyer, '.btn', '查看账号密码').click()
   await expect(buyer.getByText('qq_demo_sale')).toBeVisible()
   await expect(buyer.getByText('登录后到安全中心换绑手机')).toBeVisible()
+  await expect(buyer.locator('#chat:visible')).toContainText('和店铺沟通') // 买号没有打手
   await shot(buyer, 'detail-sale-account')
 
   // ---------- 店主看到订单和已售出 ----------
