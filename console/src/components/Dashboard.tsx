@@ -73,7 +73,7 @@ export function DashboardHeader({ title, data, days, setDays }: { title: string;
 export function Kpi({ title, value, sub, loading }: { title: string; value: string; sub?: string; loading: boolean }) {
   return (
     <Col xs={12} md={8} xl={4}>
-      <Card loading={loading} size="small" styles={{ body: { padding: 16 } }}>
+      <Card loading={loading} size="small" style={{ height: '100%' }} styles={{ body: { padding: 16 } }}>
         <Statistic title={title} value={value} />
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {sub || ' '}
