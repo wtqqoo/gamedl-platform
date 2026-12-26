@@ -732,6 +732,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Credential'}
+  /me/boost-orders/{id}/extend/accept:
+    post:
+      tags: [代练-买家]
+      summary: 同意延期申请，截止时间和承诺时长加上申请的小时数
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+        '400': {description: 没有待处理的延期申请}
+  /me/boost-orders/{id}/extend/decline:
+    post:
+      tags: [代练-买家]
+      summary: 拒绝延期申请，截止时间不变
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+        '400': {description: 没有待处理的延期申请}
   /me/boost-orders/{id}/return:
     post:
       tags: [代练-买家]
@@ -822,6 +838,23 @@ paths:
                   settled_cents: {type: integer}
                   orders: {type: array, items: {$ref: '#/components/schemas/EarningOrder'}}
                   settlements: {type: array, items: {$ref: '#/components/schemas/BoosterSettlement'}}
+  /booster/orders/{id}/extend:
+    post:
+      tags: [代练-打手]
+      summary: 申请延长完成时间（进行中的代练、陪玩单），买家同意后生效。再申请会覆盖上一条待处理的
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours, reason]
+              properties:
+                hours: {type: integer, minimum: 1, maximum: 72}
+                reason: {type: string, maxLength: 100, description: 买家会看到}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
   /booster/orders/{id}/deliver:
     post:
       tags: [代练-打手]
@@ -1233,6 +1266,23 @@ paths:
               required: [booster_id]
               properties:
                 booster_id: {type: integer}
+      responses:
+        '200': {$ref: '#/components/responses/BoostOrder'}
+  /console/tenants/{tid}/boost-orders/{id}/extend:
+    post:
+      tags: [租户后台]
+      summary: 店铺申请延长完成时间（staff），买家同意后生效
+      parameters: [{$ref: '#/components/parameters/TID'}, {$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours, reason]
+              properties:
+                hours: {type: integer, minimum: 1, maximum: 72}
+                reason: {type: string, maxLength: 100, description: 买家会看到}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
   /console/tenants/{tid}/boost-orders/{id}/refund:
@@ -2114,6 +2164,15 @@ components:
                 properties:
                   events: {type: array, items: {$ref: '#/components/schemas/BoostEvent'}}
                   review: {$ref: '#/components/schemas/Review'}
+                  extend:
+                    type: object
+                    nullable: true
+                    description: 待买家处理的延期申请（只在进行中时有）
+                    properties:
+                      hours: {type: integer}
+                      reason: {type: string}
+                      role: {type: string, enum: [booster, tenant]}
+                      created_at: {type: string, format: date-time}
     ReviewPage:
       description: 一页评价
       content:

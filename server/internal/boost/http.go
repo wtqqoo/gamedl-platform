@@ -104,6 +104,8 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	r.POST("/me/boost-orders/:id/cancel", auth, m.handleCancel)
 	r.GET("/me/boost-orders/:id/account", auth, m.handleRentalAccount)
 	r.POST("/me/boost-orders/:id/return", auth, m.handleReturn)
+	r.POST("/me/boost-orders/:id/extend/accept", auth, m.extendAnswer(true))
+	r.POST("/me/boost-orders/:id/extend/decline", auth, m.extendAnswer(false))
 	r.POST("/me/boost-orders/:id/review", auth, m.handleCreateReview)
 	r.GET("/market/shops/:slug/reviews", m.handleShopReviews)
 	r.GET("/market/shop-ratings", m.handleShopRatings)
@@ -123,6 +125,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.POST("/orders/:id/progress", m.handleProgress)
 	bg.POST("/orders/:id/start", m.handleStart)
 	bg.POST("/orders/:id/deliver", m.handleDeliver)
+	bg.POST("/orders/:id/extend", m.handleBoosterExtend)
 	bg.GET("/orders/:id/messages", m.messagesHandler(MsgBooster))
 	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
 	bg.GET("/earnings", m.handleMyEarnings)
@@ -139,6 +142,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	con.GET("/dashboard", admin, m.handleTenantDashboard)
 	con.GET("/export", admin, m.handleTenantExport)
 	con.POST("/boost-orders/:id/assign", admin, m.handleAssign)
+	con.POST("/boost-orders/:id/extend", staff, m.handleTenantExtend)
 	con.POST("/boost-orders/:id/refund", admin, m.handleTenantRefund)
 	con.POST("/boost-orders/:id/release-deposit", admin, m.handleReleaseDeposit)
 	con.POST("/boost-orders/:id/claim-deposit", admin, m.handleClaimDeposit)
@@ -452,8 +456,9 @@ func (m *Module) handleClaimDeposit(c *gin.Context) {
 // orderDetail 是订单详情加操作记录。
 type orderDetail struct {
 	Order
-	Events []Event `json:"events"`
-	Review *Review `json:"review"` // 买家的评价，没评价时为 null
+	Events []Event        `json:"events"`
+	Review *Review        `json:"review"` // 买家的评价，没评价时为 null
+	Extend *ExtendRequest `json:"extend"` // 待买家处理的延期申请，没有时为 null
 }
 
 func (m *Module) writeDetail(c *gin.Context, o Order, err error) {
@@ -471,7 +476,12 @@ func (m *Module) writeDetail(c *gin.Context, o Order, err error) {
 		writeErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, orderDetail{Order: o, Events: evs, Review: rv})
+	ext, err := m.Service().pendingExtend(c.Request.Context(), o)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, orderDetail{Order: o, Events: evs, Review: rv, Extend: ext})
 }
 
 func writeOrder(c *gin.Context, o Order, err error) {
