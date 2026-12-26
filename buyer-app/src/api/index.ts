@@ -292,6 +292,9 @@ export interface ApplyInput {
   images: string[]
 }
 
+// 通知接口没有 has_more：取满一页就当还有
+const NOTICE_PAGE = 20
+
 export const api = {
   // 账号
   captcha: () => request<{ id: string; image: string }>('/auth/captcha', { auth: false }),
@@ -397,7 +400,11 @@ export const api = {
   mockConfirm: (no: string) => request<PayOrder>(`/pay/mock/${encodeURIComponent(no)}/confirm`, { method: 'POST', data: {} }),
 
   // 通知
-  notifications: () => request<{ items: Notification[] }>('/me/notifications?limit=50'),
+  // 倒序翻页：before 是上一页最后一条的 id；unread 只看未读
+  notifications: (before?: number, unread = false) =>
+    request<{ items: Notification[] | null }>(
+      `/me/notifications?limit=${NOTICE_PAGE}` + (before ? `&before_id=${before}` : '') + (unread ? '&unread=1' : ''),
+    ).then((r) => ({ items: r.items || [], has_more: (r.items || []).length === NOTICE_PAGE })),
   unreadCount: () => request<{ count: number }>('/me/notifications/unread-count'),
   markRead: (ids?: number[]) => request<void>('/me/notifications/read', { method: 'POST', data: ids ? { ids } : {} }),
 }

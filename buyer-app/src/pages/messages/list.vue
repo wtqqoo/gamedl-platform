@@ -8,13 +8,18 @@
         <text class="tx b">消息</text>
         <view v-if="hasUnread" class="btn small press" @tap="readAll">全部已读</view>
       </view>
+      <view v-if="auth.refresh" class="filters">
+        <view v-for="f in FILTERS" :key="f.key" class="pill press" :class="{ on: f.key === filter }" @tap="pick(f.key)">
+          {{ f.text }}<text v-if="f.key === 'unread' && unread" class="num" style="margin-left: 4px">{{ unread }}</text>
+        </view>
+      </view>
 
       <view v-if="!auth.refresh" class="empty col" style="align-items: center; gap: 16px">
         <text>登录后查看订单通知</text>
         <view class="btn dark-btn press" @tap="goLogin()">登录</view>
       </view>
-      <view v-else-if="loading" class="empty">加载中</view>
-      <view v-else-if="!items.length" class="empty">还没有消息</view>
+      <view v-else-if="list.loading.value" class="empty">加载中</view>
+      <view v-else-if="!items.length" class="empty">{{ filter === 'unread' ? '没有未读消息' : '还没有消息' }}</view>
       <view v-else class="surface col">
         <view v-for="(n, i) in items" :key="n.id" class="msg press" :class="{ 'hairline-top': i > 0 }" @tap="open(n)">
           <view class="msg-dot" :class="{ on: !n.read_at }" />
@@ -27,44 +32,68 @@
           </view>
         </view>
       </view>
+      <view v-if="list.hasMore.value" class="more t12 muted press" @tap="list.more()">{{ list.loadingMore.value ? '加载中' : '加载更多' }}</view>
     </view>
   </AppShell>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '@/components/AppShell.vue'
 import { api, type Notification } from '@/api'
 import { auth } from '@/utils/auth'
 import { dateTime, eventNote } from '@/utils/format'
 import { go, goLogin } from '@/utils/nav'
+import { usePaged } from '@/utils/paged'
 import { toastError } from '@/utils/request'
 
-const items = ref<Notification[]>([])
-const loading = ref(true)
-const hasUnread = computed(() => items.value.some((n) => !n.read_at))
+const FILTERS = [
+  { key: 'all', text: '全部' },
+  { key: 'unread', text: '未读' },
+] as const
+const filter = ref<'all' | 'unread'>('all')
+const list = usePaged((before?: number) => api.notifications(before, filter.value === 'unread'))
+const items = list.items
+// 未读总数以后端为准（列表只取了一页）
+const unread = ref(0)
+const hasUnread = computed(() => unread.value > 0 || items.value.some((n) => !n.read_at))
+
+function refreshUnread() {
+  api
+    .unreadCount()
+    .then((r) => (unread.value = r.count))
+    .catch(() => {})
+}
 
 async function load() {
   if (!auth.refresh) {
-    loading.value = false
+    list.loading.value = false
     return
   }
-  try {
-    items.value = (await api.notifications()).items || []
-  } catch (e) {
-    toastError(e)
-  } finally {
-    loading.value = false
-  }
+  refreshUnread()
+  await list.reload()
 }
 onShow(load)
+onReachBottom(() => list.more())
+onPullDownRefresh(async () => {
+  await load()
+  uni.stopPullDownRefresh()
+})
+
+function pick(key: 'all' | 'unread') {
+  if (filter.value === key) return
+  filter.value = key
+  list.loading.value = true
+  list.reload()
+}
 
 async function readAll() {
   try {
     await api.markRead()
     const now = new Date().toISOString()
     items.value = items.value.map((n) => ({ ...n, read_at: n.read_at || now }))
+    unread.value = 0
   } catch (e) {
     toastError(e)
   }
@@ -73,6 +102,7 @@ async function readAll() {
 function open(n: Notification) {
   if (!n.read_at) {
     n.read_at = new Date().toISOString()
+    unread.value = Math.max(0, unread.value - 1)
     api.markRead([n.id]).catch(() => {})
   }
   if (n.ref_type === 'boost_order' && n.ref_id) go('/pages/orders/detail?id=' + n.ref_id)
@@ -84,6 +114,14 @@ function open(n: Notification) {
 <style lang="scss" scoped>
 .page-title {
   display: none;
+}
+.filters {
+  display: flex;
+  gap: 8px;
+}
+.more {
+  text-align: center;
+  padding: 16px 0;
 }
 .msg {
   padding: 16px;
