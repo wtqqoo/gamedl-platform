@@ -36,7 +36,7 @@ export default function OrderInfo({
                 ? { label: '自动确认收货', children: fullTime(o.auto_accept_at) || '付款后 72 小时' }
                 : { label: '承诺时长', children: `${o.promised_hours} 小时` },
           ...(o.deposit_claim_cents ? [{ label: '申请扣押金', children: yuan(o.deposit_claim_cents) }] : []),
-          ...(o.kind === 'rental' || o.kind === 'sale' ? [] : [{ label: '打手', children: o.booster_id ? boosterName || `#${o.booster_id}` : '未分配' }]),
+          ...(o.kind === 'rental' || o.kind === 'sale' ? [] : [{ label: o.kind === 'companion' ? '陪玩师' : '打手', children: o.booster_id ? boosterName || `#${o.booster_id}` : '未分配' }]),
           ...(o.designated_booster_id ? [{ label: '买家点名', children: o.designated_nickname }] : []),
           { label: '抽佣', children: `${o.commission_bps / 100}%` },
           { label: '付款时间', children: fullTime(o.paid_at) },
@@ -60,7 +60,7 @@ export default function OrderInfo({
       {chat}
       <div>
         <Typography.Title level={5}>操作记录</Typography.Title>
-        <OrderTimeline events={o.events || []} />
+        <OrderTimeline events={o.events || []} kind={o.kind} />
       </div>
     </Flex>
   )
