@@ -754,6 +754,7 @@ paths:
               properties:
                 rating: {type: integer, minimum: 1, maximum: 5}
                 content: {type: string, maxLength: 500}
+                images: {type: array, maxItems: 4, items: {type: string}, description: 晒图，用途 evidence 上传后的地址}
       responses:
         '201':
           description: 评价
@@ -2499,6 +2500,7 @@ components:
         title: {type: string, description: 订单标题}
         rating: {type: integer, minimum: 1, maximum: 5}
         content: {type: string}
+        images: {type: array, items: {type: string}, description: 买家晒的图，没有时是空数组}
         reply: {type: string, description: 店铺回复，没回复时为空}
         replied_at: {type: string, format: date-time, nullable: true}
         buyer_name: {type: string, description: 打码后的买家名字}

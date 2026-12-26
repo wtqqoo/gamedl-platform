@@ -146,6 +146,7 @@ export interface Review {
   title: string
   rating: number
   content: string
+  images?: string[] // 买家晒的图
   reply: string
   replied_at: string | null
   buyer_name: string
@@ -350,8 +351,8 @@ export const api = {
   myOrders: (status?: readonly BoostStatus[], before?: number) => request<Page<BoostOrder>>('/me/boost-orders' + orderQuery(status, before)),
   myOrder: (id: number) => request<BoostOrderDetail>(`/me/boost-orders/${id}`),
   confirm: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/confirm`, { method: 'POST', data: {} }),
-  review: (id: number, rating: number, content: string) =>
-    request<Review>(`/me/boost-orders/${id}/review`, { method: 'POST', data: { rating, content } }),
+  review: (id: number, rating: number, content: string, images: string[] = []) =>
+    request<Review>(`/me/boost-orders/${id}/review`, { method: 'POST', data: { rating, content, images } }),
   shopReviews: (slug: string, before = 0) =>
     request<{ summary?: ReviewSummary; items: Review[]; has_more: boolean }>(
       `/market/shops/${encodeURIComponent(slug)}/reviews?limit=10` + (before ? `&before_id=${before}` : ''),

@@ -132,11 +132,11 @@ let wantReview = false // 从订单列表点“去评价”进来，加载完自
 // 订单完成后 30 天内、还没评价过可以评价
 const canReview = computed(() => !!o.value && canReviewOrder(o.value))
 
-async function submitReview(rating: number, content: string) {
+async function submitReview(rating: number, content: string, images: string[]) {
   if (!o.value) return
   reviewBusy.value = true
   try {
-    const r = await api.review(o.value.id, rating, content)
+    const r = await api.review(o.value.id, rating, content, images)
     reviewing.value = false
     if (r.content.includes(CONTACT_HIDDEN)) uni.showToast({ title: '感谢评价，联系方式已隐藏', icon: 'none', duration: 2500 })
     else uni.showToast({ title: '感谢评价', icon: 'success' })
