@@ -3,6 +3,7 @@ package boost
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -18,6 +19,7 @@ import (
 	"common/identity"
 	"gameplatform/internal/contact"
 	"gameplatform/internal/market"
+	"gameplatform/internal/media"
 	"gameplatform/internal/notify"
 )
 
@@ -29,6 +31,7 @@ const (
 	maxReviewRunes   = 500
 	maxReviewsPage   = 50
 	reviewOrderLimit = 20
+	maxReviewImages  = 4
 )
 
 var ErrReviewed = errors.New("boost: already reviewed")
@@ -43,6 +46,7 @@ type Review struct {
 	Title     string     `json:"title"` // 订单标题，例如“王者荣耀 代练 黄金→钻石”
 	Rating    int        `json:"rating"`
 	Content   string     `json:"content"`
+	Images    []string   `json:"images"` // 买家晒的图，最多 4 张
 	Reply     string     `json:"reply"`
 	RepliedAt *time.Time `json:"replied_at"`
 	BuyerName string     `json:"buyer_name"` // 打码后的买家名字
@@ -72,7 +76,7 @@ func maskName(name string) string {
 }
 
 // CreateReview 买家评价自己已完成的订单。
-func (s *Service) CreateReview(ctx context.Context, buyerID, orderID uint64, rating int, content string) (Review, error) {
+func (s *Service) CreateReview(ctx context.Context, buyerID, orderID uint64, rating int, content string, images []string) (Review, error) {
 	content = strings.TrimSpace(content)
 	content, _ = contact.Mask(content)
 	switch {
@@ -80,6 +84,21 @@ func (s *Service) CreateReview(ctx context.Context, buyerID, orderID uint64, rat
 		return Review{}, invalid("请选择 1 到 5 星")
 	case utf8.RuneCountInString(content) > maxReviewRunes:
 		return Review{}, invalid("评价最多 500 个字")
+	case len(images) > maxReviewImages:
+		return Review{}, invalid("最多晒 4 张图")
+	}
+	for _, u := range images {
+		if u == "" || len(u) > 512 {
+			return Review{}, invalid("图片地址不正确")
+		}
+	}
+	if err := s.m.cfg.Media.CheckImages(buyerID, media.PurposeEvidence, images); err != nil {
+		return Review{}, invalid("图片需要通过上传接口上传")
+	}
+	var imagesJSON any
+	if len(images) > 0 {
+		b, _ := json.Marshal(images)
+		imagesJSON = string(b)
 	}
 	var id uint64
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
@@ -102,8 +121,8 @@ func (s *Service) CreateReview(ctx context.Context, buyerID, orderID uint64, rat
 			return invalid("订单完成超过 30 天，不能再评价了")
 		}
 		now := s.m.now()
-		res, err := tx.ExecContext(ctx, `INSERT INTO boost_reviews (order_id, tenant_id, shop_id, item_id, buyer_id, kind, rating, content, created_at)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderID, tenantID, shopID, itemID, buyerID, kind, rating, content, now)
+		res, err := tx.ExecContext(ctx, `INSERT INTO boost_reviews (order_id, tenant_id, shop_id, item_id, buyer_id, kind, rating, content, images, created_at)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, orderID, tenantID, shopID, itemID, buyerID, kind, rating, content, imagesJSON, now)
 		if isDuplicate(err) {
 			return ErrReviewed
 		}
@@ -197,7 +216,43 @@ func scanReview(r interface{ Scan(...any) error }, withOrderNo bool) (Review, er
 }
 
 func (s *Service) getReview(ctx context.Context, where string, withOrderNo bool, args ...any) (Review, error) {
-	return scanReview(s.db.QueryRowContext(ctx, reviewSelect+where, args...), withOrderNo)
+	v, err := scanReview(s.db.QueryRowContext(ctx, reviewSelect+where, args...), withOrderNo)
+	if err != nil {
+		return v, err
+	}
+	list := []Review{v}
+	err = s.attachReviewImages(ctx, list)
+	return list[0], err
+}
+
+// attachReviewImages 补上评价的晒图（单独查，列表查询不用改）。没有图的是空数组。
+func (s *Service) attachReviewImages(ctx context.Context, list []Review) error {
+	if len(list) == 0 {
+		return nil
+	}
+	idx := make(map[uint64]int, len(list))
+	args := make([]any, 0, len(list))
+	for i := range list {
+		list[i].Images = []string{}
+		idx[list[i].ID] = i
+		args = append(args, list[i].ID)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, images FROM boost_reviews WHERE images IS NOT NULL AND id IN (?`+strings.Repeat(", ?", len(args)-1)+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uint64
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		if i, ok := idx[id]; ok {
+			_ = json.Unmarshal(raw, &list[i].Images)
+		}
+	}
+	return rows.Err()
 }
 
 // OrderReview 取订单的评价，没有时返回 nil。
@@ -233,7 +288,10 @@ func (s *Service) listReviews(ctx context.Context, col string, owner, beforeID u
 	if len(pg.Items) > limit {
 		pg.Items, pg.HasMore = pg.Items[:limit], true
 	}
-	return pg, rows.Err()
+	if err := rows.Err(); err != nil {
+		return ReviewPage{}, err
+	}
+	return pg, s.attachReviewImages(ctx, pg.Items)
 }
 
 // ShopReviews 是店铺页的评价列表（新的在前），第一页带评分汇总。
@@ -305,13 +363,14 @@ func (m *Module) handleCreateReview(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Rating  int    `json:"rating"`
-		Content string `json:"content"`
+		Rating  int      `json:"rating"`
+		Content string   `json:"content"`
+		Images  []string `json:"images"`
 	}
 	if !bind(c, &req) {
 		return
 	}
-	v, err := m.Service().CreateReview(c.Request.Context(), identity.PrincipalFrom(c).UserID, id, req.Rating, req.Content)
+	v, err := m.Service().CreateReview(c.Request.Context(), identity.PrincipalFrom(c).UserID, id, req.Rating, req.Content, req.Images)
 	if err != nil {
 		writeErr(c, err)
 		return

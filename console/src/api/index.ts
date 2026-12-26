@@ -156,6 +156,7 @@ export interface Review {
   title: string
   rating: number
   content: string
+  images?: string[] // 买家晒的图
   reply: string
   replied_at: string | null
   buyer_name: string

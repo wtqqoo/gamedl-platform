@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { App, Button, Card, Flex, Input, Modal, Rate, Table, Tag, Typography } from 'antd'
+import { App, Button, Card, Flex, Image, Input, Modal, Rate, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useTenant } from '../../layouts/TenantLayout'
 import type { Review } from '../../api'
@@ -24,6 +24,15 @@ export default function Reviews() {
       render: (_, r) => (
         <Flex vertical gap={4}>
           {r.content ? <span>{r.content}</span> : <Typography.Text type="secondary">没有写内容</Typography.Text>}
+          {!!r.images?.length && (
+            <Image.PreviewGroup>
+              <Flex gap={6}>
+                {r.images.map((u) => (
+                  <Image key={u} src={u} width={56} height={56} style={{ objectFit: 'cover', borderRadius: 6 }} />
+                ))}
+              </Flex>
+            </Image.PreviewGroup>
+          )}
           {r.reply && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               店铺回复：{r.reply}
