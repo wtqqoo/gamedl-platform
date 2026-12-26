@@ -12,7 +12,7 @@ var activeStatuses = []any{StatusWaiting, StatusInProgress, StatusDelivered, Sta
 
 const activeIn = `status IN (?, ?, ?, ?, ?)`
 
-// AccountDeletionCheck 有进行中的代练（作为买家或打手）时不能注销。由 identity.Config.DeleteAccountCheck 调用。
+// AccountDeletionCheck 有进行中的订单（代练、陪玩、租号、买号，作为买家或打手）时不能注销。由 identity.Config.DeleteAccountCheck 调用。
 func (m *Module) AccountDeletionCheck(ctx context.Context, tx *sql.Tx, u identity.User) error {
 	var asBuyer, asBooster int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM boost_orders WHERE buyer_id = ? AND `+activeIn,
@@ -20,14 +20,14 @@ func (m *Module) AccountDeletionCheck(ctx context.Context, tx *sql.Tx, u identit
 		return err
 	}
 	if asBuyer > 0 {
-		return identity.DeletionBlocked("你还有 %d 个进行中的代练订单，完成或退款后才能注销", asBuyer)
+		return identity.DeletionBlocked("你还有 %d 个进行中的订单，完成或退款后才能注销", asBuyer)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM boost_orders WHERE booster_id = (SELECT id FROM boosters WHERE user_id = ?) AND `+activeIn,
 		append([]any{u.ID}, activeStatuses...)...).Scan(&asBooster); err != nil {
 		return err
 	}
 	if asBooster > 0 {
-		return identity.DeletionBlocked("你作为打手还有 %d 个进行中的代练，交付并结束后才能注销", asBooster)
+		return identity.DeletionBlocked("你作为打手还有 %d 个进行中的订单，交付并结束后才能注销", asBooster)
 	}
 	return nil
 }
