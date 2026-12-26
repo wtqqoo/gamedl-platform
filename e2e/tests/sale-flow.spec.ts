@@ -61,5 +61,12 @@ test('买号下单到确认收货', async ({ browser }) => {
   await expect(visible(buyer, '.item', '王者荣耀星耀号出租')).toBeVisible()
   await expect(buyer.locator('.item', { hasText: '王者荣耀王者 50 星账号' })).toHaveCount(0)
 
+  // 我的订单里，买号卡片显示账号标题，不显示时长
+  await buyer.goto(`${BUYER_WEB}/pages/orders/list`)
+  const saleCard = visible(buyer, '.ocard', '王者荣耀买号')
+  await expect(saleCard).toContainText('王者荣耀王者 50 星账号')
+  await expect(saleCard).not.toContainText('小时')
+  await shot(buyer, 'orders-sale-card')
+
   for (const c of [buyerCtx, ownerCtx]) await c.close()
 })

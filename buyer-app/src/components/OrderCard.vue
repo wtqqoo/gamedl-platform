@@ -9,7 +9,8 @@
         <text class="t14 b ellipsis">{{ order.game_name }}{{ kindName(order.kind) }}</text>
         <view v-if="order.kind !== 'boost'" class="row t12 muted" style="gap: 6px">
           <text v-if="order.server">{{ order.server }}</text>
-          <text>{{ order.steps }} 小时</text>
+          <text v-if="order.kind === 'sale'" class="ellipsis">{{ saleTitle }}</text>
+          <text v-else>{{ order.steps }} 小时</text>
         </view>
         <view v-else class="row t12 muted" style="gap: 6px">
           <text v-if="order.server">{{ order.server }}</text>
@@ -36,6 +37,9 @@ import { kindName, remain, statusText, statusTone, yuan } from '@/utils/format'
 
 const props = defineProps<{ order: BoostOrder }>()
 const emit = defineEmits<{ open: [id: number] }>()
+
+// 买号订单的标题是“王者荣耀 买号：账号标题”，卡片上只显示账号标题；买号没有时长
+const saleTitle = computed(() => props.order.title.replace(/^.*?买号：/, ''))
 
 const hint = computed(() => {
   const o = props.order
