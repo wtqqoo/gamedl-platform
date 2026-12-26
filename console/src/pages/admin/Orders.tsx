@@ -78,6 +78,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
     ...(disputes ? [{ title: '申诉理由', ellipsis: true, render: (_: unknown, o: BoostOrder) => o.dispute_reason }] : []),
     {
       title: '操作',
+      fixed: 'right', // 表格横向滚动时操作按钮一直看得见
       render: (_, o) => (
         <Space size={4}>
           <Button type="link" size="small" onClick={() => open(o.id)}>
@@ -131,7 +132,7 @@ export default function AdminOrders({ disputes = false }: { disputes?: boolean }
           只看商家：{params.get('tenant') || `#${tenantId}`}
         </Tag>
       )}
-      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} />
+      <Table rowKey="id" columns={columns} dataSource={list.items} loading={list.loading} pagination={false} scroll={{ x: 'max-content' }} />
       <LoadMore list={list} />
 
       <Drawer
