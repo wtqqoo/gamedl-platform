@@ -62,6 +62,8 @@ docker compose logs -f server      # 看到 listening 就是起来了
 - 配置：在 `.env` 里填 `ALERT_WEBHOOK`，支持企业微信、钉钉、飞书的群机器人（在群设置里添加“自定义机器人”拿到 Webhook 地址）。
   钉钉和飞书机器人的安全设置选“自定义关键词”，填 **告警**。没配时告警只写在后端日志里（`docker compose logs server | grep "ops alert"`）。
 - 告警状态记在后端进程里，后端重启后仍存在的问题会再报一次。
+- 用户反馈“服务器内部错误（编号 a1b2c3d4）”时，按编号找那次请求：`docker compose logs server | grep -B3 a1b2c3d4`。
+  带编号的是访问日志那一行，出错的具体原因在它上面几行（同一时间、同一路径的 `internal error`）。
 - 商家自己的订单提醒（新订单、申诉、退款、完成）不用在这里配：店主在商家后台“消息提醒”页填自己群的机器人地址。服务器要能访问 `qyapi.weixin.qq.com`、`oapi.dingtalk.com`、`open.feishu.cn`（出站 HTTPS）。发送失败的消息会重试 5 次，后端日志里搜 `tenantpush`。
 
 ## 更新版本

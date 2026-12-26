@@ -74,7 +74,7 @@ async function raw(path: string, method: string, body: unknown, token: string) {
   } catch {
     data = null
   }
-  return { status: res.status, data }
+  return { status: res.status, data, rid: res.headers.get('X-Request-Id') || '' }
 }
 
 let refreshing: Promise<boolean> | null = null
@@ -109,7 +109,10 @@ export async function request<T = any>(path: string, opts: { method?: string; bo
   }
   if (r.status >= 200 && r.status < 300) return r.data as T
   if (r.status === 401 && useAuth) clearTokens()
-  throw new ApiError(r.status, r.data?.error ? String(r.data.error) : '出错了，请稍后再试')
+  let msg = r.data?.error ? String(r.data.error) : '出错了，请稍后再试'
+  // 服务器出错时带上编号（响应头 X-Request-Id），截图反馈后能在日志里直接找到这次请求
+  if (r.status >= 500 && r.rid) msg += `（编号 ${r.rid}）`
+  throw new ApiError(r.status, msg)
 }
 
 // download 取一个文件（例如 Excel 对账表）并让浏览器保存。出错时服务器返回 JSON，抛出里面的错误。
@@ -128,6 +131,8 @@ export async function download(path: string, fallbackName: string) {
     } catch {
       // 不是 JSON
     }
+    const rid = res.headers.get('X-Request-Id')
+    if (res.status >= 500 && rid) msg += `（编号 ${rid}）`
     if (res.status === 401) clearTokens()
     throw new ApiError(res.status, msg)
   }

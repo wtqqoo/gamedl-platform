@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
@@ -61,13 +62,15 @@ func limitBody() gin.HandlerFunc {
 func accessLog(errs *ops.ErrorCounter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
+		rid := requestID(c.GetHeader("X-Request-Id"))
+		c.Header("X-Request-Id", rid)
 		c.Next()
 		status := c.Writer.Status()
 		if status < 500 && c.Request.URL.Path == "/healthz" { // 容器每隔几秒查一次，不记日志
 			return
 		}
 		attrs := []any{"method", c.Request.Method, "path", c.Request.URL.Path, "status", status,
-			"ms", time.Since(start).Milliseconds(), "ip", c.ClientIP()}
+			"ms", time.Since(start).Milliseconds(), "ip", c.ClientIP(), "rid", rid}
 		if status >= 500 {
 			errs.Add()
 			slog.Error("http", attrs...)
@@ -75,6 +78,19 @@ func accessLog(errs *ops.ErrorCounter) gin.HandlerFunc {
 			slog.Info("http", attrs...)
 		}
 	}
+}
+
+// requestID 给每个请求一个编号，写进响应头 X-Request-Id 和访问日志。
+// 前端在“服务器内部错误”的提示后面带上这个编号，用户截图报错时，按编号在日志里就能找到那一行
+// （同一时间、同一路径的报错详情就在它上面一行）。
+// 上游（例如以后在 Caddy 前面再加一层）已经给了编号就沿用，但只接受字母、数字和横线，避免往日志里注入内容。
+func requestID(given string) string {
+	if n := len(given); n >= 8 && n <= 64 && strings.Trim(given, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-") == "" {
+		return given
+	}
+	b := make([]byte, 4)
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // subkey 从一个主密钥派生出不同用途的密钥，避免同一个密钥既签登录令牌又签别的东西。
