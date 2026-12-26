@@ -289,6 +289,9 @@ func (s *Service) ClaimDeposit(ctx context.Context, tenantID, id uint64, amount 
 
 // sweepRentals 是 Sweep 里租号的部分：到期自动收回；收回后商家超时未验号自动退押金；账号冲突的订单马上退款。
 func (s *Service) sweepRentals(ctx context.Context, now time.Time, res *SweepResult) error {
+	if _, err := s.remindRentalsEnding(ctx, now); err != nil {
+		return err
+	}
 	ids, err := s.ids(ctx, `SELECT id FROM boost_orders WHERE status = 'in_progress' AND kind = 'rental' AND deadline_at <= ? ORDER BY id LIMIT 200`, now)
 	if err != nil {
 		return err
