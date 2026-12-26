@@ -123,6 +123,7 @@ func (m *Module) RegisterRoutes(r gin.IRouter) {
 	bg.POST("/orders/:id/progress", m.handleProgress)
 	bg.POST("/orders/:id/start", m.handleStart)
 	bg.POST("/orders/:id/deliver", m.handleDeliver)
+	bg.POST("/orders/:id/release", m.handleRelease)
 	bg.GET("/orders/:id/messages", m.messagesHandler(MsgBooster))
 	bg.POST("/orders/:id/messages", m.sendHandler(MsgBooster))
 	bg.GET("/earnings", m.handleMyEarnings)

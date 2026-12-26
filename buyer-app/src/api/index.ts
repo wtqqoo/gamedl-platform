@@ -384,6 +384,7 @@ export const api = {
   setProfile: (data: { avatar_url: string; intro: string; listed: boolean }) =>
     request<Booster>('/booster/profile', { method: 'PUT', data }),
   start: (id: number) => request<BoostOrder>(`/booster/orders/${id}/start`, { method: 'POST', data: {} }),
+  release: (id: number, reason: string) => request<BoostOrder>(`/booster/orders/${id}/release`, { method: 'POST', data: { reason } }),
   deliver: (id: number, note: string, images: string[]) =>
     request<BoostOrder>(`/booster/orders/${id}/deliver`, { method: 'POST', data: { note, images } }),
 
