@@ -130,7 +130,7 @@ function Settings() {
     <Flex vertical gap={16}>
       <Card title="群机器人推送" loading={!s}>
         <Typography.Paragraph type="secondary">
-          有新订单、买家申诉、退款、订单完成时，自动发消息到你的企业微信、钉钉或飞书群。店里的人在群里就能看到，不用一直开着后台。
+          有新订单、买家申诉、退款、订单完成时，自动发消息到你的企业微信、钉钉或飞书群；每天早上 9 点还会发一条昨日经营日报（昨天没生意也没待办时不发）。店里的人在群里就能看到，不用一直开着后台。
         </Typography.Paragraph>
 
         {s?.configured && !editing && (
