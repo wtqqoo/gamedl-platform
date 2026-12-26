@@ -63,7 +63,10 @@
             <text class="t14 b" style="margin-bottom: 2px">订单信息</text>
             <view v-for="r in info" :key="r[0]" class="row between t14" style="gap: 16px; align-items: flex-start">
               <text class="muted" style="flex: none">{{ r[0] }}</text>
-              <text class="num" style="text-align: right; word-break: break-all">{{ r[1] }}</text>
+              <text class="num" style="text-align: right; word-break: break-all">
+                {{ r[1] }}
+                <text v-if="r[0] === '订单号'" class="accent press copy-no" @tap="copy(r[1])">复制</text>
+              </text>
             </view>
           </view>
           <view v-if="actions.length" class="desk-actions col" style="gap: 8px">
@@ -363,6 +366,9 @@ async function submitDispute(note: string, images: string[]) {
 </script>
 
 <style lang="scss" scoped>
+.copy-no {
+  margin-left: 8px;
+}
 .crumb {
   display: none;
   gap: 8px;

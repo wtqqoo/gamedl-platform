@@ -61,6 +61,7 @@ test('买家下单到店主提现到账', async ({ browser }) => {
   await visible(buyer, '.btn', '确认完成').click()
   await modalConfirm(buyer).click()
   await expect(buyer.getByText('已完成').first()).toBeVisible()
+  await expect(buyer.locator('.copy-no:visible')).toHaveText('复制') // 订单号旁边可以一键复制
 
   // ---------- 店主申请提现 ----------
   const ownerCtx = await consoleAs(browser, USERS.owner, PASSWORD)
