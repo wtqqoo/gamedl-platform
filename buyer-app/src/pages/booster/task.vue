@@ -60,7 +60,7 @@
           </view>
 
           <OrderChat :order-id="o.id" as="booster" :kind="o.kind" :status="o.status" />
-          <Timeline :events="o.events || []" viewer="booster" />
+          <Timeline :events="o.events || []" viewer="booster" :kind="o.kind" />
         </view>
 
         <view class="col tside" style="gap: 16px">

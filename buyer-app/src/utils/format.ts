@@ -99,13 +99,20 @@ const EVENT: Record<string, string> = {
   resolved_release: '平台裁定：服务已完成',
 }
 
-export function eventText(type: string) {
-  return EVENT[type] || type
+// 陪玩订单里接单的人叫陪玩师，几条记录换个说法
+const COMPANION_EVENT: Record<string, string> = {
+  accepted: '陪玩师接单',
+  delivered: '陪玩结束',
 }
 
-export function actorText(role: string, viewer: 'buyer' | 'booster' = 'buyer') {
+export function eventText(type: string, kind?: string) {
+  return (kind === 'companion' && COMPANION_EVENT[type]) || EVENT[type] || type
+}
+
+export function actorText(role: string, viewer: 'buyer' | 'booster' = 'buyer', kind?: string) {
   if (role === viewer) return '你'
   if (role === 'buyer') return '买家'
+  if (role === 'booster' && kind === 'companion') return '陪玩师'
   return ACTOR[role] || ''
 }
 

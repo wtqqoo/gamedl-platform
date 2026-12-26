@@ -55,7 +55,7 @@
           </view>
 
           <OrderChat v-if="o.status !== 'pending_payment' && o.status !== 'closed'" :order-id="o.id" as="buyer" :kind="o.kind" :status="o.status" />
-          <Timeline :events="o.events || []" />
+          <Timeline :events="o.events || []" :kind="o.kind" />
         </view>
 
         <view class="col dside" style="gap: 16px">
