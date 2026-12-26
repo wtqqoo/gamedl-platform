@@ -2,7 +2,7 @@
   <view id="chat" class="surface col" style="padding: 16px; gap: 12px">
     <view class="row between" style="gap: 12px; align-items: baseline">
       <text class="t14 b">消息</text>
-      <text class="t12 faint">{{ as === 'buyer' ? '和店铺、' + boosterName + '沟通' : '和买家、店铺沟通' }}</text>
+      <text class="t12 faint">{{ chatWith }}</text>
     </view>
     <view v-if="!items.length" class="t14 muted">{{ open ? emptyText : '没有消息' }}</view>
     <view v-for="m in items" :key="m.id" class="bubble-row" :class="{ mine: m.sender_role === as }">
@@ -49,6 +49,10 @@ const text = ref('')
 const picked = ref<PickedImage[]>([])
 const busy = ref(false)
 const boosterName = computed(() => (props.kind === 'companion' ? '陪玩师' : '打手'))
+// 租号、买号没有打手，买家只和店铺沟通
+const chatWith = computed(() =>
+  props.as !== 'buyer' ? '和买家、店铺沟通' : props.kind === 'rental' || props.kind === 'sale' ? '和店铺沟通' : `和店铺、${boosterName.value}沟通`,
+)
 const emptyText = computed(() =>
   props.as === 'buyer' ? (props.kind === 'companion' ? '约时间、说游戏 ID 可以在这里留言' : '有问题可以在这里给店铺留言') : '可以在这里和买家约时间、要验证码',
 )
