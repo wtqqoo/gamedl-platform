@@ -107,10 +107,10 @@ func (in *ItemInput) validate(g market.Game, kind string) error {
 	return nil
 }
 
-// busy 是商品的账号被占着（租号出租中，或卖号付款后还没结束）；done 是卖号已成交。
+// busy 是商品的账号被占着（租号出租中、卖号付款后还没结束，或者有人下了单还在付款，见 activeRental）；done 是卖号已成交。
 const itemCols = `id, tenant_id, shop_id, game_id, kind, hour_price_cents, min_hours, max_hours, deposit_cents, price_cents,
  EXISTS (SELECT 1 FROM rental_accounts ra WHERE ra.item_id = boost_items.id),
- EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status IN ('in_progress', 'delivered', 'disputed', 'refunding')),
+ EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND ` + activeRental + `),
  EXISTS (SELECT 1 FROM boost_orders b WHERE b.item_id = boost_items.id AND b.status = 'completed'),
  title, description, step_prices, hours_per_step, require_account, active, created_at`
 
