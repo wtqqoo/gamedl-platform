@@ -174,6 +174,7 @@ export default function Orders() {
     { title: '截止', render: (_, o) => <span className="num">{o.status === 'in_progress' ? time(o.deadline_at) : ''}</span> },
     {
       title: '操作',
+      fixed: 'right', // 表格横向滚动时操作按钮一直看得见
       render: (_, o) => (
         <Space size={4}>
           <Button type="link" size="small" onClick={() => openDetail(o.id)}>
