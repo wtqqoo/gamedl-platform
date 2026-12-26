@@ -11,6 +11,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.login-brand {
+  display: none;
+}
+
 /* 手机上侧栏收起成左上角的按钮，顶栏给它让位置 */
 @media (max-width: 767px) {
   .shell-header {
@@ -18,6 +22,17 @@ body {
   }
   .shell-content {
     padding: 16px !important;
+  }
+  /* 登录页：手机上不显示左边的深色介绍，表单占满屏幕 */
+  .login-hero {
+    display: none !important;
+  }
+  .login-panel {
+    width: 100% !important;
+  }
+  .login-brand {
+    display: block;
+    margin-bottom: 4px;
   }
   .trend-card .ant-card-head-wrapper {
     flex-wrap: wrap;
