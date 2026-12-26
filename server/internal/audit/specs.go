@@ -167,6 +167,12 @@ var Specs = []Spec{
 		Lookup:  `SELECT 0, shop_name FROM merchant_applications WHERE id = ?`,
 		Summary: func(d Detail) string { return "拒绝入驻申请「" + d.Ref + "」：" + d.str("reason") }},
 
+	{Method: "POST", Path: "/admin/broadcasts", Action: "broadcast.send", Label: "群发通知", Target: "platform_broadcast",
+		IDFromResponse: true, Fields: []string{"audience", "title"},
+		Summary: func(d Detail) string {
+			return "给全部" + map[string]string{"merchants": "商家成员", "boosters": "打手"}[d.str("audience")] + "发通知「" + d.str("title") + "」"
+		}},
+
 	{Method: "PUT", Path: "/console/tenants/:tid/members", Action: "member.set", Label: "设置成员", Target: "member",
 		Fields: []string{"role"}, Mask: []string{"phone"},
 		Summary: func(d Detail) string { return "把 " + d.str("phone") + " 设为" + label(roleName, d.str("role")) }},
