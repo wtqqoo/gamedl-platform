@@ -394,6 +394,8 @@ export const api = {
   payOrder: (no: string, sync = false) => request<PayOrder>(`/pay/orders/${encodeURIComponent(no)}` + (sync ? '?sync=1' : '')),
   // 公众号网页授权地址（微信里付款前拿 OpenID），授权完回到 returnPath
   wechatOAuthURL: (returnPath: string) => request<{ url: string }>('/wechat/oauth/url', { method: 'POST', data: { return_path: returnPath } }),
+  /** 取消没付款的订单（关闭支付单），租号、买号会马上放出来 */
+  cancelPay: (no: string) => request<PayOrder>(`/pay/orders/${encodeURIComponent(no)}/cancel`, { method: 'POST', data: {} }),
   mockConfirm: (no: string) => request<PayOrder>(`/pay/mock/${encodeURIComponent(no)}/confirm`, { method: 'POST', data: {} }),
 
   // 通知

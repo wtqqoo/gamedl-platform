@@ -39,7 +39,8 @@ var listStatuses = map[string]bool{
 }
 
 // 列表里的状态：未支付但支付单已关闭的显示为已关闭（和 orderSelect 一致）
-const shownStatus = `IF(b.status = 'pending_payment' AND p.status = 'closed', 'closed', b.status)`
+// 支付单超时关闭（closed）或买家取消（cancelled）后，没付款的订单显示为已关闭。
+const shownStatus = `IF(b.status = 'pending_payment' AND p.status IN ('closed', 'cancelled'), 'closed', b.status)`
 
 // parseListQuery 从 status（逗号分隔）、keyword、before_id、limit 读参数。
 func parseListQuery(c *gin.Context) (ListQuery, error) {
