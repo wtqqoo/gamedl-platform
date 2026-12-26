@@ -19,6 +19,7 @@ const (
 	RefundStuckAfter     = 2 * time.Hour  // 退款处理中超过这么久
 	WithdrawPendingAfter = 24 * time.Hour // 提现待审核超过这么久
 	DisputeWaitAfter     = 24 * time.Hour // 申诉等平台裁定超过这么久
+	ApplyWaitAfter       = 24 * time.Hour // 商家入驻申请等审核超过这么久
 	RecentFailureWindow  = time.Hour      // 退款失败这类一次性事件，只看最近这么久的
 )
 
@@ -86,6 +87,14 @@ func DBChecks(db *sql.DB) []Check {
 				return nil, err
 			}
 			return []Problem{{Key: "dispute:waiting", Text: fmt.Sprintf("有 %d 个申诉超过 24 小时没裁定", n)}}, nil
+		}},
+		{Name: "入驻审核", Run: func(ctx context.Context, now time.Time) ([]Problem, error) {
+			n, err := count(ctx, db, `SELECT COUNT(*) FROM merchant_applications WHERE status = ? AND created_at < ?`,
+				boost.ApplyPending, now.Add(-ApplyWaitAfter).UTC())
+			if err != nil || n == 0 {
+				return nil, err
+			}
+			return []Problem{{Key: "apply:pending", Text: fmt.Sprintf("有 %d 个商家入驻申请超过 24 小时没审核，请到平台后台“入驻申请”处理", n)}}, nil
 		}},
 	}
 }
