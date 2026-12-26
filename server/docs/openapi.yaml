@@ -631,8 +631,16 @@ paths:
   /me/boost-orders/{id}/cancel:
     post:
       tags: [代练-买家]
-      summary: 接单前取消，全额退款
+      summary: 接单前取消，全额退款。reason 是取消原因（可选，最多 50 字），写进订单记录给商家看
       parameters: [{$ref: '#/components/parameters/ID'}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string}
       responses:
         '200': {$ref: '#/components/responses/BoostOrder'}
 

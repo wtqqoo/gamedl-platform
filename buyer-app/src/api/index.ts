@@ -359,7 +359,7 @@ export const api = {
     ),
   shopRatings: (ids: number[]) =>
     request<{ ratings: Record<string, ReviewSummary> }>(`/market/shop-ratings?ids=${ids.join(',')}`, { auth: false }),
-  cancel: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: {} }),
+  cancel: (id: number, reason = '') => request<BoostOrder>(`/me/boost-orders/${id}/cancel`, { method: 'POST', data: { reason } }),
   rentalAccount: (id: number) => request<Credential>(`/me/boost-orders/${id}/account`),
   returnRental: (id: number) => request<BoostOrder>(`/me/boost-orders/${id}/return`, { method: 'POST', data: {} }),
   dispute: (id: number, note: string, images: string[] = []) =>
