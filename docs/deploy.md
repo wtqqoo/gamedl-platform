@@ -25,7 +25,10 @@ chmod 600 .env
 mkdir -p keys/wechat keys/alipay   # 放支付证书和密钥文件
 # 后端容器以 uid 65532 运行，密钥文件要归它所有且只有它能读
 sudo chown -R 65532:65532 keys && sudo chmod -R u=rwX,go= keys
-docker compose up -d --build
+docker compose build
+docker compose up -d mysql redis
+docker compose run --rm server check   # 上线前自查：一次列出 .env 里所有没配好的项，全部 ✓ 再往下
+docker compose up -d
 docker compose logs -f server      # 看到 listening 就是起来了
 ```
 
