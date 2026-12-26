@@ -79,6 +79,7 @@ const ACTOR: Record<string, string> = { buyer: '你', booster: '打手', tenant:
 const EVENT: Record<string, string> = {
   paid: '付款成功',
   assigned: '商家派单',
+  reassigned: '商家更换了打手',
   accepted: '打手接单',
   started: '开始陪玩',
   returned: '提前归还账号',

@@ -13,7 +13,7 @@ import (
 // 谁会收到通知（操作人自己除外）：
 //
 //	付款           店铺成员、本店在职打手（有新单可接）；点名的陪玩单只通知被点的陪玩师
-//	派单           打手；买家
+//	派单、改派     （新）打手；买家。改派时原打手另发一条（见 reassign.go）
 //	接单           买家
 //	进度、交付     买家
 //	验收、自动验收 打手、店铺成员
@@ -22,6 +22,7 @@ import (
 var noticeText = map[string]struct{ title, body string }{
 	"paid":             {"有新的代练订单", "%s，等待接单"},
 	"assigned":         {"订单已安排打手", "%s，打手开始代练"},
+	"reassigned":       {"订单已更换打手", "%s，商家安排了新的打手接着代练"},
 	"accepted":         {"打手已接单", "%s，打手开始代练"},
 	"progress":         {"代练有新进度", "%s，打手上传了进度截图"},
 	"delivered":        {"代练已完成，请验收", "%s，确认无误后点击验收；超时未处理将自动验收"},
@@ -36,6 +37,7 @@ var noticeText = map[string]struct{ title, body string }{
 var companionText = map[string]struct{ title, body string }{
 	"paid":             {"有新的陪玩订单", "%s，等待接单"},
 	"assigned":         {"订单已安排陪玩师", "%s，陪玩师会按备注联系你约时间"},
+	"reassigned":       {"订单已更换陪玩师", "%s，新的陪玩师会按备注联系你"},
 	"accepted":         {"陪玩师已接单", "%s，陪玩师会按备注联系你约时间"},
 	"started":          {"陪玩已开始", "%s，陪玩师已开始计时"},
 	"delivered":        {"陪玩已结束，请确认", "%s，确认无误后点击验收；超时未处理将自动验收"},
@@ -151,7 +153,7 @@ func (m *Module) notifyEvent(ctx context.Context, tx *sql.Tx, orderID uint64, a 
 				add(b.UserID)
 			}
 		}
-	case "assigned":
+	case "assigned", "reassigned":
 		add(buyer, boosterUser)
 	case "accepted", "started", "progress", "delivered":
 		add(buyer)

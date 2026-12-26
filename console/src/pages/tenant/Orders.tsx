@@ -9,6 +9,7 @@ import OrderInfo from '../../components/OrderInfo'
 import OrderChat from '../../components/OrderChat'
 import { LoadMore, usePaged } from '../../usePaged'
 import { ImagesUpload } from '../../components/ImageUpload'
+import ReassignModal from '../../components/ReassignModal'
 
 const TABS: { key: string; label: string; status?: BoostStatus[] }[] = [
   { key: 'all', label: '全部' },
@@ -31,6 +32,7 @@ export default function Orders() {
   const [keyword, setKeyword] = useState('')
   const [detail, setDetail] = useState<BoostOrderDetail | null>(null)
   const [assigning, setAssigning] = useState<BoostOrder | null>(null)
+  const [reassigning, setReassigning] = useState<BoostOrder | null>(null)
   const [refunding, setRefunding] = useState<BoostOrder | null>(null)
   const [claiming, setClaiming] = useState<BoostOrder | null>(null)
 
@@ -237,6 +239,9 @@ export default function Orders() {
                 </>
               )}
               {can('admin') && detail.status === 'waiting' && detail.kind !== 'rental' && detail.kind !== 'sale' && <Button onClick={() => setAssigning(detail)}>派单</Button>}
+              {can('admin') && detail.status === 'in_progress' && (detail.kind === 'boost' || detail.kind === 'companion') && !detail.designated_booster_id && (
+                <Button onClick={() => setReassigning(detail)}>改派</Button>
+              )}
               {can('admin') && REFUNDABLE.includes(detail.status) && (
                 <Button danger onClick={() => setRefunding(detail)}>
                   退款
@@ -264,6 +269,7 @@ export default function Orders() {
       </Drawer>
 
       <AssignModal order={assigning} boosters={boosters} onClose={() => setAssigning(null)} onDone={(id) => after(id)} />
+      <ReassignModal order={reassigning} boosters={boosters} onClose={() => setReassigning(null)} onDone={(id) => after(id)} />
       <RefundModal order={refunding} onClose={() => setRefunding(null)} onDone={(id) => after(id)} />
       <ClaimModal order={claiming} onClose={() => setClaiming(null)} onDone={(id) => after(id)} />
     </Card>
