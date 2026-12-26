@@ -93,8 +93,8 @@ export default function WalletPage() {
 
   return (
     <>
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col span={8}>
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={24} sm={8}>
           <Card loading={loading}>
             <Statistic title="可提现" value={available / 100} precision={2} prefix="¥" />
             <Button type="primary" style={{ marginTop: 16 }} disabled={!can('owner') || available < MIN_WITHDRAW * 100} onClick={() => setOpen(true)}>
@@ -103,7 +103,7 @@ export default function WalletPage() {
             {!can('owner') && <Typography.Text type="secondary"> 只有店主可以提现</Typography.Text>}
           </Card>
         </Col>
-        <Col span={8}>
+        <Col xs={24} sm={8}>
           <Card loading={loading}>
             <Statistic title="冻结中" value={(wallet?.pending_cents || 0) / 100} precision={2} prefix="¥" />
             <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
@@ -111,7 +111,7 @@ export default function WalletPage() {
             </Typography.Paragraph>
           </Card>
         </Col>
-        <Col span={8}>
+        <Col xs={24} sm={8}>
           <Card loading={loading}>
             <Statistic title="提现中" value={(wallet?.withdrawing_cents || 0) / 100} precision={2} prefix="¥" />
             <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>

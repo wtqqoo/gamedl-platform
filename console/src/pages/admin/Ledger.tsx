@@ -38,7 +38,7 @@ export default function Ledger() {
   }, [load])
 
   const stat = (title: string, cents?: number) => (
-    <Col span={4}>
+    <Col xs={12} md={8} xl={4}>
       <Card loading={loading}>
         <Statistic title={title} value={(cents || 0) / 100} precision={2} prefix="¥" />
       </Card>
@@ -55,7 +55,7 @@ export default function Ledger() {
           title={sum.balanced ? '总账平衡：平台手上的钱等于商家冻结中、可提现、提现中与抽佣收入之和' : '总账不平衡，请立即排查资金流水'}
         />
       )}
-      <Row gutter={16} style={{ marginBottom: 16 }}>
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         {stat('平台持有资金', sum?.held_cents)}
         {stat('商家冻结中', sum?.tenant_pending_cents)}
         {stat('商家可提现', sum?.tenant_available_cents)}

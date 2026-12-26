@@ -19,6 +19,33 @@ body {
   .shell-content {
     padding: 16px !important;
   }
+  /* 卡片内边距小一点，手机上多放点内容 */
+  .ant-card .ant-card-body {
+    padding: 16px;
+  }
+  .ant-card .ant-card-head {
+    padding: 0 16px;
+  }
+  /* 卡片标题右边的搜索框、按钮放不下时换到下一行，不压住标题 */
+  .ant-card .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .ant-card .ant-card-head-title {
+    flex: none;
+  }
+  .ant-card .ant-card-extra {
+    margin-inline-start: 0;
+    max-width: 100%;
+  }
+  /* 表格在手机上不挤成一字一行：给表格一个最小宽度，放不下就左右滑 */
+  .ant-table-content {
+    overflow-x: auto;
+  }
+  .ant-table-content > table {
+    min-width: 720px;
+  }
   .trend-card .ant-card-head-wrapper {
     flex-wrap: wrap;
     gap: 8px;
